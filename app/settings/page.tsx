@@ -15,15 +15,24 @@ export default function SettingsPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
 
-  // ឆែកមើលថាតើ User បាន Login ឬยัง
+  // ឆែកមើលថាតើ User បាន Login ឬยัง (គាំទ្រ Remember Me 30 ថ្ងៃ)
   useEffect(() => {
+    let isMounted = true;
     const checkUser = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
-        router.push("/login");
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+          if (!s && event === 'INITIAL_SESSION' && isMounted) {
+            router.push("/login");
+          }
+        });
+        return () => subscription.unsubscribe();
       }
     };
     checkUser();
+    return () => {
+      isMounted = false;
+    };
   }, [router]);
 
   const handleChangePassword = async (e: React.FormEvent) => {

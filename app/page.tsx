@@ -1280,6 +1280,11 @@ export default function Home() {
       localStorage.removeItem('fbPageName');
       localStorage.removeItem('selectedAdAccount');
       localStorage.removeItem('activeTab');
+      localStorage.removeItem('remembered_password');
+      localStorage.removeItem('remember_session_expiry');
+      if (typeof document !== "undefined") {
+        document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax`;
+      }
       window.location.href = '/login';
     } catch (err) {
       console.error('Logout error:', err);
@@ -1287,15 +1292,78 @@ export default function Home() {
     }
   };
 
-  // 🌟 កូដថ្មី៖ បង្ខំឱ្យប្រាកដថា User បាន Login មុននឹងអាចឃើញផ្ទាំង Dashboard
+  // 🌟 ប្រព័ន្ធគ្រប់គ្រង Session រយៈពេល ៣០ ថ្ងៃ (១ ខែ) ការពារកុំឱ្យលោតចេញ (Stay Logged In 30 Days)
   useEffect(() => {
-    const enforceLogin = async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) {
-        window.location.href = '/login'; // បោះទៅទំព័រ Login បើមិនទាន់ចូលគណនី
+    let isMounted = true;
+
+    const verifyAndMaintainSession = async () => {
+      try {
+        // ១. ឆែកមើល Session ដំបូង
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+          return;
+        }
+
+        // ២. រង់ចាំ Supabase Auth State Change ដំណើរការ (ការពារកុំឱ្យបោះទៅ Login ដោយអចេតនាពេលទំព័រទើប Refresh)
+        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
+          if (currentSession) {
+            return;
+          }
+
+          if (event === "SIGNED_OUT" || (event === "INITIAL_SESSION" && !currentSession)) {
+            // ៣. ឆែកមើលទិន្នន័យ Remember Me 30 ថ្ងៃ (១ ខែ)
+            const savedEmail = localStorage.getItem("remembered_email");
+            const savedPassword = localStorage.getItem("remembered_password");
+            const expiry = localStorage.getItem("remember_session_expiry");
+
+            if (savedEmail && savedPassword && expiry) {
+              const expiryTime = parseInt(expiry, 10);
+              if (expiryTime > Date.now()) {
+                try {
+                  // ធ្វើការ silent re-login ឡើងវិញដោយមិនឱ្យរំខានដល់អ្នកប្រើប្រាស់
+                  const { data: reAuthData } = await supabase.auth.signInWithPassword({
+                    email: savedEmail,
+                    password: savedPassword,
+                  });
+                  if (reAuthData?.session) {
+                    return;
+                  }
+                } catch (silentErr) {
+                  console.warn("Silent re-auth issue:", silentErr);
+                }
+              }
+            }
+
+            // ប្រសិនបើពិតជាគ្មាន Session និងគ្មាន Remember Me មែន ទើបបញ្ជូនទៅ Login
+            if (isMounted) {
+              window.location.href = '/login';
+            }
+          }
+        });
+
+        return () => {
+          subscription.unsubscribe();
+        };
+      } catch (err) {
+        console.warn("Auth check error:", err);
       }
     };
-    enforceLogin();
+
+    verifyAndMaintainSession();
+
+    // ៤. Silent Keep-Alive រៀងរាល់ ១៥ នាទី ដើម្បីរក្សា Session និង Token ឱ្យនៅជាប់រហូតដល់ ១ ខែពេញ
+    const keepAliveInterval = setInterval(async () => {
+      try {
+        await supabase.auth.getSession();
+      } catch (e) {
+        // silent
+      }
+    }, 15 * 60 * 1000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(keepAliveInterval);
+    };
   }, []);
 
   const [adName, setAdName] = useState("");

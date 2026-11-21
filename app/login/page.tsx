@@ -9,20 +9,71 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [autoLoggingIn, setAutoLoggingIn] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    const savedEmail = localStorage.getItem("remembered_email");
-    const savedPassword = localStorage.getItem("remembered_password");
-    if (savedEmail && savedPassword) {
-      setEmail(savedEmail);
-      setPassword(savedPassword);
-      setRememberMe(true);
-    }
-  }, []);
+    let isMounted = true;
+
+    const checkAndRestoreSession = async () => {
+      try {
+        // ១. ពិនិត្យមើលថាតើមាន Session ស្រាប់ក្នុង Supabase Auth ឬទេ
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session && isMounted) {
+          router.replace("/");
+          return;
+        }
+      } catch (err) {
+        console.warn("Session check warning:", err);
+      }
+
+      // ២. ឆែកមើលព័ត៌មានដែលបានចងចាំទុក (Remember Me 30 ថ្ងៃ)
+      const savedEmail = localStorage.getItem("remembered_email");
+      const savedPassword = localStorage.getItem("remembered_password");
+      const expiry = localStorage.getItem("remember_session_expiry");
+
+      if (savedEmail) {
+        setEmail(savedEmail);
+      }
+      if (savedPassword) {
+        setPassword(savedPassword);
+      }
+
+      // ៣. ប្រសិនបើមាន Password ចងចាំទុក ហើយមិនទាន់ហួសកំណត់ ៣០ ថ្ងៃ (១ ខែ) -> ធ្វើការ Auto Login ដោយស្វ័យប្រវត្តិ
+      if (savedEmail && savedPassword && expiry) {
+        const expiryTime = parseInt(expiry, 10);
+        if (expiryTime > Date.now()) {
+          setAutoLoggingIn(true);
+          try {
+            const { data, error } = await supabase.auth.signInWithPassword({
+              email: savedEmail,
+              password: savedPassword,
+            });
+            if (data?.session && isMounted) {
+              // ពន្យារយៈពេល 30 ថ្ងៃបន្ថែមទៀតរាល់ពេល Login ជោគជ័យ
+              const newExpiry = Date.now() + 30 * 24 * 60 * 60 * 1000;
+              localStorage.setItem("remember_session_expiry", String(newExpiry));
+              router.replace("/");
+              return;
+            }
+          } catch (autoErr) {
+            console.warn("Auto login silent error:", autoErr);
+          } finally {
+            if (isMounted) setAutoLoggingIn(false);
+          }
+        }
+      }
+    };
+
+    checkAndRestoreSession();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,7 +82,7 @@ export default function LoginPage() {
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+        email: email.trim(),
         password,
       });
 
@@ -39,18 +90,32 @@ export default function LoginPage() {
 
       if (data.session) {
         if (rememberMe) {
-          localStorage.setItem("remembered_email", email);
+          // រក្សាទុក Login រយៈពេល ៣០ ថ្ងៃ (១ ខែ) ពេញ
+          const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+          const expiryTimestamp = Date.now() + thirtyDaysMs;
+          
+          localStorage.setItem("remembered_email", email.trim());
           localStorage.setItem("remembered_password", password);
+          localStorage.setItem("remember_session_expiry", String(expiryTimestamp));
+          
+          // រក្សាទុកក្នុង Document Cookie ផងដែរ (30 ថ្ងៃ)
+          if (typeof document !== "undefined") {
+            document.cookie = `sb_remember_30d=true; max-age=${30 * 24 * 60 * 60}; path=/; SameSite=Lax`;
+          }
         } else {
           localStorage.removeItem("remembered_email");
           localStorage.removeItem("remembered_password");
+          localStorage.removeItem("remember_session_expiry");
+          if (typeof document !== "undefined") {
+            document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax`;
+          }
         }
 
         router.push("/");
         router.refresh();
       }
     } catch (err: any) {
-      setErrorMessage(err.message || "មានបញ្ហាពេលចូលគណនី។");
+      setErrorMessage(err.message || "មានបញ្ហាពេលចូលគណនី។ សូមពិនិត្យ Email ឬ Password ឡើងវិញ!");
     } finally {
       setLoading(false);
     }
@@ -68,6 +133,13 @@ export default function LoginPage() {
           <h1 className="text-xl font-black text-blue-600">Ads Manager Pro</h1>
           <p className="text-xs text-slate-500 mt-0.5">សូម Login ចូលប្រព័ន្ធគ្រប់គ្រងរបស់អ្នក</p>
         </div>
+
+        {autoLoggingIn && (
+          <div className="mb-4 p-3 bg-blue-50 border border-blue-200 text-blue-700 text-xs rounded-xl font-medium text-center flex items-center justify-center gap-2 animate-pulse">
+            <span className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
+            កំពុងចូលគណនីដោយស្វ័យប្រវត្តិ (Session 30 ថ្ងៃ)...
+          </div>
+        )}
 
         {errorMessage && (
           <div className="mb-4 p-3 bg-red-50 text-red-600 text-xs rounded-xl font-medium text-center">
@@ -118,13 +190,16 @@ export default function LoginPage() {
                 onChange={(e) => setRememberMe(e.target.checked)}
                 className="w-4 h-4 rounded text-blue-600 accent-blue-600 cursor-pointer"
               />
-              <span className="font-medium">Remember me</span>
+              <span className="font-semibold text-slate-700">Remember me</span>
+              <span className="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full font-medium border border-blue-200">
+                ជាប់ ១ ខែ (30 ថ្ងៃ)
+              </span>
             </label>
           </div>
 
           <button 
             type="submit"
-            disabled={loading}
+            disabled={loading || autoLoggingIn}
             className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition cursor-pointer disabled:opacity-50 shadow-md shadow-blue-500/20"
           >
             {loading ? "កំពុងចូល..." : "Login"}
