@@ -1298,52 +1298,45 @@ export default function Home() {
 
     const verifyAndMaintainSession = async () => {
       try {
-        // ១. ឆែកមើល Session ដំបូង
+        // ១. ឆែកមើល Session ដំបូងតាមរយៈ Supabase Auth
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
+          // ប្រសិនបើមាន Session ស្រាប់ -> ពន្យារយៈពេល 30 ថ្ងៃបន្ថែមទៀត
+          const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+          localStorage.setItem("remember_session_expiry", String(Date.now() + thirtyDaysMs));
           return;
         }
 
-        // ២. រង់ចាំ Supabase Auth State Change ដំណើរការ (ការពារកុំឱ្យបោះទៅ Login ដោយអចេតនាពេលទំព័រទើប Refresh)
-        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
-          if (currentSession) {
-            return;
-          }
+        // ២. ប្រសិនបើ Session អត់ទាន់មាន ឬ Access Token ផុតកំណត់ (ពេលបិទ Browser លើសពី 24 ម៉ោង):
+        // ឆែកមើលទិន្នន័យ Remember Me 30 ថ្ងៃ (១ ខែ)
+        const savedEmail = localStorage.getItem("remembered_email");
+        const savedPassword = localStorage.getItem("remembered_password");
+        const expiry = localStorage.getItem("remember_session_expiry");
 
-          if (event === "SIGNED_OUT" || (event === "INITIAL_SESSION" && !currentSession)) {
-            // ៣. ឆែកមើលទិន្នន័យ Remember Me 30 ថ្ងៃ (១ ខែ)
-            const savedEmail = localStorage.getItem("remembered_email");
-            const savedPassword = localStorage.getItem("remembered_password");
-            const expiry = localStorage.getItem("remember_session_expiry");
-
-            if (savedEmail && savedPassword && expiry) {
-              const expiryTime = parseInt(expiry, 10);
-              if (expiryTime > Date.now()) {
-                try {
-                  // ធ្វើការ silent re-login ឡើងវិញដោយមិនឱ្យរំខានដល់អ្នកប្រើប្រាស់
-                  const { data: reAuthData } = await supabase.auth.signInWithPassword({
-                    email: savedEmail,
-                    password: savedPassword,
-                  });
-                  if (reAuthData?.session) {
-                    return;
-                  }
-                } catch (silentErr) {
-                  console.warn("Silent re-auth issue:", silentErr);
-                }
+        if (savedEmail && savedPassword) {
+          const isNotExpired = !expiry || parseInt(expiry, 10) > Date.now();
+          if (isNotExpired) {
+            try {
+              // ធ្វើការ silent re-login ឡើងវិញភ្លាមៗដោយស្វ័យប្រវត្តិ
+              const { data: reAuthData } = await supabase.auth.signInWithPassword({
+                email: savedEmail.trim(),
+                password: savedPassword,
+              });
+              if (reAuthData?.session) {
+                const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+                localStorage.setItem("remember_session_expiry", String(Date.now() + thirtyDaysMs));
+                return; // Re-authenticated ជោគជ័យ! បន្តនៅផ្ទាំង Dashboard ដោយមិនរំខាន
               }
-            }
-
-            // ប្រសិនបើពិតជាគ្មាន Session និងគ្មាន Remember Me មែន ទើបបញ្ជូនទៅ Login
-            if (isMounted) {
-              window.location.href = '/login';
+            } catch (silentErr) {
+              console.warn("Silent re-auth issue:", silentErr);
             }
           }
-        });
+        }
 
-        return () => {
-          subscription.unsubscribe();
-        };
+        // ៣. ប្រសិនបើគ្មាន Session និងគ្មាន Remember Me ពិតប្រាកដ ទើបបញ្ជូនទៅ Login
+        if (isMounted) {
+          window.location.href = '/login';
+        }
       } catch (err) {
         console.warn("Auth check error:", err);
       }
@@ -1351,14 +1344,14 @@ export default function Home() {
 
     verifyAndMaintainSession();
 
-    // ៤. Silent Keep-Alive រៀងរាល់ ១៥ នាទី ដើម្បីរក្សា Session និង Token ឱ្យនៅជាប់រហូតដល់ ១ ខែពេញ
+    // ៤. Silent Keep-Alive រៀងរាល់ ១០ នាទី ដើម្បីរក្សា Session និង Token ឱ្យនៅជាប់រហូតដល់ ១ ខែពេញ
     const keepAliveInterval = setInterval(async () => {
       try {
         await supabase.auth.getSession();
       } catch (e) {
         // silent
       }
-    }, 15 * 60 * 1000);
+    }, 10 * 60 * 1000);
 
     return () => {
       isMounted = false;

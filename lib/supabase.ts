@@ -12,3 +12,51 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
   },
 });
 
+// 🛡️ Singleton Lock & Deduplication for Supabase Auth to prevent Refresh Token Rotation Race Conditions
+// Multiple concurrent calls on page load (e.g. checkAdminRole, fetchClientExpiry, verifySession)
+// will share the exact same promise instead of triggering conflicting refresh requests.
+let activeSessionPromise: Promise<any> | null = null;
+let activeUserPromise: Promise<any> | null = null;
+let cachedUser: { user: any; timestamp: number } | null = null;
+
+if (typeof window !== 'undefined') {
+  const originalGetSession = supabase.auth.getSession.bind(supabase.auth);
+  const originalGetUser = supabase.auth.getUser.bind(supabase.auth);
+
+  supabase.auth.getSession = async function () {
+    if (activeSessionPromise) {
+      return activeSessionPromise;
+    }
+    activeSessionPromise = (originalGetSession() as any).finally(() => {
+      activeSessionPromise = null;
+    });
+    return activeSessionPromise;
+  };
+
+  supabase.auth.getUser = async function (jwt?: string) {
+    const now = Date.now();
+    // Cache user for 5 seconds to prevent hammering Supabase Auth on initial render
+    if (cachedUser && (now - cachedUser.timestamp) < 5000 && !jwt) {
+      return { data: { user: cachedUser.user }, error: null };
+    }
+
+    if (activeUserPromise) {
+      return activeUserPromise;
+    }
+
+    activeUserPromise = (originalGetUser(jwt) as any)
+      .then((res: any) => {
+        if (res?.data?.user) {
+          cachedUser = { user: res.data.user, timestamp: Date.now() };
+        }
+        return res;
+      })
+      .finally(() => {
+        activeUserPromise = null;
+      });
+
+    return activeUserPromise;
+  };
+}
+
+

@@ -43,13 +43,13 @@ export default function LoginPage() {
       }
 
       // ៣. ប្រសិនបើមាន Password ចងចាំទុក ហើយមិនទាន់ហួសកំណត់ ៣០ ថ្ងៃ (១ ខែ) -> ធ្វើការ Auto Login ដោយស្វ័យប្រវត្តិ
-      if (savedEmail && savedPassword && expiry) {
-        const expiryTime = parseInt(expiry, 10);
-        if (expiryTime > Date.now()) {
+      if (savedEmail && savedPassword) {
+        const isNotExpired = !expiry || parseInt(expiry, 10) > Date.now();
+        if (isNotExpired) {
           setAutoLoggingIn(true);
           try {
             const { data, error } = await supabase.auth.signInWithPassword({
-              email: savedEmail,
+              email: savedEmail.trim(),
               password: savedPassword,
             });
             if (data?.session && isMounted) {
@@ -75,15 +75,22 @@ export default function LoginPage() {
     };
   }, [router]);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
     setErrorMessage("");
 
+    // ស្រង់ទិន្នន័យពី Form Elements ឬ React State ដើម្បីគាំទ្រ Browser AutoFill 100%
+    const form = e.currentTarget;
+    const formEmail = (form.elements.namedItem("email") as HTMLInputElement)?.value || email;
+    const formPassword = (form.elements.namedItem("password") as HTMLInputElement)?.value || password;
+
+    const trimmedEmail = formEmail.trim();
+
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
+        email: trimmedEmail,
+        password: formPassword,
       });
 
       if (error) throw error;
@@ -94,8 +101,8 @@ export default function LoginPage() {
           const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
           const expiryTimestamp = Date.now() + thirtyDaysMs;
           
-          localStorage.setItem("remembered_email", email.trim());
-          localStorage.setItem("remembered_password", password);
+          localStorage.setItem("remembered_email", trimmedEmail);
+          localStorage.setItem("remembered_password", formPassword);
           localStorage.setItem("remember_session_expiry", String(expiryTimestamp));
           
           // រក្សាទុកក្នុង Document Cookie ផងដែរ (30 ថ្ងៃ)
@@ -152,6 +159,8 @@ export default function LoginPage() {
             <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
             <input 
               type="email" 
+              name="email"
+              autoComplete="username email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -165,6 +174,8 @@ export default function LoginPage() {
             <div className="relative">
               <input 
                 type={showPassword ? "text" : "password"}
+                name="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

@@ -68,6 +68,11 @@ export default function SettingsPage() {
           .eq('email', user.email);
       }
 
+      // រក្សាទុកពាក្យសម្ងាត់ថ្មីក្នុង Remember Me (ប្រសិនបើមាន)
+      if (typeof window !== "undefined" && localStorage.getItem("remembered_password")) {
+        localStorage.setItem("remembered_password", newPassword);
+      }
+
       setMsg({ text: "✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!", type: "success" });
       setCurrentPassword("");
       setNewPassword("");

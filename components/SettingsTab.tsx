@@ -458,6 +458,10 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               await supabase.from('customer_subscriptions').update({ password: newPass }).eq('email', user.email);
             }
 
+            if (typeof window !== "undefined" && localStorage.getItem("remembered_password")) {
+              localStorage.setItem("remembered_password", newPass);
+            }
+
             notify("✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!", "success");
             form.reset();
           } catch (err: any) {
