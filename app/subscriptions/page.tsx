@@ -3,15 +3,16 @@
 export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { useRouter } from 'next/navigation';
+import { supabase, authFetch } from '@/lib/supabase';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://YOUR_SUPABASE_URL.supabase.co';
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
-const supabase = createClient(supabaseUrl, supabaseKey);
+const ADMIN_EMAIL = 'sengsoveasna93@gmail.com';
 
 export default function SubscriptionsPage() {
+  const router = useRouter();
   const [clients, setClients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
   const [showModal, setShowModal] = useState(false);
   
   const [clientName, setClientName] = useState('');
@@ -21,56 +22,55 @@ export default function SubscriptionsPage() {
 
   const fetchClients = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('customer_subscriptions')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.error('Error fetching subscriptions:', error);
-    } else {
-      setClients(data || []);
+    try {
+      const res = await authFetch('/api/admin/clients');
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setClients(json.clients || []);
+      } else {
+        console.error('Error fetching subscriptions:', json.error);
+      }
+    } catch (err) {
+      console.error('Error fetching subscriptions:', err);
     }
     setLoading(false);
   };
 
   useEffect(() => {
-    fetchClients();
-  }, []);
+    const verifyAdmin = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        router.replace('/login');
+        return;
+      }
+      if (String(user.email || '').trim().toLowerCase() !== ADMIN_EMAIL) {
+        router.replace('/');
+        return;
+      }
+      setAuthorized(true);
+      fetchClients();
+    };
+    verifyAdmin();
+  }, [router]);
+
+  if (!authorized) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 text-sm text-gray-500">
+        🔒 កំពុងផ្ទៀងផ្ទាត់សិទ្ធិ Admin...
+      </div>
+    );
+  }
 
   const handleAddClient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientName) return alert('សូមបញ្ចូលឈ្មោះអតិថិជន!');
-
-    const startDate = new Date();
-    const expiryDate = new Date();
-    expiryDate.setDate(startDate.getDate() + Number(durationDays));
-
-    const { error } = await supabase.from('customer_subscriptions').insert([
-      {
-        client_name: clientName,
-        package_name: packageName,
-        start_date: startDate.toISOString(),
-        expiry_date: expiryDate.toISOString(),
-        amount: Number(amountPaid) || 0,
-        status: 'active',
-      },
-    ]);
-
-    if (error) {
-      alert(`Error: ${error.message}`);
-    } else {
-      setClientName('');
-      setAmountPaid('');
-      setShowModal(false);
-      fetchClients();
-    }
+    alert('សូមប្រើផ្ទាំង CRM ក្នុង Dashboard ដើម្បីបង្កើតគណនីអតិថិជនថ្មីដោយមាន Email & Password ត្រឹមត្រូវ!');
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm('តើបងពិតជាចង់លុបទិន្នន័យអតិថិជននេះមែនទេ?')) return;
-    const { error } = await supabase.from('customer_subscriptions').delete().eq('id', id);
-    if (!error) fetchClients();
+    const res = await authFetch(`/api/admin/clients?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (res.ok) fetchClients();
   };
 
   return (

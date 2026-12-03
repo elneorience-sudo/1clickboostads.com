@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
+import { supabase, authFetch } from '@/lib/supabase';
 
 interface SettingsTabProps {
   theme: 'light' | 'dark';
@@ -103,7 +103,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
     setTelegramStatusMsg(null);
 
     try {
-      const res = await fetch('/api/telegram', {
+      const res = await authFetch('/api/telegram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -452,11 +452,6 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           try {
             const { error } = await supabase.auth.updateUser({ password: newPass });
             if (error) throw error;
-
-            const { data: { user } } = await supabase.auth.getUser();
-            if (user?.email) {
-              await supabase.from('customer_subscriptions').update({ password: newPass }).eq('email', user.email);
-            }
 
             if (typeof window !== "undefined" && localStorage.getItem("remembered_password")) {
               localStorage.setItem("remembered_password", newPass);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, authFetch } from "@/lib/supabase";
 import AICopywriterTab from "@/components/AICopywriterTab";
 import SettingsTab from "@/components/SettingsTab";
 import PaymentsTab from "@/components/PaymentsTab";
@@ -410,7 +410,7 @@ export default function Home() {
 
       // ១. កែប្រែ Campaign (Name & Budget)
       if (fullEditContext.campaignId) {
-        await fetch('/api/campaigns', {
+        await authFetch('/api/campaigns', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -424,7 +424,7 @@ export default function Home() {
 
       // ២. កែប្រែ Ad Set (Name & Budget)
       if (fullEditContext.adsetId) {
-        await fetch('/api/adsets', {
+        await authFetch('/api/adsets', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -630,11 +630,9 @@ export default function Home() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user || !user.email) return;
 
-      const { data } = await supabase
-        .from('customer_subscriptions')
-        .select('expiry_date')
-        .eq('email', user.email.trim().toLowerCase())
-        .maybeSingle();
+      const res = await authFetch('/api/client/me');
+      const json = await res.json();
+      const data = json.subscription;
 
       if (data && data.expiry_date) {
         const today = new Date();
@@ -794,13 +792,13 @@ export default function Home() {
         };
 
         if (clientChatId && allowDisapproved) {
-          fetch('/api/telegram', {
+          authFetch('/api/telegram', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'ad_disapproved', chatId: clientChatId, botToken: activeBotToken, payload: alertPayload })
           }).catch(() => {});
         }
-        fetch('/api/telegram', {
+        authFetch('/api/telegram', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'ad_disapproved', botToken: activeBotToken, payload: alertPayload })
@@ -827,13 +825,13 @@ export default function Home() {
         };
 
         if (clientChatId && allowApproved) {
-          fetch('/api/telegram', {
+          authFetch('/api/telegram', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'ad_approved', chatId: clientChatId, botToken: activeBotToken, payload: approvedPayload })
           }).catch(() => {});
         }
-        fetch('/api/telegram', {
+        authFetch('/api/telegram', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'ad_approved', botToken: activeBotToken, payload: approvedPayload })
@@ -951,14 +949,10 @@ export default function Home() {
 
   const fetchAdminQR = async () => {
     try {
-      const { data } = await supabase
-        .from('admin_settings')
-        .select('setting_value')
-        .eq('setting_key', 'bank_qr_url')
-        .single();
-      
-      if (data && data.setting_value) {
-        setAdminQrUrl(data.setting_value);
+      const res = await authFetch('/api/admin/qr');
+      const json = await res.json();
+      if (json.success && json.bank_qr_url) {
+        setAdminQrUrl(json.bank_qr_url);
       }
     } catch (e) {
       console.error("Error fetching admin QR:", e);
@@ -974,22 +968,16 @@ export default function Home() {
     if (!file) return;
 
     try {
-      const fileName = `admin_qr_${Date.now()}.png`;
-      const { error: uploadError } = await supabase.storage
-        .from('slips') // ប្រើ Bucket 'slips' ដែលមានស្រាប់
-        .upload(fileName, file);
+      const formData = new FormData();
+      formData.append('qrFile', file);
+      const res = await authFetch('/api/admin/qr', {
+        method: 'POST',
+        body: formData,
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || 'Upload failed');
 
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('slips')
-        .getPublicUrl(fileName);
-
-      await supabase
-        .from('admin_settings')
-        .upsert({ setting_key: 'bank_qr_url', setting_value: publicUrl }, { onConflict: 'setting_key' });
-
-      showToast("✅ បានอప్‌ಲೋដ QR Code ថ្មីដោយជោគជ័យ!", "success");
+      showToast("✅ បានអាប់ឡូដ QR Code ថ្មីដោយជោគជ័យ!", "success");
       fetchAdminQR();
     } catch (err: any) {
       alert("❌ បរាជ័យក្នុងការ Upload: " + err.message);
@@ -1181,7 +1169,7 @@ export default function Home() {
     }
 
     try {
-      const res = await fetch('/api/ai-audit', {
+      const res = await authFetch('/api/ai-audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1374,7 +1362,7 @@ export default function Home() {
     }
   }, [auditResult, isAuditModalOpen]);
 
-  // 🔗 មុខងារ Connect Facebook (បន្ថែមសិទ្ធិ business_management និងបង្ខំឱ្យរើសផេកឡើងវិញ)
+  // 🔗 មុខងារ Connect Facebook (បន្ថែមសិទ្ធិ business_management និង HMAC Signed State ការពារការលួចភ្ជាប់)
   const handleFacebookConnect = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user || !user.email) {
@@ -1382,22 +1370,21 @@ export default function Home() {
       return window.location.href = '/login';
     }
 
-    const appId = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID || "3463496460525295";
-    if (!appId) return alert("❌ រកមិនឃើញ Facebook App ID ទេ!");
-    
-    const redirectUri = encodeURIComponent(`${window.location.origin}/api/auth/facebook/callback`);
-    // 👇 បន្ថែម business_management ដើម្បីអានផេកក្នុង BM បាន
-    const scope = 'public_profile,ads_management,ads_read,pages_read_engagement,pages_show_list,business_management';
-    const safeState = encodeURIComponent(user.email);
-    
-    // 👇 បន្ថែម auth_type=rerequest ដើម្បីឱ្យលោតផ្ទាំងរើសផេកទាំង ១០ ឡើងវិញពេលចុច Connect
-    const fbOAuthUrl = `https://www.facebook.com/v18.0/dialog/oauth?client_id=${appId}&redirect_uri=${redirectUri}&scope=${scope}&state=${safeState}&response_type=code&auth_type=rerequest`;
-
-    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-    if (isMobile) {
-      window.open(fbOAuthUrl, '_system') || (window.location.href = fbOAuthUrl);
-    } else {
-      window.location.href = fbOAuthUrl;
+    try {
+      const res = await authFetch('/api/auth/facebook/url');
+      const data = await res.json();
+      if (!data.success || !data.url) {
+        return alert("❌ មិនអាចបង្កើតតំណភ្ជាប់ Facebook បានទេ!");
+      }
+      const fbOAuthUrl = data.url;
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (isMobile) {
+        window.open(fbOAuthUrl, '_system') || (window.location.href = fbOAuthUrl);
+      } else {
+        window.location.href = fbOAuthUrl;
+      }
+    } catch {
+      alert("❌ មានបញ្ហាតភ្ជាប់ទៅកាន់ Server!");
     }
   };
 
@@ -1415,7 +1402,7 @@ export default function Home() {
 
     setIsAutoFilling(true);
     try {
-      const res = await fetch('/api/ai-auto-fill', {
+      const res = await authFetch('/api/ai-auto-fill', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ product: autoFillInput })
@@ -1582,7 +1569,7 @@ export default function Home() {
   useEffect(() => {
     const checkSupabaseConnection = async () => {
       try {
-        const res = await fetch('/api/facebook/get-account');
+        const res = await authFetch('/api/facebook/get-account');
         const contentType = res.headers.get("content-type");
 
         if (contentType && contentType.includes("application/json")) {
@@ -1659,16 +1646,17 @@ export default function Home() {
       const { data: { user } } = await supabase.auth.getUser();
       const token = localStorage.getItem("fb_user_token");
       if (user?.email) {
-        await supabase
-          .from("customer_subscriptions")
-          .update({
+        await authFetch('/api/client/me', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
             page_id: selectedObj.id,
             page_name: selectedObj.name,
             linked_fb_page: selectedObj.name,
             ...(token ? { access_token: token } : {})
           })
-          .eq("email", user.email);
-        fetchClients();
+        });
+        if (isAdmin) fetchClients();
       }
     }
     setIsPageMenuOpen(false);
@@ -1720,7 +1708,7 @@ export default function Home() {
       fetchAdAccounts();
 
       // ទាញយកឈ្មោះ Page មកបង្ហាញលើប៊ូតុងបៃតង
-      fetch(`/api/auth/facebook/pages?access_token=${token}`)
+      authFetch(`/api/auth/facebook/pages?access_token=${token}`)
         .then(res => res.json())
         .then(data => {
           if (data.success && data.pages && data.pages.length > 0) {
@@ -1867,7 +1855,7 @@ export default function Home() {
       };
 
       // 🌟 បាញ់សំណើទៅកាន់ API /api/boost (ដែលជាក្បួនបង្កើតថ្មីផ្ទាល់ ធានាមិនខកខានទាំង Campaign, Ad Set និង Ads)
-      const response = await fetch('/api/boost', {
+      const response = await authFetch('/api/boost', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(duplicatePayload),
@@ -1916,14 +1904,14 @@ export default function Home() {
           };
 
           if (clientChatId && allowBoostAlert) {
-            fetch('/api/telegram', {
+            authFetch('/api/telegram', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ action: 'boost_success', chatId: clientChatId, botToken: activeBotToken, payload: boostAlertPayload })
             }).catch(() => {});
           }
 
-          fetch('/api/telegram', {
+          authFetch('/api/telegram', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'boost_success', botToken: activeBotToken, payload: boostAlertPayload })
@@ -2039,7 +2027,7 @@ export default function Home() {
   if (!token) return;
 
   try {
-    const response = await fetch(`/api/adaccounts?access_token=${token}`);
+    const response = await authFetch(`/api/adaccounts?access_token=${token}`);
     const data = await response.json();
 
     if (data.success && data.accounts) {
@@ -2063,7 +2051,7 @@ export default function Home() {
           
           // ផ្ញើទៅ Telegram ផ្ទាល់ខ្លួនរបស់ Client បើបានភ្ជាប់
           if (clientChatId && allowBilling) {
-            fetch('/api/telegram', {
+            authFetch('/api/telegram', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ action: 'payment_failed', chatId: clientChatId, botToken: activeBotToken, payload: alertPayload })
@@ -2071,7 +2059,7 @@ export default function Home() {
           }
 
           // ផ្ញើជូន Admin
-          fetch('/api/telegram', {
+          authFetch('/api/telegram', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'payment_failed', botToken: activeBotToken, payload: alertPayload })
@@ -2099,11 +2087,9 @@ export default function Home() {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
 
-        const { data } = await supabase
-          .from('customer_subscriptions')
-          .select('*')
-          .eq('email', user.email)
-          .single();
+        const res = await authFetch('/api/client/me');
+        const json = await res.json();
+        const data = json.subscription;
 
         if (data && data.access_token) {
           localStorage.setItem('fb_user_token', data.access_token);
@@ -2320,11 +2306,9 @@ export default function Home() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user || !user.email) return;
 
-      const { data } = await supabase
-        .from('customer_subscriptions')
-        .select('expiry_date')
-        .eq('email', user.email)
-        .single();
+      const res = await authFetch('/api/client/me');
+      const json = await res.json();
+      const data = json.subscription;
 
       if (data && data.expiry_date) {
         const today = new Date();
@@ -2348,7 +2332,7 @@ export default function Home() {
 
         if (diffDays <= 3 && diffDays > 0 && clientChatId && allowExpiry && lastAlertedDate !== todayDateStr) {
           localStorage.setItem('last_expiry_telegram_alert', todayDateStr);
-          fetch('/api/telegram', {
+          authFetch('/api/telegram', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -2379,7 +2363,7 @@ export default function Home() {
   const handleSaveToFacebook = async () => {
     setIsSavingToFb(true);
     try {
-      const res = await fetch('/api/create-ad-creative', {
+      const res = await authFetch('/api/create-ad-creative', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2723,7 +2707,7 @@ export default function Home() {
         checkAdsReviewNotifications(allInnerAds);
       } else {
         // Fallback ទៅកាន់ API ខាងក្រោយបើចាំបាច់
-        const response = await fetch(`/api/campaigns?adAccountId=${cleanAccountId}&datePreset=${apiDatePreset}&access_token=${clientToken}`);
+        const response = await authFetch(`/api/campaigns?adAccountId=${cleanAccountId}&datePreset=${apiDatePreset}&access_token=${clientToken}`);
         const data = await response.json();
         if (data.success) {
           setCampaignsList(data.campaigns);
@@ -2816,7 +2800,7 @@ export default function Home() {
       // ១. ទាញយក Post ថ្មីៗបង្អស់ពី Facebook Page ភ្លាមៗ (Force Fetch គ្មាន Cache)
       if (pageInfo && pageInfo.id) {
         tasks.push(
-          fetch('/api/posts', {
+          authFetch('/api/posts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ 
@@ -2876,7 +2860,7 @@ export default function Home() {
         formData.append("file", aiMedia);
       }
 
-      const res = await fetch('/api/ai-copywriter', {
+      const res = await authFetch('/api/ai-copywriter', {
         method: 'POST',
         body: formData
       });
@@ -3126,21 +3110,14 @@ export default function Home() {
   const handleQuickExtendClient = async (item: any, additionalDays: number = 30) => {
     if (!confirm(`តើបងពិតជាចង់បន្តសុពលភាព +${additionalDays} ថ្ងៃជូន "${item.client_name}" មែនទេ?`)) return;
     try {
-      const currentExpiry = new Date(item.expiry_date);
-      const baseDate = currentExpiry > new Date() ? currentExpiry : new Date();
-      const newExpiry = new Date(baseDate);
-      newExpiry.setDate(baseDate.getDate() + additionalDays);
+      const res = await authFetch('/api/admin/clients', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: item.id, action: 'extend_client', additionalDays })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'បរាជ័យ');
 
-      const { error } = await supabase
-        .from('customer_subscriptions')
-        .update({
-          expiry_date: newExpiry.toISOString(),
-          status: 'active',
-          slip_status: 'approved'
-        })
-        .eq('id', item.id);
-
-      if (error) throw error;
       showToast(`✅ បានបន្តសុពលភាព +${additionalDays} ថ្ងៃជូន ${item.client_name}!`, "success");
       fetchClients(false);
     } catch (err: any) {
@@ -3150,31 +3127,34 @@ export default function Home() {
 
 
   const fetchClients = async (isInitialLoad = true) => {
-    if (isInitialLoad) setLoadingClients(true); // លោត Loading តែពេលបើកដំបូងប៉ុណ្ណោះ
-    const { data, error } = await supabase
-      .from('customer_subscriptions')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (!error && data) {
-      setClients(data);
+    // 🔒 ផ្ទៀងផ្ទាត់ថា Admin ពិតប្រាកដប៉ុណ្ណោះទើបអាចទាញយកបញ្ជីអតិថិជនទាំងអស់បាន
+    if (!isAdmin) return;
+    if (isInitialLoad) setLoadingClients(true);
+    try {
+      const res = await authFetch('/api/admin/clients');
+      const json = await res.json();
+      if (res.ok && json.success && Array.isArray(json.clients)) {
+        setClients(json.clients);
+      }
+    } catch (err) {
+      console.warn('Error fetching clients:', err);
     }
     if (isInitialLoad) setLoadingClients(false);
   };
 
-  // 🌟 មុខងារ Auto-Fetch៖ ឆែកមើលអតិថិជនថ្មីរៀងរាល់ ៥ វិនាទី ដើម្បីឱ្យលោត Alert និងលេខ (1, 2, 3...) ភ្លាមៗ
+  // 🌟 មុខងារ Auto-Fetch៖ ឆែកមើលអតិថិជនថ្មីរៀងរាល់ ៥ វិនាទី តែសម្រាប់ Admin ប៉ុណ្ណោះ
   useEffect(() => {
-    // ហៅទិន្នន័យភ្លាមៗពេលបើកទំព័រ
+    if (!isAdmin) return;
     fetchClients(true);
     
-    // ឆែកទិន្នន័យស្ងាត់ៗជារៀងរាល់ ៥ វិនាទី (៥០០០ មីលីវិនាទី)
     const interval = setInterval(() => {
-      fetchClients(false); // false = ទាញយកស្ងាត់ៗ មិនបាច់លោតរង្វង់កង Loading
+      fetchClients(false);
     }, 5000);
 
     return () => clearInterval(interval);
-  }, []); // ដក [activeTab] ចេញ ដើម្បីឱ្យវាដើរគ្រប់ទំព័រ (ទោះ Admin កំពុងមើល Tab ផ្សេង ក៏វានៅតែលោត Notification ប្រាប់ដែរ)
+  }, [isAdmin]);
 
-  // 🌟 Auto-Sync ឈ្មោះផេក និង Token ពី Browser ចូលទៅក្នុង Supabase តាមអ៊ីមែលគណនីដែលកំពុង Login (១ ទល់ ១)
+  // 🌟 Auto-Sync ឈ្មោះផេក និង Token ពី Browser ចូលទៅក្នុង Supabase តាម API សុវត្ថិភាព (១ ទល់ ១)
   useEffect(() => {
     const syncCurrentClientFbToSupabase = async () => {
       const token = localStorage.getItem('fb_user_token');
@@ -3185,23 +3165,24 @@ export default function Home() {
       if (token && (pageName || pageId)) {
         const { data: { user } } = await supabase.auth.getUser();
         if (user?.email) {
-          await supabase
-            .from('customer_subscriptions')
-            .update({
+          await authFetch('/api/client/me', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
               access_token: token,
               page_id: pageId || null,
               page_name: pageName || null,
               linked_fb_page: pageName || pageId || null,
               ad_account_id: adAccId ? `act_${String(adAccId).replace('act_', '')}` : null
             })
-            .eq('email', user.email);
+          });
         }
       }
-      fetchClients();
+      if (isAdmin) fetchClients();
     };
 
     syncCurrentClientFbToSupabase();
-  }, [isFbConnected, fbPageName, selectedPage, selectedAdAccount]);
+  }, [isFbConnected, fbPageName, selectedPage, selectedAdAccount, isAdmin]);
 
   // 🎯 Smart Ad Rules: Auto-Guard Background Runner (ដំណើរការតាមដាន 24/7 ការពារខាតលុយ)
   useEffect(() => {
@@ -3218,7 +3199,7 @@ export default function Home() {
 
         const chatId = localStorage.getItem('client_telegram_chat_id') || undefined;
 
-        const res = await fetch('/api/smart-rules', {
+        const res = await authFetch('/api/smart-rules', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3293,7 +3274,7 @@ export default function Home() {
     setEditingClient(client);
     setEditClientName(client.client_name || '');
     setEditClientEmail(client.email || '');
-    setEditClientPassword(client.password || '');
+    setEditClientPassword('');
     setEditClientPhone(client.phone || '');
     setEditLinkedFbPage(client.linked_fb_page || '');
     setEditPackageName(client.package_name || '');
@@ -3305,13 +3286,15 @@ export default function Home() {
     
     setIsEditClientModalOpen(true);
   };
-  // 🟢 មុខងារបញ្ជូនទិន្នន័យដែលបានកែប្រែទៅកាន់ Supabase ផ្ទាល់
+  // 🟢 មុខងារបញ្ជូនទិន្នន័យដែលបានកែប្រែទៅកាន់ Admin API សុវត្ថិភាព
   const handleUpdateClient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingClient) return;
 
     try {
       const updatePayload: any = {
+        id: editingClient.id,
+        action: 'update_client',
         client_name: editClientName,
         email: editClientEmail,
         phone: editClientPhone,
@@ -3324,14 +3307,14 @@ export default function Home() {
         status: 'active'
       };
 
-      const { error } = await supabase
-        .from('customer_subscriptions')
-        .update(updatePayload)
-        .eq('id', editingClient.id);
+      const res = await authFetch('/api/admin/clients', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatePayload)
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Update failed');
 
-      if (error) throw error;
-
-      // 🌟🌟 ថែមបន្ទាត់នេះ 🌟🌟
       setClients(prev => prev.map(c => c.id === editingClient.id ? { ...c, ...updatePayload } : c));
 
       showToast("✅ បានកែប្រែព័ត៌មានអតិថិជនដោយជោគជ័យ!", "success");
@@ -3348,20 +3331,13 @@ export default function Home() {
     if (!confirm(`តើបងពិតជាចង់បន្តសេវាកម្មជូនអតិថិជន "${client.client_name}" ចំនួន ៣០ថ្ងៃ បន្ថែមទៀតមែនទេ?`)) return;
 
     try {
-      const currentExpiry = client.expiry_date ? new Date(client.expiry_date) : new Date();
-      const baseDate = currentExpiry > new Date() ? currentExpiry : new Date();
-      baseDate.setDate(baseDate.getDate() + 30);
-      const newExpiryDate = baseDate.toISOString();
-
-      const { error } = await supabase
-        .from('customer_subscriptions')
-        .update({ 
-          expiry_date: newExpiryDate,
-          status: 'active' 
-        })
-        .eq('id', client.id);
-
-      if (error) throw error;
+      const res = await authFetch('/api/admin/clients', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: client.id, action: 'renew_30d' })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Renew failed');
 
       showToast(`✅ បានបន្តសេវាជូន ${client.client_name} រយៈពេល ៣០ថ្ងៃដោយជោគជ័យ!`, "success");
       fetchClients(); 
@@ -3372,24 +3348,18 @@ export default function Home() {
 
  // 🟢 មុខងារអនុម័ត Slip ទឹកប្រាក់ (Approve Slip) និងបំបាត់ Alert
   const handleApproveSlip = async (client: any) => {
-    // បង្ហាញការបញ្ជាក់ (Confirm) មុនពេល Approve ជៀសវាងចុចច្រឡំ
     if (!confirm(`តើអ្នកពិតជាចង់អនុម័ត (Approve) គណនី ${client.client_name} នេះមែនទេ?`)) return;
 
     try {
-      const { error } = await supabase
-        .from('customer_subscriptions')
-        .update({ 
-          slip_status: 'approved',
-          status: 'active' // ធ្វើអោយគណនីក្លាយជា Active តែម្តង
-        })
-        .eq('id', client.id);
-
-      if (error) throw error;
+      const res = await authFetch('/api/admin/clients', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: client.id, action: 'approve_slip' })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Approve failed');
 
       showToast(`✅ បានអនុម័តគណនី ${client.client_name} រួចរាល់!`, "success");
-      
-      // 🌟 សំខាន់បំផុត: ហៅ fetchClients() មកវិញ ដើម្បីអោយវា Refresh ទិន្នន័យ
-      // ពេលនោះវាលែងឃើញ slip_status: 'pending' ទៀតហើយ Alert នឹងបាត់ដោយស្វ័យប្រវត្តិ
       fetchClients(); 
     } catch (err: any) {
       alert("❌ បរាជ័យ: " + err.message);
@@ -3450,7 +3420,7 @@ export default function Home() {
 
     try {
       // ហៅ API ដែលយើងទើបបង្កើត
-      const res = await fetch('/api/create-client', {
+      const res = await authFetch('/api/create-client', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -3483,8 +3453,8 @@ export default function Home() {
 
   const handleDeleteClient = async (id: string) => {
     if (!confirm('តើបងពិតជាចង់លុបទិន្នន័យអតិថិជននេះមែនទេ?')) return;
-    const { error } = await supabase.from('customer_subscriptions').delete().eq('id', id);
-    if (!error) fetchClients();
+    const res = await authFetch(`/api/admin/clients?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (res.ok) fetchClients();
   };
 
   const toggleAccordion = (section: string) => {
@@ -3604,7 +3574,7 @@ export default function Home() {
     }
     const userToken = localStorage.getItem('fb_user_token');
     
-    fetch('/api/posts', {
+    authFetch('/api/posts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
@@ -3724,7 +3694,7 @@ export default function Home() {
             formData.append("imageUrl", selectedPostObj.full_picture);
           }
 
-          const postRes = await fetch('/api/create-post', {
+          const postRes = await authFetch('/api/create-post', {
             method: 'POST',
             body: formData
           });
@@ -3770,7 +3740,7 @@ export default function Home() {
     };
 
     try {
-      const response = await fetch('/api/boost', {
+      const response = await authFetch('/api/boost', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(boostData),
@@ -3823,7 +3793,7 @@ export default function Home() {
           };
 
           if (clientChatId && allowBoostAlert) {
-            fetch('/api/telegram', {
+            authFetch('/api/telegram', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ action: 'boost_success', chatId: clientChatId, botToken: activeBotToken, payload: boostAlertPayload })
@@ -3831,7 +3801,7 @@ export default function Home() {
           }
 
           // ផ្ញើជូន Admin
-          fetch('/api/telegram', {
+          authFetch('/api/telegram', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'boost_success', botToken: activeBotToken, payload: boostAlertPayload })
@@ -3871,7 +3841,7 @@ export default function Home() {
     setLoadingCampaigns(true);
     try {
       for (const id of selectedCampaigns) {
-         await fetch(`/api/campaigns?id=${id}`, { method: 'DELETE' });
+         await authFetch(`/api/campaigns?id=${id}`, { method: 'DELETE' });
       }
       alert("✅ លុបបានជោគជ័យ!");
       fetchCampaigns();
@@ -3885,7 +3855,7 @@ export default function Home() {
     if (!confirm(`តើអ្នកពិតជាចង់លុប Campaign "${name}" នេះមែនទេ?`)) return;
     setCampaignsList(prev => prev.filter(c => c.id !== id));
     try {
-      await fetch(`/api/campaigns?id=${id}`, { method: 'DELETE' });
+      await authFetch(`/api/campaigns?id=${id}`, { method: 'DELETE' });
     } catch (err) {
       fetchCampaigns(); 
     }
@@ -3916,7 +3886,7 @@ const handleToggleStatus = async (id: string, currentStatus: string) => {
 
   try {
     const clientToken = localStorage.getItem('fb_user_token');
-    const res = await fetch('/api/campaigns', {
+    const res = await authFetch('/api/campaigns', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
@@ -3950,7 +3920,7 @@ const handleToggleAdStatus = async (adId: string, currentStatus: string) => {
   try {
     const token = localStorage.getItem('fb_user_token');
 
-    const res = await fetch('/api/ads', {
+    const res = await authFetch('/api/ads', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
@@ -4161,7 +4131,7 @@ const handleExecuteAdSetDuplicateAdvanced = async () => {
 
   setIsExecutingAdSetDupe(true);
   try {
-    const res = await fetch('/api/adsets/duplicate-advanced', {
+    const res = await authFetch('/api/adsets/duplicate-advanced', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -4211,7 +4181,7 @@ const handleExecuteDuplicate = async () => {
     showToast("⏳ កំពុងដំណើរការ Duplicate Ad ទៅកាន់ Facebook...", "info");
 
     // ហៅទៅកាន់ API Backend របស់យើង
-    const res = await fetch('/api/duplicate-advanced', {
+    const res = await authFetch('/api/duplicate-advanced', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -4433,7 +4403,7 @@ const proceedDuplicateAd = async (adsetIdToUse: string, targetAdItem: any) => {
     const clientToken = localStorage.getItem('fb_user_token');
     const adAccountIdClean = selectedAdAccount || localStorage.getItem('selectedAdAccount');
 
-    const res = await fetch('/api/duplicate-advanced', {
+    const res = await authFetch('/api/duplicate-advanced', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -4537,7 +4507,7 @@ const fetchAds = async () => {
     let apiDatePreset = selectedDatePreset.toLowerCase();
     if (apiDatePreset === 'lifetime') apiDatePreset = 'maximum';
     
-    const res = await fetch(`/api/ads?campaignIds=${campIdsString}&datePreset=${apiDatePreset}${tokenParam}`);
+    const res = await authFetch(`/api/ads?campaignIds=${campIdsString}&datePreset=${apiDatePreset}${tokenParam}`);
     const data = await res.json();
     
     if (data.success) {
@@ -4599,7 +4569,7 @@ const fetchAdsets = async () => {
     // 🌟 បញ្ជូន Campaign IDs ទាំងអស់ដែលបាន Select (គั่นដោយសញ្ញាក្បៀស ,)
     const campIdsString = targetIds.join(',');
     
-    const res = await fetch(`/api/adsets?campaignIds=${campIdsString}&datePreset=${selectedDatePreset}${tokenParam}`);
+    const res = await authFetch(`/api/adsets?campaignIds=${campIdsString}&datePreset=${selectedDatePreset}${tokenParam}`);
     const data = await res.json();
     
     if (data.success) {
@@ -4656,7 +4626,7 @@ const fetchAdsets = async () => {
     const clientToken = localStorage.getItem('fb_user_token');
     
     // បាញ់ទិន្នន័យទៅកាន់ API Backend របស់អ្នក
-    const res = await fetch('/api/campaigns', {
+    const res = await authFetch('/api/campaigns', {
       method: 'POST', // ឬ PUT អាស្រ័យលើ API របស់អ្នក
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -4757,7 +4727,7 @@ const handleOpenDuplicateModal = () => {
       const targetCampaignId = selectedCampaigns[0];
 
       // 🌟 ចំណុចសំខាន់៖ ត្រូវបញ្ជូន newPostId ទៅកាន់ API
-      const res = await fetch('/api/duplicate', {
+      const res = await authFetch('/api/duplicate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -5072,10 +5042,11 @@ const handleOpenDuplicateModal = () => {
 
                       const { data: { user } } = await supabase.auth.getUser();
                       if (user && user.email) {
-                        await supabase
-                          .from('customer_subscriptions')
-                          .update({ access_token: null, page_id: null, page_name: null, ad_account_id: null })
-                          .eq('email', user.email);
+                        await authFetch('/api/client/me', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ disconnect: true })
+                        });
                       }
 
                       window.location.href = window.location.origin;
@@ -6852,23 +6823,19 @@ const handleOpenDuplicateModal = () => {
                                                           const finalAmount = customAmountEl ? Number(customAmountEl.value) || 0 : (selectedClientSlip.amount || 0);
                                                           const updatedHist = records.map((r: any, i: number) => i === idx ? { ...r, amount: finalAmount, status: 'approved' } : r);
 
-                                                          const currentExpiry = selectedClientSlip.expiry_date ? new Date(selectedClientSlip.expiry_date) : new Date();
-                                                          const baseDate = currentExpiry > new Date() ? currentExpiry : new Date();
-                                                          baseDate.setDate(baseDate.getDate() + 30);
-                                                          const newExpiryDate = baseDate.toISOString();
-
-                                                          const { error } = await supabase
-                                                            .from('customer_subscriptions')
-                                                            .update({ 
-                                                              slip_status: 'approved',
-                                                              status: 'active',
+                                                          const res = await authFetch('/api/admin/clients', {
+                                                            method: 'PATCH',
+                                                            headers: { 'Content-Type': 'application/json' },
+                                                            body: JSON.stringify({
+                                                              id: selectedClientSlip.id,
+                                                              action: 'approve_slip',
+                                                              withExtension: true,
                                                               amount: finalAmount,
-                                                              expiry_date: newExpiryDate,
-                                                              payment_history: updatedHist 
-                                                            })
-                                                            .eq('id', selectedClientSlip.id);
-
-                                                          if (error) throw error;
+                                                              payment_history: updatedHist,
+                                                            }),
+                                                          });
+                                                          const json = await res.json();
+                                                          if (!res.ok || !json.success) throw new Error(json.error || 'Approve failed');
 
                                                           setClients(prev => prev.map(c => c.id === selectedClientSlip.id ? { ...c, slip_status: 'approved', status: 'active' } : c));
 
@@ -6893,15 +6860,17 @@ const handleOpenDuplicateModal = () => {
                                                         try {
                                                           const updatedHist = records.map((r: any, i: number) => i === idx ? { ...r, status: 'rejected' } : r);
 
-                                                          const { error } = await supabase
-                                                            .from('customer_subscriptions')
-                                                            .update({ 
-                                                              slip_status: 'rejected',
-                                                              payment_history: updatedHist 
-                                                            })
-                                                            .eq('id', selectedClientSlip.id);
-
-                                                          if (error) throw error;
+                                                          const res = await authFetch('/api/admin/clients', {
+                                                            method: 'PATCH',
+                                                            headers: { 'Content-Type': 'application/json' },
+                                                            body: JSON.stringify({
+                                                              id: selectedClientSlip.id,
+                                                              action: 'reject_slip',
+                                                              payment_history: updatedHist,
+                                                            }),
+                                                          });
+                                                          const json = await res.json();
+                                                          if (!res.ok || !json.success) throw new Error(json.error || 'Reject failed');
 
                                                           setClients(prev => prev.map(c => c.id === selectedClientSlip.id ? { ...c, slip_status: 'rejected' } : c));
 
@@ -7252,7 +7221,7 @@ const handleOpenDuplicateModal = () => {
                             try {
                               const pageInfo = pages.find(p => p.id === selectedPage);
                               const token = pageInfo?.access_token || "";
-                              const res = await fetch(`/api/interests?q=${interestQuery}&token=${token}`);
+                              const res = await authFetch(`/api/interests?q=${interestQuery}&token=${token}`);
                               const result = await res.json();
                               if (result.success && result.data.length > 0) {
                                 const proKeywords = result.data.map((item: any) => item.name).join(", ");
@@ -8728,7 +8697,7 @@ const handleOpenDuplicateModal = () => {
                                           if (!val) return;
                                           try {
                                             const token = localStorage.getItem('fb_user_token');
-                                            const res = await fetch('/api/campaigns', {
+                                            const res = await authFetch('/api/campaigns', {
                                               method: 'POST',
                                               headers: { 'Content-Type': 'application/json' },
                                               body: JSON.stringify({ campaignId: c.id, name: val, access_token: token })
@@ -8836,7 +8805,7 @@ const handleOpenDuplicateModal = () => {
                                           if (!val) return;
                                           try {
                                             const token = localStorage.getItem('fb_user_token');
-                                            const res = await fetch('/api/campaigns', {
+                                            const res = await authFetch('/api/campaigns', {
                                               method: 'POST',
                                               headers: { 'Content-Type': 'application/json' },
                                               body: JSON.stringify({ campaignId: c.id, budget: val, access_token: token })
@@ -8928,7 +8897,7 @@ const handleOpenDuplicateModal = () => {
 
                                           try {
                                             const token = localStorage.getItem('fb_user_token');
-                                            const res = await fetch('/api/campaigns', {
+                                            const res = await authFetch('/api/campaigns', {
                                               method: 'POST',
                                               headers: { 'Content-Type': 'application/json' },
                                               body: JSON.stringify({ campaignId: c.id, stopTime: val, access_token: token })
@@ -9137,7 +9106,7 @@ const handleOpenDuplicateModal = () => {
 
                                       try {
                                         const token = localStorage.getItem('fb_user_token');
-                                        const res = await fetch('/api/adsets', {
+                                        const res = await authFetch('/api/adsets', {
                                           method: 'PUT',
                                           headers: { 'Content-Type': 'application/json' },
                                           body: JSON.stringify({ 
@@ -9181,7 +9150,7 @@ const handleOpenDuplicateModal = () => {
                                             if (!val) return;
                                             try {
                                               const token = localStorage.getItem('fb_user_token');
-                                              const res = await fetch('/api/adsets', {
+                                              const res = await authFetch('/api/adsets', {
                                                 method: 'POST',
                                                 headers: { 'Content-Type': 'application/json' },
                                                 body: JSON.stringify({ adsetId: adset.id, name: val, access_token: token }) 
@@ -9280,7 +9249,7 @@ const handleOpenDuplicateModal = () => {
                                         if (!val) return;
                                         try {
                                           const token = localStorage.getItem('fb_user_token');
-                                          const res = await fetch('/api/adsets', {
+                                          const res = await authFetch('/api/adsets', {
                                             method: 'POST',
                                             headers: { 'Content-Type': 'application/json' },
                                             body: JSON.stringify({ adsetId: adset.id, budget: val, access_token: token })
@@ -9359,7 +9328,7 @@ const handleOpenDuplicateModal = () => {
                                           if (!val) return;
                                           try {
                                             const token = localStorage.getItem('fb_user_token');
-                                            const res = await fetch('/api/adsets', {
+                                            const res = await authFetch('/api/adsets', {
                                               method: 'POST',
                                               headers: { 'Content-Type': 'application/json' },
                                               body: JSON.stringify({ adsetId: adset.id, stopTime: val, access_token: token })
@@ -9564,7 +9533,7 @@ const handleOpenDuplicateModal = () => {
                                             if (!val) return;
                                             try {
                                               const token = localStorage.getItem('fb_user_token');
-                                              const res = await fetch('/api/ads', {
+                                              const res = await authFetch('/api/ads', {
                                                 method: 'PUT',
                                                 headers: { 'Content-Type': 'application/json' },
                                                 body: JSON.stringify({ id: ad.id, name: val, access_token: token })
@@ -9868,7 +9837,7 @@ const handleOpenDuplicateModal = () => {
                                             try {
                                               const token = localStorage.getItem('fb_user_token');
                                               // 🌟 ហៅទៅកាន់ API /api/adsets ព្រោះ Budget ស្ថិតនៅកម្រិត Ad Set
-                                              const res = await fetch('/api/adsets', {
+                                              const res = await authFetch('/api/adsets', {
                                                 method: 'POST',
                                                 headers: { 'Content-Type': 'application/json' },
                                                 body: JSON.stringify({ adsetId: ad.adset_id || ad.id, budget: val, access_token: token })
@@ -11442,7 +11411,7 @@ const handleOpenDuplicateModal = () => {
                     }
 
                     for (const campaignId of selectedCampaigns) {
-                      const res = await fetch(`/api/campaigns?id=${campaignId}&access_token=${token}`, {
+                      const res = await authFetch(`/api/campaigns?id=${campaignId}&access_token=${token}`, {
                         method: 'DELETE',
                         headers: { 'Content-Type': 'application/json' }
                       });
@@ -11793,7 +11762,7 @@ const handleOpenDuplicateModal = () => {
                         try {
                           const pageInfo = pages.find(p => p.id === selectedPage);
                           const token = pageInfo?.access_token || "";
-                          const res = await fetch(`/api/interests?q=${interestQuery}&token=${token}`);
+                          const res = await authFetch(`/api/interests?q=${interestQuery}&token=${token}`);
                           const result = await res.json();
                           if (result.success && result.data.length > 0) {
                             const proKeywords = result.data.map((item: any) => item.name).join(", ");
@@ -12803,7 +12772,7 @@ const handleOpenDuplicateModal = () => {
                         try {
                           const pageInfo = pages.find(p => p.id === selectedPage);
                           const token = pageInfo?.access_token || "";
-                          const res = await fetch(`/api/interests?q=${interestQuery}&token=${token}`);
+                          const res = await authFetch(`/api/interests?q=${interestQuery}&token=${token}`);
                           const result = await res.json();
                           if (result.success && result.data.length > 0) {
                             const proKeywords = result.data.map((item: any) => item.name).join(", ");

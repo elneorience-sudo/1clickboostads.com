@@ -1,8 +1,18 @@
 import { NextResponse } from 'next/server';
 import { translateFBError } from '@/lib/fb-errors';
+import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { checkRateLimit } from '@/app/api/middleware/rateLimit';
 
 
 export async function POST(request: Request) {
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(request);
+  if (!checkRateLimit(`boost:${user.email}:${ip}`, 15, 60000)) {
+    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំ ១ នាទីសិន!' }, { status: 429 });
+  }
+
   try {
     const body = await request.json();
     const { 

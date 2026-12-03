@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { authFetch } from '@/lib/supabase';
 
 export interface SmartRuleConfig {
   enabled: boolean;
@@ -93,7 +94,7 @@ export default function SmartRulesModal({
     setCheckResult(null);
 
     try {
-      const res = await fetch('/api/smart-rules', {
+      const res = await authFetch('/api/smart-rules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

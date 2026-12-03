@@ -22,49 +22,24 @@ export default function SignUpPage() {
     setErrorMsg("");
 
     try {
-      // ១. បង្កើត Account ក្នុង Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email,
-        password,
-      });
-
-      if (authError) throw authError;
-
-      // ២. 🌟 បន្ថែមទិន្នន័យអតិថិជនចូលទៅក្នុងតារាង customer_subscriptions របស់ Admin ផ្ទាល់
-      const today = new Date();
-      const expiryDate = new Date();
-      expiryDate.setDate(today.getDate() - 1); // ដាក់ហួសថ្ងៃបន្តិច ដើម្បីរុញឱ្យរង់ចាំការ Approve ពី Admin
-
-      const { error: dbError } = await supabase
-        .from('customer_subscriptions')
-        .insert([
-          {
-            client_name: clientName,
-            email: email.trim().toLowerCase(),
-            phone: phone,
-            package_name: '១ ខែ (Standard)',
-            amount: 5.00,
-            start_date: today.toISOString(),
-            expiry_date: expiryDate.toISOString(),
-            status: 'pending',
-            slip_status: 'pending' // ⏳ រង់ចាំ Admin ពិនិត្យ និង Approve ឱ្យលោតលេខរôngចាំ
-          }
-        ]);
-
-      if (dbError) {
-        // បោះ Error មកក្រៅដើម្បីឱ្យលោតពណ៌ក្រហមប្រាប់បងឱ្យដឹងថាខុសអី
-        throw new Error("Supabase Error: " + dbError.message);
-      }
-
-      setLoading(false);
-      fetch('/api/telegram', {
+      const res = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'test',
-          message: `👤 <b>[NEW USER] មានអ្នកចុះឈ្មោះថ្មីលើ 1Click Boost Ads!</b>\n━━━━━━━━━━━━━━━━━━━━━\n✨ <b>ឈ្មោះ:</b> ${clientName}\n📧 <b>អ៊ីមែល:</b> ${email}\n📱 <b>ទូរស័ព្ទ:</b> ${phone || 'N/A'}\n👉 <a href="https://www.1clickboostads.com">ចូលទៅពិនិត្យ Dashboard CRM</a>`
-        })
-      }).catch(() => {});
+          clientName,
+          email: email.trim().toLowerCase(),
+          password,
+          phone,
+          packageName: '១ ខែ (Standard)',
+        }),
+      });
+
+      const data = await res.json();
+      if (!data.success) {
+        throw new Error(data.error || "មិនអាចបង្កើតគណនីបានទេ");
+      }
+
+      setLoading(false);
       setIsSuccessModal(true);
 
     } catch (err: any) {

@@ -1,27 +1,47 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { notifyNewSlipUploaded } from '@/lib/telegram';
+import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+
+const ALLOWED_SLIP_MIME = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+const ALLOWED_SLIP_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
+const MAX_SLIP_BYTES = 10 * 1024 * 1024; // 10MB
 
 export async function POST(req: Request) {
+  const { user, errorResponse } = await requireAuthUser(req);
+  if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`upload-slip:${user.email}:${ip}`, 10, 60000)) {
+    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
+  }
+
   try {
     const formData = await req.formData();
     const file = formData.get('slipFile') as File | null;
-    const email = (formData.get('email') as string || '').trim().toLowerCase();
-    const amount = Number(formData.get('amount')) || 5.00;
-    const planName = (formData.get('planName') as string) || 'កញ្ចប់ស្តង់ដារ (Starter)';
-    const phone = (formData.get('phone') as string) || '';
-
-    if (!email) {
-      return NextResponse.json({ success: false, error: "សូម Login ឬបញ្ជាក់ Email របស់អ្នកជាមុនសិន!" }, { status: 400 });
-    }
+    // បង្ខំឱ្យប្រើ Email ពី JWT Session ពិតប្រាកដ (ហាមក្លែងបន្លំ Email អ្នកដទៃ)
+    const email = String(user.email).trim().toLowerCase();
+    const rawAmount = Number(formData.get('amount'));
+    const amount = Number.isFinite(rawAmount) && rawAmount > 0 ? Math.min(rawAmount, 10000) : 5.00;
+    const planName = String(formData.get('planName') || 'កញ្ចប់ស្តង់ដារ (Starter)').slice(0, 100);
+    const phone = String(formData.get('phone') || '').slice(0, 30);
 
     let publicUrl = '';
 
-    // ១. Upload Slip ទៅកាន់ Supabase Storage (Bypass RLS ដោយប្រើ supabaseAdmin)
+    // ១. Upload Slip ទៅកាន់ Supabase Storage (ពិនិត្យប្រភេទ និងទំហំឯកសារជាមុន)
     if (file && file.size > 0) {
+      if (file.size > MAX_SLIP_BYTES) {
+        return NextResponse.json({ success: false, error: 'រូបភាព Slip ធំពេក (អតិបរមា 10MB)' }, { status: 400 });
+      }
+      if (file.type && !ALLOWED_SLIP_MIME.has(file.type.toLowerCase())) {
+        return NextResponse.json({ success: false, error: 'អនុញ្ញាតតែឯកសាររូបភាព PNG/JPG/WEBP ប៉ុណ្ណោះ!' }, { status: 400 });
+      }
+
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
-      const fileExt = file.name.split('.').pop() || 'png';
+      const rawExt = (file.name.split('.').pop() || 'png').toLowerCase();
+      const fileExt = ALLOWED_SLIP_EXT.has(rawExt) ? rawExt : 'png';
       const cleanFileName = `slip_${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
 
       try {

@@ -1,6 +1,16 @@
 import { NextResponse } from 'next/server';
+import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { checkRateLimit } from '@/app/api/middleware/rateLimit';
 
 export async function POST(request: Request) {
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(request);
+  if (!checkRateLimit(`ai-audit:${user.email}:${ip}`, 15, 60000)) {
+    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
+  }
+
   try {
     const { adName, spend, results, impressions, reach, ctr, cpa } = await request.json();
 

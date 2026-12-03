@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { verifyOAuthState } from '@/lib/auth-guard';
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
@@ -17,16 +18,17 @@ export async function GET(request: Request) {
       throw new Error("Missing authorization code from Facebook");
     }
 
-    let userEmail = null;
-    try {
-      userEmail = stateStr ? decodeURIComponent(stateStr) : null;
-    } catch (e) {
-      userEmail = stateStr;
+    if (!stateStr) {
+      throw new Error("Missing OAuth state token. Please reconnect Facebook from Dashboard.");
     }
 
-    if (!userEmail) {
-       throw new Error("មិនអាចកំណត់អត្តសញ្ញាណគណនីរបស់អ្នកបានទេ សូម Login ម្តងទៀត។");
+    // 🔒 ផ្ទៀងផ្ទាត់ហត្ថលេខា HMAC របស់ state ដើម្បីការពារការលួចភ្ជាប់ Token ជំនួសអ្នកដទៃ
+    const decodedState = decodeURIComponent(stateStr);
+    const verified = verifyOAuthState(decodedState);
+    if (!verified.valid || !verified.email) {
+      throw new Error("Invalid or expired OAuth state signature. Please try Connect Facebook again.");
     }
+    const userEmail = verified.email;
 
     const clientId = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID || "3463496460525295";
     const clientSecret = process.env.FACEBOOK_APP_SECRET || "a7150463c426ab6829c9c2351087701f";

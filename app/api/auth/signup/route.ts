@@ -1,79 +1,80 @@
 import { NextResponse } from 'next/server';
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { notifyNewUserRegistered } from '@/lib/telegram';
+import { getClientIp } from '@/lib/auth-guard';
+import { checkRateLimit } from '@/app/api/middleware/rateLimit';
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    if (!checkRateLimit(`signup:${ip}`, 5, 60000)) {
+      return NextResponse.json(
+        { success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំ ១ នាទីសិន!' },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const { clientName, email, password, phone, packageName } = body;
 
-    if (!clientName || !email || !password) {
-      return NextResponse.json({ success: false, error: 'សូមបំពេញឈ្មោះ អ៊ីមែល និងលេខសម្ងាត់ឱ្យបានត្រឹមត្រូវ!' }, { status: 400 });
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!clientName || !cleanEmail || !password || String(password).length < 6) {
+      return NextResponse.json(
+        { success: false, error: 'សូមបំពេញឈ្មោះ អ៊ីមែល និងលេខសម្ងាត់ (យ៉ាងតិច ៦ តួអក្សរ) ឱ្យបានត្រឹមត្រូវ!' },
+        { status: 400 }
+      );
     }
 
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ktffbvofphhstlnjgjjo.supabase.co',
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_cWumcarcxCV4weKVJdHQ3w_0WwLj6sd',
-      {
-        cookies: {
-          get(name: string) {
-            return cookieStore.get(name)?.value;
-          },
-        },
-      }
-    );
-
-    // ១. បង្កើត User ថ្មីក្នុង Supabase Auth
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email,
-      password,
+    // ១. បង្កើត User ថ្មីក្នុង Supabase Auth ដោយសុវត្ថិភាព
+    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+      email: cleanEmail,
+      password: String(password),
+      email_confirm: true,
     });
 
     if (authError) {
       throw new Error(authError.message);
     }
 
-    // ២. បញ្ចូលទិន្នន័យអតិថិជនចូលទៅក្នុងតារាង customer_subscriptions របស់ Admin (ដើម្បីឱ្យលោតមក Tab គ្រប់គ្រងអតិថិជន)
+    // ២. បញ្ចូលទិន្នន័យអតិថិជនចូលទៅក្នុងតារាង customer_subscriptions ជា pending (មិនអនុញ្ញាតឱ្យ Self-activate ទេ)
     const today = new Date();
     const expiryDate = new Date();
-    expiryDate.setDate(today.getDate() - 1); // ដាក់ហួសថ្ងៃបន្តិច ឬ 0 ដើម្បីទប់ស្កាត់មិនទាន់ឱ្យប្រើប្រាស់រហូតទាល់តែ Admin Approve
+    expiryDate.setDate(today.getDate() - 1);
 
-    const { error: dbError } = await supabase
+    const { error: dbError } = await supabaseAdmin
       .from('customer_subscriptions')
       .insert([
         {
-          client_name: clientName,
-          email: email.trim().toLowerCase(),
-          phone: phone || '',
-          package_name: packageName || 'កញ្ចប់ស្តង់ដារ (1 ខែ)',
-          amount: 5.00, // តម្លៃកម្រិតដើម
+          user_id: authData.user?.id || null,
+          client_name: String(clientName).trim().slice(0, 120),
+          email: cleanEmail,
+          phone: String(phone || '').trim().slice(0, 30),
+          package_name: String(packageName || '១ ខែ (Standard)').slice(0, 100),
+          amount: 5.00,
           start_date: today.toISOString(),
-          expiry_date: expiryDate.toISOString(), // 🔒 ដាក់ឱ្យផុតកំណត់សិន ដើម្បីឱ្យរុញទៅទំព័រទូទាត់ប្រាក់
+          expiry_date: expiryDate.toISOString(),
           status: 'pending',
-          slip_status: 'pending' // ⏳ រង់ចាំ Admin ពិនិត្យ Slip និង Approve
-        }
+          slip_status: 'pending',
+        },
       ]);
 
     if (dbError) {
-      console.error("Database insert error:", dbError);
+      console.error('Database insert error:', dbError);
+      throw new Error(dbError.message);
     }
 
-    // 🤖 ផ្ញើសារ Alert ទៅកាន់ Admin តាម Telegram
     notifyNewUserRegistered({
-      clientName,
-      email: email.trim().toLowerCase(),
-      phone: phone || '',
-    }).catch(e => console.warn("Telegram notify failed:", e.message));
+      clientName: String(clientName).trim(),
+      email: cleanEmail,
+      phone: String(phone || ''),
+    }).catch((e) => console.warn('Telegram notify failed:', e.message));
 
-    return NextResponse.json({ 
-      success: true, 
-      message: 'បានចុះឈ្មោះដោយជោគជ័យ! សូមធ្វើការ Login និងទូទាត់ប្រាក់ដើម្បីបន្តប្រើប្រាស់។' 
+    return NextResponse.json({
+      success: true,
+      message: 'បានចុះឈ្មោះដោយជោគជ័យ! សូមធ្វើការ Login និងទូទាត់ប្រាក់ដើម្បីបន្តប្រើប្រាស់។',
     });
-
   } catch (err: any) {
-    console.error("Signup API Error:", err.message);
+    console.error('Signup API Error:', err.message);
     return NextResponse.json({ success: false, error: err.message }, { status: 400 });
   }
 }

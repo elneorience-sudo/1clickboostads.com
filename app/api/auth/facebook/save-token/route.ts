@@ -1,22 +1,26 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireAuthUser } from '@/lib/auth-guard';
 
 // 🌟 ត្រូវដាក់ (request: Request) ដើម្បីកុំឲ្យ Error TS7006
 export async function POST(request: Request) {
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
+
   try {
     const body = await request.json();
-    const { userId, facebookUserId, accessToken, pageId, pageName, adAccountId } = body;
+    const { facebookUserId, accessToken, pageId, pageName, adAccountId } = body;
 
-    if (!userId || !accessToken || !facebookUserId) {
+    if (!accessToken || !facebookUserId) {
       return NextResponse.json({ success: false, error: 'ទិន្នន័យមិនគ្រប់គ្រាន់ (Missing required fields)' }, { status: 400 });
     }
 
-    // រក្សាទុក ឬ Update (Upsert) ចូលទៅក្នុង Supabase Database
-    const { data, error } = await supabase
+    // រក្សាទុក ឬ Update (Upsert) ចូលទៅក្នុង Supabase Database ដោយប្រើ user.id ពិតប្រាកដពី Session
+    const { data, error } = await supabaseAdmin
       .from('facebook_accounts')
       .upsert([
         {
-          user_id: userId,
+          user_id: user.id,
           facebook_user_id: facebookUserId,
           access_token: accessToken,
           page_id: pageId,

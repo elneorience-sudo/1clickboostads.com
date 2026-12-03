@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireAdminUser } from '@/lib/auth-guard';
 
 export async function POST(request: Request) {
+  const { errorResponse } = await requireAdminUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const body = await request.json();
     const { clientName, email, password, phone, linkedFbPage, packageName, durationDays, amountPaid } = body;

@@ -59,4 +59,23 @@ if (typeof window !== 'undefined') {
   };
 }
 
+/**
+ * Authenticated fetch wrapper: automatically attaches the logged-in user's Supabase JWT Bearer token
+ * so server API routes can cryptographically verify identity and prevent unauthorized access.
+ */
+export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers || {});
+  try {
+    if (typeof window !== 'undefined') {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${session.access_token}`);
+      }
+    }
+  } catch {
+    // Let the server enforce 401 if session cannot be retrieved
+  }
+  return fetch(input, { ...init, headers });
+}
+
 

@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireAuthUser } from '@/lib/auth-guard';
 
 export async function POST(req: Request) {
+  const { user, errorResponse } = await requireAuthUser(req);
+  if (errorResponse || !user) return errorResponse;
+
   try {
     const body = await req.json();
     const { 
@@ -16,7 +20,7 @@ export async function POST(req: Request) {
 
     // 1. ទាញយក Client Token ពី Request headers ឬ fallback យកពី Database តាម pageId
     // (ក្នុងករណីនេះ យើងទាញយក Token ដែលបាន Save ទុកក្នុង facebook_accounts ស្របតាម Client ម្នាក់ៗ)
-    const { data: accountData, error: dbError } = await supabase
+    const { data: accountData, error: dbError } = await supabaseAdmin
       .from('facebook_accounts')
       .select('access_token')
       .eq('page_id', pageId)

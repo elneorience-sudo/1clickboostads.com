@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { notifySmartRuleZeroMsgPaused, notifySmartRuleHighCpaTriggered } from '@/lib/telegram';
+import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { checkRateLimit } from '@/app/api/middleware/rateLimit';
 
 interface SmartRuleConfig {
   enabled: boolean;
@@ -42,6 +44,14 @@ function extractMessagingResults(actions?: any[]): number {
 }
 
 export async function POST(req: NextRequest) {
+  const { user, errorResponse } = await requireAuthUser(req);
+  if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`smart-rules:${user.email}:${ip}`, 20, 60000)) {
+    return NextResponse.json({ success: false, error: 'Too many requests' }, { status: 429 });
+  }
+
   try {
     const body = await req.json();
     const { 

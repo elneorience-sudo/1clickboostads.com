@@ -59,16 +59,7 @@ export default function SettingsPage() {
 
       if (error) throw error;
 
-      // ធ្វើការ Update ក្នុង Database តារាង customer_subscriptions ផងដែរ (ប្រសិនបើចាំបាច់)
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user && user.email) {
-        await supabase
-          .from('customer_subscriptions')
-          .update({ password: newPassword })
-          .eq('email', user.email);
-      }
-
-      // រក្សាទុកពាក្យសម្ងាត់ថ្មីក្នុង Remember Me (ប្រសិនបើមាន)
+      // រក្សាទុកពាក្យសម្ងាត់ថ្មីក្នុង Remember Me (ប្រសិនបើមាន) — មិនរក្សាទុក Plaintext Password ក្នុង Database ទេ
       if (typeof window !== "undefined" && localStorage.getItem("remembered_password")) {
         localStorage.setItem("remembered_password", newPassword);
       }

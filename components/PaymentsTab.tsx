@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
+import { supabase, authFetch } from '@/lib/supabase';
 import DigitalInvoiceModal, { InvoiceData } from './DigitalInvoiceModal';
 
 interface PaymentsTabProps {
@@ -48,15 +48,12 @@ export default function PaymentsTab({
   const [manualSlipPreview, setManualSlipPreview] = useState<string | null>(null);
   const [isUploadingManualSlip, setIsUploadingManualSlip] = useState(false);
 
-  // ទាញយកព័ត៌មាន Subscription ផ្ទាល់ខ្លួនរបស់ Client
-  const loadMySubscription = async (email: string) => {
+  // ទាញយកព័ត៌មាន Subscription ផ្ទាល់ខ្លួនរបស់ Client តាម API សុវត្ថិភាព
+  const loadMySubscription = async (_email?: string) => {
     try {
-      const { data } = await supabase
-        .from('customer_subscriptions')
-        .select('*')
-        .eq('email', email.trim().toLowerCase())
-        .maybeSingle();
-      if (data) setMySubscription(data);
+      const res = await authFetch('/api/client/me');
+      const json = await res.json();
+      if (json.success && json.subscription) setMySubscription(json.subscription);
     } catch (e) {
       console.warn("Error fetching client subscription:", e);
     }
@@ -137,14 +134,14 @@ export default function PaymentsTab({
         formData.append('amount', String(selectedPlan.amount));
         formData.append('planName', selectedPlan.name);
 
-        const res = await fetch('/api/payments/upload-slip', {
+        const res = await authFetch('/api/payments/upload-slip', {
           method: 'POST',
           body: formData,
         });
         result = await res.json();
       } else {
         // ២. បើអត់មានរូប Slip ផ្ញើ verify ស្វ័យប្រវត្តិតាម /api/payments/verify-khqr
-        const res = await fetch('/api/payments/verify-khqr', {
+        const res = await authFetch('/api/payments/verify-khqr', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -203,7 +200,7 @@ export default function PaymentsTab({
       formData.append('amount', amountInput || String(selectedPlan.amount));
       formData.append('planName', selectedPlan.name);
 
-      const res = await fetch('/api/payments/upload-slip', {
+      const res = await authFetch('/api/payments/upload-slip', {
         method: 'POST',
         body: formData,
       });
@@ -233,7 +230,7 @@ export default function PaymentsTab({
     setIsTestingTelegram(true);
     setTelegramStatus(null);
     try {
-      const res = await fetch('/api/telegram', {
+      const res = await authFetch('/api/telegram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'test' })

@@ -1,19 +1,27 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { notifyKHQRInstantPaid } from '@/lib/telegram';
+import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { checkRateLimit } from '@/app/api/middleware/rateLimit';
 
 export async function POST(req: Request) {
+  const { user, errorResponse } = await requireAuthUser(req);
+  if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`khqr:${user.email}:${ip}`, 8, 60000)) {
+    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
+  }
+
   try {
     const body = await req.json();
-    const { email, amount, planName, transactionRef } = body;
+    const { amount, planName, transactionRef } = body;
 
-    if (!email) {
-      return NextResponse.json({ success: false, error: "Missing client email" }, { status: 400 });
-    }
-
-    const clientEmail = email.trim().toLowerCase();
-    const payAmount = Number(amount) || 5.00;
-    const refCode = transactionRef || `KHQR-${Date.now().toString().slice(-8)}`;
+    // ប្រើប្រាស់ Email ពី Supabase Auth Session ពិតប្រាកដ ការពារការ Activate គណនីអ្នកដទៃ
+    const clientEmail = String(user.email).trim().toLowerCase();
+    const rawAmount = Number(amount);
+    const payAmount = Number.isFinite(rawAmount) && rawAmount >= 5 ? Math.min(rawAmount, 10000) : 5.00;
+    const refCode = String(transactionRef || `KHQR-${Date.now().toString().slice(-8)}`).slice(0, 64);
 
     // ១. ទាញយកព័ត៌មាន Subscription បច្ចុប្បន្ន
     const { data: client, error: fetchErr } = await supabaseAdmin
@@ -24,6 +32,12 @@ export async function POST(req: Request) {
 
     if (fetchErr) {
       return NextResponse.json({ success: false, error: fetchErr.message }, { status: 500 });
+    }
+
+    // ការពារការបាញ់ Reference ដដែលៗ (Replay Attack Protection)
+    const existingHistory = Array.isArray(client?.payment_history) ? client.payment_history : [];
+    if (existingHistory.some((r: any) => r?.reference && r.reference === refCode)) {
+      return NextResponse.json({ success: false, error: 'លេខយោងប្រតិបត្តិការ (Reference) នេះត្រូវបានប្រើរួចហើយ!' }, { status: 400 });
     }
 
     // ២. គណនាកាលបរិច្ឆេទផុតកំណត់ថ្មី (+៣០ ថ្ងៃ)
@@ -39,7 +53,6 @@ export async function POST(req: Request) {
     newExpiry.setDate(baseDate.getDate() + 30);
 
     // ៣. បន្ថែមប្រវត្តិទូទាត់ (Payment History)
-    const existingHistory = client?.payment_history || [];
     const newPaymentRecord = {
       date: new Date().toISOString(),
       amount: payAmount,

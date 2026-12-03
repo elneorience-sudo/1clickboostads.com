@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireAdminUser } from '@/lib/auth-guard';
 
 // 🌟 បន្ទាត់នេះសំខាន់បំផុត៖ បិទការចងចាំ (Cache) របស់ Vercel ដាច់ខាត!
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const { errorResponse } = await requireAdminUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     // ប្រើប្រាស់ supabaseAdmin client ពី lib/supabase-admin
 

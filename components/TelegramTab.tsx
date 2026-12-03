@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { authFetch } from '@/lib/supabase';
 
 interface TelegramTabProps {
   theme: 'light' | 'dark';
@@ -121,7 +122,7 @@ export default function TelegramTab({ theme, showToast }: TelegramTabProps) {
     setStatusMsg(null);
 
     try {
-      const res = await fetch('/api/telegram', {
+      const res = await authFetch('/api/telegram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
