@@ -351,7 +351,7 @@ export default function Home() {
         if (!adData.error) {
           if (adData.name) setAdName(adData.name);
           if (adData.creative?.call_to_action_type) {
-            setCallToAction(adData.creative.call_to_action_type);
+            setCallToAction(normalizeCallToAction(adData.creative.call_to_action_type));
           }
 
           const storyId = adData.creative?.effective_object_story_id || adData.creative?.object_story_id;
@@ -1997,6 +1997,14 @@ export default function Home() {
   const [previewMode, setPreviewMode] = useState("fb_feed");
 
   // 🌟 State សម្រាប់ Call to Action Button
+  const normalizeCallToAction = (raw?: string | null): string => {
+    const val = String(raw || "").toUpperCase().trim();
+    if (!val || val === "MESSAGE_PAGE" || val === "SEND_MESSAGE" || val === "SEND_MSGS") return "SEND_MESSAGE";
+    if (val === "LEARN_MORE") return "LEARN_MORE";
+    if (val === "SHOP_NOW") return "SHOP_NOW";
+    if (val === "NO_BUTTON") return "NO_BUTTON";
+    return "SEND_MESSAGE";
+  };
   const [callToAction, setCallToAction] = useState("SEND_MESSAGE");
 
   // 🌟 States បន្ថែមសម្រាប់ Conversations (Greeting & Interactive Chat)
@@ -3310,7 +3318,7 @@ export default function Home() {
     if (localStorage.getItem("budgetType")) setBudgetType(localStorage.getItem("budgetType")!);
     if (localStorage.getItem("budget")) setBudget(localStorage.getItem("budget")!);
     if (localStorage.getItem("duration")) setDuration(localStorage.getItem("duration")!);
-    if (localStorage.getItem("callToAction")) setCallToAction(localStorage.getItem("callToAction")!);
+    if (localStorage.getItem("callToAction")) setCallToAction(normalizeCallToAction(localStorage.getItem("callToAction")));
 
     // 🌟 ដាក់កូដនេះនៅខាងក្នុង useEffect ទើបមិនគាំង Infinite Loop
     const savedPlatforms = localStorage.getItem("platforms");
@@ -3544,7 +3552,7 @@ export default function Home() {
       campaignName, adsetName, adName,
       pageId: selectedPage, postUrl: finalPostId,
       objective, conversionLocation, performanceGoal,
-      callToAction, 
+      callToAction: normalizeCallToAction(callToAction), 
       ageMin, ageMax, gender, location, targeting, 
       placementType, deviceType, osType, wifiOnly, platforms, detailedPlacements,
       budgetType, budget, duration,
@@ -7538,12 +7546,17 @@ const handleOpenDuplicateModal = () => {
                     {/* Call to Action */}
                     <div>
                       <label className={`block text-[13px] font-bold mb-1.5 flex items-center gap-1 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>Call to action</label>
-                      <select value={callToAction} onChange={(e) => saveParam("callToAction", e.target.value, setCallToAction)} className={`w-full border rounded-xl p-3 text-[14px] font-medium outline-none focus:border-[#1877F2] focus:ring-1 focus:ring-[#1877F2] shadow-sm cursor-pointer ${theme === 'dark' ? 'bg-[#0D1117] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
+                      <select value={normalizeCallToAction(callToAction)} onChange={(e) => saveParam("callToAction", e.target.value, setCallToAction)} className={`w-full border rounded-xl p-3 text-[14px] font-medium outline-none focus:border-[#1877F2] focus:ring-1 focus:ring-[#1877F2] shadow-sm cursor-pointer ${theme === 'dark' ? 'bg-[#0D1117] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
                         <option value="SEND_MESSAGE">Send message</option>
                         <option value="LEARN_MORE">Learn more</option>
                         <option value="SHOP_NOW">Shop now</option>
                         <option value="NO_BUTTON">No button</option>
                       </select>
+                      {(selectedPostData?.attachments?.data?.[0]?.subattachments?.data?.length || 0) > 1 && normalizeCallToAction(callToAction) === 'SEND_MESSAGE' && (
+                        <p className={`mt-2 text-[11px] leading-relaxed rounded-lg px-3 py-2 border ${theme === 'dark' ? 'bg-blue-950/30 border-blue-800/60 text-blue-300' : 'bg-blue-50 border-blue-200 text-blue-700'}`}>
+                          💡 <strong>ចំណាំសម្រាប់ផុសរូបច្រើនសន្លឹក៖</strong> Facebook មិនអនុញ្ញាតឱ្យកែបន្ថែមប៊ូតុង Send Message លើផុសរូបច្រើនសន្លឹកចាស់ៗដោយផ្ទាល់ទេ — ពេលបងចុច Boost ប្រព័ន្ធនឹងបម្លែងរូបភាពទាំងអស់ជា Ad Creative មានប៊ូតុង Send Message ដោយស្វ័យប្រវត្តិ (ឬបងអាចប្រើ + Create post ថ្មីក៏បាន)។
+                        </p>
+                      )}
                     </div>
 
                     {/* ============================================== */}
@@ -7706,15 +7719,21 @@ const handleOpenDuplicateModal = () => {
                                 <div className={`w-full h-[200px] flex items-center justify-center text-xs ${theme === 'dark' ? 'bg-[#0B0F17] text-slate-500' : 'bg-gray-100 text-gray-400'}`}>No Image</div>
                               )}
 
-                              <div className={`px-3.5 py-2.5 flex justify-between items-center ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-[#F0F2F5]'}`}>
-                                <div className="flex flex-col">
-                                    <span className={`text-[10px] uppercase font-semibold ${theme === 'dark' ? 'text-slate-400' : 'text-[#65676B]'}`}>CHAT IN MESSENGER</span>
-                                    <span className={`font-bold text-[14px] ${theme === 'dark' ? 'text-white' : 'text-[#050505]'}`}>{callToAction === 'SEND_MESSAGE' ? 'Send message' : callToAction === 'LEARN_MORE' ? 'Learn more' : callToAction === 'SHOP_NOW' ? 'Shop now' : 'Learn more'}</span>
+                              {normalizeCallToAction(callToAction) !== 'NO_BUTTON' && (
+                                <div className={`px-3.5 py-2.5 flex justify-between items-center ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-[#F0F2F5]'}`}>
+                                  <div className="flex flex-col">
+                                      <span className={`text-[10px] uppercase font-semibold ${theme === 'dark' ? 'text-slate-400' : 'text-[#65676B]'}`}>
+                                        {normalizeCallToAction(callToAction) === 'SEND_MESSAGE' ? 'CHAT IN MESSENGER' : 'FACEBOOK PAGE'}
+                                      </span>
+                                      <span className={`font-bold text-[14px] ${theme === 'dark' ? 'text-white' : 'text-[#050505]'}`}>
+                                        {normalizeCallToAction(callToAction) === 'SEND_MESSAGE' ? 'Send message' : normalizeCallToAction(callToAction) === 'LEARN_MORE' ? 'Learn more' : 'Shop now'}
+                                      </span>
+                                  </div>
+                                  <button type="button" className={`px-3.5 py-1.5 rounded-xl text-[13px] font-bold ${theme === 'dark' ? 'bg-[#4E4F50] text-white' : 'bg-[#E4E6EB] text-[#050505]'}`}>
+                                    {normalizeCallToAction(callToAction) === 'SEND_MESSAGE' ? 'Send' : normalizeCallToAction(callToAction) === 'SHOP_NOW' ? 'Shop' : 'More'}
+                                  </button>
                                 </div>
-                                {callToAction !== 'NO_BUTTON' && (
-                                  <button type="button" className={`px-3.5 py-1.5 rounded-xl text-[13px] font-bold ${theme === 'dark' ? 'bg-[#4E4F50] text-white' : 'bg-[#E4E6EB] text-[#050505]'}`}>{callToAction === 'SEND_MESSAGE' ? 'Send' : 'More'}</button>
-                                )}
-                              </div>
+                              )}
 
                               <div className={`px-3.5 py-2.5 flex justify-between text-[12px] border-t ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700 text-slate-400' : 'bg-white border-gray-200 text-[#65676B]'}`}>
                                 <div className="flex gap-4 font-semibold">
@@ -12194,7 +12213,7 @@ const handleOpenDuplicateModal = () => {
                 {/* Call to Action */}
                 <div>
                   <label className={`block text-[13px] font-bold mb-1.5 flex items-center gap-1 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>Call to action</label>
-                  <select value={callToAction} onChange={(e) => saveParam("callToAction", e.target.value, setCallToAction)} className={`w-full border rounded-xl p-3 text-[14px] font-medium outline-none focus:border-[#1877F2] focus:ring-1 focus:ring-[#1877F2] shadow-sm cursor-pointer ${theme === 'dark' ? 'bg-[#0D1117] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
+                  <select value={normalizeCallToAction(callToAction)} onChange={(e) => saveParam("callToAction", e.target.value, setCallToAction)} className={`w-full border rounded-xl p-3 text-[14px] font-medium outline-none focus:border-[#1877F2] focus:ring-1 focus:ring-[#1877F2] shadow-sm cursor-pointer ${theme === 'dark' ? 'bg-[#0D1117] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
                     <option value="SEND_MESSAGE">Send message</option>
                     <option value="LEARN_MORE">Learn more</option>
                     <option value="SHOP_NOW">Shop now</option>
@@ -13164,7 +13183,7 @@ const handleOpenDuplicateModal = () => {
                 {/* Call to Action */}
                 <div>
                   <label className={`block text-[13px] font-bold mb-1.5 flex items-center gap-1 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>Call to action</label>
-                  <select value={callToAction} onChange={(e) => saveParam("callToAction", e.target.value, setCallToAction)} className={`w-full border rounded-xl p-3 text-[14px] font-medium outline-none focus:border-[#1877F2] focus:ring-1 focus:ring-[#1877F2] shadow-sm cursor-pointer ${theme === 'dark' ? 'bg-[#0D1117] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
+                  <select value={normalizeCallToAction(callToAction)} onChange={(e) => saveParam("callToAction", e.target.value, setCallToAction)} className={`w-full border rounded-xl p-3 text-[14px] font-medium outline-none focus:border-[#1877F2] focus:ring-1 focus:ring-[#1877F2] shadow-sm cursor-pointer ${theme === 'dark' ? 'bg-[#0D1117] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
                     <option value="SEND_MESSAGE">Send message</option>
                     <option value="LEARN_MORE">Learn more</option>
                     <option value="SHOP_NOW">Shop now</option>

@@ -180,8 +180,11 @@ export async function POST(request: Request) {
     let ctaType = 'MESSAGE_PAGE'; 
     if (callToAction === 'LEARN_MORE') ctaType = 'LEARN_MORE';
     else if (callToAction === 'SHOP_NOW') ctaType = 'SHOP_NOW';
-    else if (callToAction === 'SEND_MESSAGE') ctaType = 'MESSAGE_PAGE';
+    else if (callToAction === 'SEND_MESSAGE' || callToAction === 'MESSAGE_PAGE') ctaType = 'MESSAGE_PAGE';
     else if (callToAction === 'NO_BUTTON') ctaType = '';
+
+    let fallbackPostContent: any = null;
+    let fallbackImageHashes: string[] = [];
 
     if (ctaType !== '') {
       try {
@@ -194,43 +197,76 @@ export async function POST(request: Request) {
           updateParams.append('call_to_action', JSON.stringify({ type: ctaType, value: { page: pageId } }));
           updateParams.append('access_token', pageToken);
 
-          let updateRes = await fetch(`https://graph.facebook.com/v18.0/${validPostId}`, {
+          const updateRes = await fetch(`https://graph.facebook.com/v18.0/${validPostId}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: updateParams.toString()
           });
-          let updateResult = await updateRes.json();
+          const updateResult = await updateRes.json();
 
           if (updateResult.error) {
-             const getPostRes = await fetch(`https://graph.facebook.com/v18.0/${validPostId}?fields=message,full_picture&access_token=${pageToken}`);
+             // បើកែផុសដើមមិនបាន (ឧ. ផុសមានរូបច្រើនសន្លឹក ឬផុសចាស់) -> ទាញរូបភាពទាំងអស់បង្កើតជា Native Creative / Carousel
+             const getPostRes = await fetch(`https://graph.facebook.com/v18.0/${validPostId}?fields=message,full_picture,attachments{media,subattachments{media},type,url}&access_token=${pageToken}`);
              const postContent = await getPostRes.json();
+             fallbackPostContent = postContent;
 
-             let darkPostUrl = `https://graph.facebook.com/v18.0/${pageId}/feed`;
-             const darkPostParams = new URLSearchParams();
-             darkPostParams.append('published', 'false');
-             darkPostParams.append('access_token', pageToken);
-             darkPostParams.append('call_to_action', JSON.stringify({ type: ctaType, value: { page: pageId } }));
-
-             if (postContent.full_picture) {
-                darkPostUrl = `https://graph.facebook.com/v18.0/${pageId}/photos`;
-                darkPostParams.append('url', postContent.full_picture);
-                if (postContent.message) darkPostParams.append('caption', postContent.message);
-             } else if (postContent.message) {
-                darkPostParams.append('message', postContent.message);
+             const imageUrls: string[] = [];
+             const subAtts = postContent?.attachments?.data?.[0]?.subattachments?.data;
+             if (Array.isArray(subAtts) && subAtts.length > 0) {
+               for (const sub of subAtts) {
+                 const src = sub?.media?.image?.src;
+                 if (src && !imageUrls.includes(src)) imageUrls.push(src);
+               }
+             } else if (postContent?.full_picture) {
+               imageUrls.push(postContent.full_picture);
              }
 
-             const cloneRes = await fetch(darkPostUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: darkPostParams.toString()
-             });
-             const cloneResult = await cloneRes.json();
+             // Upload រូបភាពទៅកាន់ Ad Account /adimages ដើម្បីទទួលបាន image_hash សម្រាប់បំពាក់ប៊ូតុង Send Message ១០០%
+             for (let idx = 0; idx < Math.min(imageUrls.length, 10); idx++) {
+               try {
+                 const imgResp = await fetch(imageUrls[idx]);
+                 if (!imgResp.ok) continue;
+                 const imgBuf = await imgResp.arrayBuffer();
+                 const form = new FormData();
+                 form.append('access_token', accessToken);
+                 form.append('filename', new Blob([imgBuf], { type: 'image/jpeg' }), `post_img_${idx}.jpg`);
+                 const uploadRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adimages`, {
+                   method: 'POST',
+                   body: form
+                 });
+                 const uploadJson = await uploadRes.json();
+                 const imagesMap = uploadJson?.images;
+                 if (imagesMap && typeof imagesMap === 'object') {
+                   const firstKey = Object.keys(imagesMap)[0];
+                   if (firstKey && imagesMap[firstKey]?.hash) {
+                     fallbackImageHashes.push(imagesMap[firstKey].hash);
+                   }
+                 }
+               } catch (uploadErr) {
+                 console.warn("Image hash upload fallback skipped:", uploadErr);
+               }
+             }
 
-             if (cloneResult.id || cloneResult.post_id) {
-                finalCreativePostId = cloneResult.id || cloneResult.post_id; 
+             // បើអត់មានរូបភាពទេ (Text-only post) -> បង្កើត Dark Post តាម /feed
+             if (fallbackImageHashes.length === 0 && postContent?.message) {
+               const darkPostParams = new URLSearchParams();
+               darkPostParams.append('published', 'false');
+               darkPostParams.append('access_token', pageToken);
+               darkPostParams.append('call_to_action', JSON.stringify({ type: ctaType, value: { page: pageId } }));
+               darkPostParams.append('message', postContent.message);
+
+               const cloneRes = await fetch(`https://graph.facebook.com/v18.0/${pageId}/feed`, {
+                 method: 'POST',
+                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                 body: darkPostParams.toString()
+               });
+               const cloneResult = await cloneRes.json();
+               if (cloneResult.id || cloneResult.post_id) {
+                 finalCreativePostId = cloneResult.id || cloneResult.post_id;
+               }
              }
           }
-          await new Promise(resolve => setTimeout(resolve, 2000)); 
+          await new Promise(resolve => setTimeout(resolve, 1500)); 
         }
       } catch (err) {
         console.error("CTA Injection Crash:", err);
@@ -240,16 +276,69 @@ export async function POST(request: Request) {
     // ==========================================
     // ជំហានទី ៤៖ បង្កើត Ad Creative និង Ad (setStatus: ACTIVE)
     // ==========================================
-    const creativeRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adcreatives`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: `Creative - ${adName}`,
-        object_story_id: finalCreativePostId, 
-        access_token: accessToken,
-      })
-    });
-    const creativeData = await creativeRes.json();
+    let creativeData: any = null;
+
+    // ប្រសិនបើមានរូបភាព Upload សម្រាប់បំពាក់ប៊ូតុង Send Message (Carousel ឬ Single Image) -> ប្រើ object_story_spec
+    if (ctaType !== '' && fallbackImageHashes.length > 0) {
+      const pageUrl = `https://www.facebook.com/${pageId}`;
+      const headlineBase = (fallbackPostContent?.message || adName || 'ឆាតសួរព័ត៌មានឥឡូវនេះ').split('\n')[0].trim().slice(0, 50) || 'Chat with us';
+      const buildCtaPayload = (typeValue: string) => (
+        (typeValue === 'MESSAGE_PAGE' || typeValue === 'SEND_MESSAGE')
+          ? { type: typeValue, value: { app_destination: 'MESSENGER' } }
+          : { type: typeValue, value: { link: pageUrl } }
+      );
+
+      const createNativeCreative = async (ctaEnum: string) => {
+        const ctaObj = buildCtaPayload(ctaEnum);
+        const linkData: any = {
+          message: fallbackPostContent?.message || '',
+          link: pageUrl,
+          call_to_action: ctaObj,
+        };
+        if (fallbackImageHashes.length >= 2) {
+          linkData.child_attachments = fallbackImageHashes.map((hash, i) => ({
+            link: pageUrl,
+            name: headlineBase || `ផលិតផលទី ${i + 1}`,
+            image_hash: hash,
+            call_to_action: ctaObj,
+          }));
+        } else {
+          linkData.image_hash = fallbackImageHashes[0];
+          linkData.name = headlineBase;
+        }
+
+        const res = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adcreatives`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: `Creative - ${adName}`,
+            object_story_spec: { page_id: pageId, link_data: linkData },
+            access_token: accessToken,
+          })
+        });
+        return await res.json();
+      };
+
+      creativeData = await createNativeCreative(ctaType);
+      if (creativeData?.error && ctaType === 'MESSAGE_PAGE') {
+        creativeData = await createNativeCreative('SEND_MESSAGE');
+      }
+    }
+
+    // Fallback តាម object_story_id ស្ដង់ដារ ប្រសិនបើ Post ដើមអនុញ្ញាតឱ្យកែ ឬអត់មាន Native Creative
+    if (!creativeData || creativeData.error || !creativeData.id) {
+      const creativeRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adcreatives`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: `Creative - ${adName}`,
+          object_story_id: finalCreativePostId, 
+          access_token: accessToken,
+        })
+      });
+      creativeData = await creativeRes.json();
+    }
+
     if (creativeData.error) throw new Error(`Creative ធ្លាក់: ${translateFBError(creativeData.error.message)}`);
 
     const adRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/ads`, {
