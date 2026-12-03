@@ -26,8 +26,8 @@ export async function GET(request: Request) {
     let allAds: any[] = [];
     const creativeFields = 'id,name,body,image_url,thumbnail_url,object_story_spec,asset_feed_spec,effective_object_story_id,object_story_id';
     
-    // 🌟 បន្ថែម adset{daily_budget,lifetime_budget} ចូលទីនេះ ដើម្បីទាញយកថវិកាពី Ad Set មកជាមួយ
-    const adFields = `id,name,status,effective_status,daily_budget,lifetime_budget,adset{daily_budget,lifetime_budget},creative{${creativeFields}},insights.date_preset(${datePreset}).level(ad){spend,impressions,reach,actions}`;
+    // 🌟 បន្ថែម campaign_id, adset_id, issues_info, និង adset{daily_budget,lifetime_budget} ចូលទីនេះ ដើម្បីផ្ទៀងផ្ទាត់ស្ថានភាព Delivery ពិតប្រាកដ
+    const adFields = `id,name,campaign_id,adset_id,status,effective_status,issues_info,daily_budget,lifetime_budget,adset{daily_budget,lifetime_budget},creative{${creativeFields}},insights.date_preset(${datePreset}).level(ad){spend,impressions,reach,actions}`;
 
     // 🌟 ប្រមូលយក Ads គ្រប់ Campaign ទាំងអស់មកដាក់ក្នុង allAds យ៉ាងត្រឹមត្រូវ
     if (campaignIdsParam) {

@@ -26,8 +26,8 @@ export async function GET(request: Request) {
       throw new Error("Missing Token or Ad Account ID");
     }
 
-    // 🌟 ទាញយក Campaigns ព្រមទាំង Ads ខាងក្នុង (ads{status,effective_status}) មកជាមួយ
-    const endpoint = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,name,status,effective_status,daily_budget,lifetime_budget,objective,start_time,stop_time,ads{status,effective_status},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${accessToken}`;
+    // 🌟 ទាញយក Campaigns ព្រមទាំង Ads ខាងក្នុង (ads{id,status,effective_status,issues_info}) មកជាមួយ
+    const endpoint = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,name,status,effective_status,daily_budget,lifetime_budget,objective,start_time,stop_time,ads{id,name,status,effective_status,issues_info},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${accessToken}`;
 
     const response = await fetch(endpoint, { cache: 'no-store' });
     const data = await response.json();
@@ -36,18 +36,36 @@ export async function GET(request: Request) {
       throw new Error(data.error.message);
     }
 
-    // 🌟 ពិនិត្យផ្ទៀងផ្ទាត់៖ បើ Ads ខាងក្នុងមានស្ថានភាព In Review (PENDING_REVIEW ឬ IN_PROCESS) 
-    // គឺบังคับឱ្យ Campaign មេដូរ Status មកជា Status របស់ Ad នោះភ្លាម
+    // 🌟 ពិនិត្យផ្ទៀងផ្ទាត់៖ បើ Campaign កំពុងបើក ប៉ុន្តែ Ads ខាងក្នុងមានស្ថានភាព In Review / Processing / Disapproved / Issues
+    // ត្រូវកំណត់ effective_status របស់ Campaign ឱ្យបង្ហាញតាមស្ថានភាពពិតរបស់ Ad នោះ (មិនឱ្យលោត ACTIVE មុនពេល Approve ទេ)
     const processedCampaigns = (data.data || []).map((camp: any) => {
+      const campEffective = (camp.effective_status || camp.status || "").toUpperCase();
+      if (campEffective === 'PAUSED' || campEffective === 'CAMPAIGN_PAUSED' || campEffective === 'ARCHIVED') {
+        return camp;
+      }
+
       const adsList = camp.ads?.data || [];
-      
       const reviewingAd = adsList.find((ad: any) => {
         const adStatus = (ad.effective_status || ad.status || "").toUpperCase();
-        return adStatus.includes('REVIEW') || adStatus.includes('PENDING') || adStatus === 'IN_PROCESS';
+        return (
+          adStatus.includes('REVIEW') ||
+          adStatus.includes('PENDING') ||
+          adStatus === 'IN_PROCESS' ||
+          adStatus === 'PREAPPROVED'
+        );
       });
 
       if (reviewingAd) {
         camp.effective_status = reviewingAd.effective_status || reviewingAd.status;
+        return camp;
+      }
+
+      const issueAd = adsList.find((ad: any) => {
+        const adStatus = (ad.effective_status || ad.status || "").toUpperCase();
+        return adStatus === 'DISAPPROVED' || adStatus === 'WITH_ISSUES';
+      });
+      if (issueAd && !adsList.some((ad: any) => (ad.effective_status || "").toUpperCase() === 'ACTIVE')) {
+        camp.effective_status = issueAd.effective_status;
       }
 
       return camp;

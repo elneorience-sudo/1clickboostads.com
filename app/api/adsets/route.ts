@@ -39,14 +39,29 @@ export async function GET(request: Request) {
         if (data.data) {
           const processedAdsets = data.data.map((adset: any) => {
             const adsList = adset.ads?.data || [];
-            if (adsList.length === 0) adset.hasNoAds = true; 
+            if (adsList.length === 0) adset.hasNoAds = true;
 
-            const hasReviewAd = adsList.some((ad: any) => {
+            const adsetEffective = (adset.effective_status || adset.status || "").toUpperCase();
+            if (adsetEffective === 'PAUSED' || adsetEffective === 'CAMPAIGN_PAUSED' || adsetEffective === 'ADSET_PAUSED') {
+              return adset;
+            }
+
+            const reviewAd = adsList.find((ad: any) => {
               const adStatus = (ad.effective_status || ad.status || "").toUpperCase();
-              return adStatus.includes('REVIEW') || adStatus.includes('PENDING') || adStatus === 'IN_PROCESS';
+              return adStatus.includes('REVIEW') || adStatus.includes('PENDING') || adStatus === 'IN_PROCESS' || adStatus === 'PREAPPROVED';
             });
 
-            if (hasReviewAd) adset.effective_status = 'PENDING_REVIEW';
+            if (reviewAd) {
+              adset.effective_status = reviewAd.effective_status || 'PENDING_REVIEW';
+            } else {
+              const issueAd = adsList.find((ad: any) => {
+                const adStatus = (ad.effective_status || ad.status || "").toUpperCase();
+                return adStatus === 'DISAPPROVED' || adStatus === 'WITH_ISSUES';
+              });
+              if (issueAd && !adsList.some((ad: any) => (ad.effective_status || "").toUpperCase() === 'ACTIVE')) {
+                adset.effective_status = issueAd.effective_status;
+              }
+            }
             return adset;
           });
 
@@ -68,12 +83,19 @@ export async function GET(request: Request) {
         const adsList = adset.ads?.data || [];
         if (adsList.length === 0) adset.hasNoAds = true;
 
-        const hasReviewAd = adsList.some((ad: any) => {
+        const adsetEffective = (adset.effective_status || adset.status || "").toUpperCase();
+        if (adsetEffective === 'PAUSED' || adsetEffective === 'CAMPAIGN_PAUSED' || adsetEffective === 'ADSET_PAUSED') {
+          return adset;
+        }
+
+        const reviewAd = adsList.find((ad: any) => {
           const adStatus = (ad.effective_status || ad.status || "").toUpperCase();
-          return adStatus.includes('REVIEW') || adStatus.includes('PENDING') || adStatus === 'IN_PROCESS';
+          return adStatus.includes('REVIEW') || adStatus.includes('PENDING') || adStatus === 'IN_PROCESS' || adStatus === 'PREAPPROVED';
         });
 
-        if (hasReviewAd) adset.effective_status = 'PENDING_REVIEW';
+        if (reviewAd) {
+          adset.effective_status = reviewAd.effective_status || 'PENDING_REVIEW';
+        }
         return adset;
       });
     } else {

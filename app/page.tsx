@@ -650,6 +650,205 @@ export default function Home() {
     fetchClientExpiry();
   }, [fetchClientExpiry]);
 
+  // 🌟 Helper បង្ហាញស្ថានភាព Delivery ពិតប្រាកដពី Facebook (ការពារកុំឱ្យលោត ACTIVE ពេល FB កំពុង Review ឬ Processing)
+  const renderDeliveryBadge = (rawStatus?: string | null) => {
+    const status = String(rawStatus || "").toUpperCase().trim();
+    if (status.includes('CAMPAIGN_OFF') || status.includes('CAMPAIGN OFF') || status === 'CAMPAIGN_PAUSED') {
+      return (
+        <span className="flex items-center gap-1.5 font-medium text-slate-400 dark:text-slate-400">
+          <span className="w-2 h-2 rounded-full bg-slate-400"></span> Campaign off
+        </span>
+      );
+    }
+    if (status === 'ADSET_PAUSED') {
+      return (
+        <span className="flex items-center gap-1.5 font-medium text-slate-400 dark:text-slate-400">
+          <span className="w-2 h-2 rounded-full bg-slate-400"></span> Ad set off
+        </span>
+      );
+    }
+    if (status === 'IN_PROCESS') {
+      return (
+        <span className="flex items-center gap-1.5 font-semibold text-amber-500">
+          <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> Processing (កំពុងរៀបចំ)
+        </span>
+      );
+    }
+    if (status.includes('REVIEW') || status === 'PREAPPROVED' || status === 'PENDING' || status === 'PENDING_REVIEW') {
+      return (
+        <span className="flex items-center gap-1.5 font-semibold text-amber-500">
+          <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> In review (កំពុងត្រួតពិនិត្យ)
+        </span>
+      );
+    }
+    if (status.includes('PENDING')) {
+      return (
+        <span className="flex items-center gap-1.5 font-semibold text-amber-600">
+          <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> {status.replace(/_/g, ' ')}
+        </span>
+      );
+    }
+    if (status === 'DISAPPROVED' || status === 'WITH_ISSUES') {
+      return (
+        <span className="flex items-center gap-1.5 font-semibold text-red-500">
+          <span className="w-2 h-2 rounded-full bg-red-500"></span> {status === 'DISAPPROVED' ? 'Disapproved (បដិសេធ)' : 'With issues (មានបញ្ហា)'}
+        </span>
+      );
+    }
+    if (status === 'ACTIVE') {
+      return (
+        <span className="flex items-center gap-1.5 font-medium text-[#31A24C]">
+          <span className="w-2 h-2 rounded-full bg-[#31A24C]"></span> ACTIVE
+        </span>
+      );
+    }
+    if (status === 'PAUSED' || status === 'OFF') {
+      return (
+        <span className="flex items-center gap-1.5 font-medium text-slate-500">
+          <span className="w-2 h-2 rounded-full bg-[#BCC0C4]"></span> Paused
+        </span>
+      );
+    }
+    return (
+      <span className="flex items-center gap-1.5 font-medium text-slate-400">
+        <span className="w-2 h-2 rounded-full bg-slate-400"></span> {status || 'UNKNOWN'}
+      </span>
+    );
+  };
+
+  // 🌟 Helper កំណត់ស្ថានភាពពិតរបស់ Campaign ដោយផ្អែកលើ Ads ខាងក្នុង (ប្រើជាមួយ Campaigns List)
+  const resolveCampaignDeliveryStatus = (camp: any, fallbackAdsList: any[] = []): string => {
+    const campEffective = String(camp?.effective_status || camp?.status || "").toUpperCase();
+    if (campEffective === 'PAUSED' || campEffective === 'CAMPAIGN_PAUSED' || campEffective === 'ARCHIVED') {
+      return campEffective;
+    }
+
+    const innerAds = camp?.ads?.data || [];
+    const stateAds = fallbackAdsList.filter(ad => String(ad.campaign_id) === String(camp.id));
+    const allAssociatedAds = [...stateAds, ...innerAds];
+
+    if (allAssociatedAds.length === 0) {
+      return campEffective;
+    }
+
+    const reviewingAd = allAssociatedAds.find((ad: any) => {
+      const adStatus = String(ad.effective_status || ad.status || "").toUpperCase();
+      return (
+        adStatus.includes('REVIEW') ||
+        adStatus.includes('PENDING') ||
+        adStatus === 'IN_PROCESS' ||
+        adStatus === 'PREAPPROVED'
+      );
+    });
+    if (reviewingAd) {
+      return String(reviewingAd.effective_status || reviewingAd.status || "").toUpperCase();
+    }
+
+    const hasActiveAd = allAssociatedAds.some((ad: any) => String(ad.effective_status || "").toUpperCase() === 'ACTIVE');
+    if (!hasActiveAd) {
+      const issueAd = allAssociatedAds.find((ad: any) => {
+        const adStatus = String(ad.effective_status || "").toUpperCase();
+        return adStatus === 'DISAPPROVED' || adStatus === 'WITH_ISSUES';
+      });
+      if (issueAd) return String(issueAd.effective_status).toUpperCase();
+    }
+
+    return campEffective;
+  };
+
+  // 🌟 Helper ផ្ទៀងផ្ទាត់ស្ថានភាព Ad Approved / Disapproved និងផ្ញើជូនដំណឹង Telegram
+  const checkAdsReviewNotifications = useCallback((fetchedAds: any[]) => {
+    if (!Array.isArray(fetchedAds) || fetchedAds.length === 0) return;
+
+    const clientChatId = typeof window !== 'undefined' ? localStorage.getItem('client_telegram_chat_id') : null;
+    const allowDisapproved = typeof window !== 'undefined' ? (localStorage.getItem('client_alert_disapproved') !== 'false') : true;
+    const allowApproved = typeof window !== 'undefined' ? (localStorage.getItem('client_alert_approved') !== 'false') : true;
+    const activeBotToken = typeof window !== 'undefined' ? (localStorage.getItem('system_telegram_bot_token') || undefined) : undefined;
+
+    let pendingReviewAds: any[] = [];
+    try {
+      const storedPending = localStorage.getItem('pending_review_ads');
+      if (storedPending) pendingReviewAds = JSON.parse(storedPending);
+    } catch (e) {}
+
+    let notifiedApprovedAds: string[] = [];
+    try {
+      const storedNotified = localStorage.getItem('notified_approved_ads');
+      if (storedNotified) notifiedApprovedAds = JSON.parse(storedNotified);
+    } catch (e) {}
+
+    let pendingUpdated = false;
+
+    fetchedAds.forEach((ad: any) => {
+      const eff = String(ad.effective_status || '').toUpperCase();
+      const cfgStatus = String(ad.status || '').toUpperCase();
+
+      const isDisapproved = eff === 'DISAPPROVED' || cfgStatus === 'DISAPPROVED' || (ad.issues_info && ad.issues_info.length > 0);
+      if (isDisapproved && !alertedAdsRef.current.has(ad.id)) {
+        alertedAdsRef.current.add(ad.id);
+        const alertPayload = {
+          adName: ad.name,
+          adId: ad.id,
+          reason: ad.issues_info?.[0]?.error_summary || 'រំលោភលើគោលការណ៍ Ad Policy របស់ Facebook',
+          recommendation: ad.issues_info?.[0]?.error_message || 'សូមពិនិត្យមើលពាក្យពេចន៍ក្នុង Caption ឬប្ដូររូបភាព'
+        };
+
+        if (clientChatId && allowDisapproved) {
+          fetch('/api/telegram', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'ad_disapproved', chatId: clientChatId, botToken: activeBotToken, payload: alertPayload })
+          }).catch(() => {});
+        }
+        fetch('/api/telegram', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'ad_disapproved', botToken: activeBotToken, payload: alertPayload })
+        }).catch(() => {});
+      }
+
+      // ត្រូវផ្ទៀងផ្ទាត់ថា effective_status === 'ACTIVE' ពិតប្រាកដ (មិនមែនត្រឹម ad.status === 'ACTIVE' ខណៈកំពុង Pending Review ទេ)
+      const isApproved = eff === 'ACTIVE' && cfgStatus === 'ACTIVE' && (!ad.issues_info || ad.issues_info.length === 0);
+      const pendingMatch = pendingReviewAds.find((p: any) => String(p.id) === String(ad.id));
+
+      if (isApproved && pendingMatch && !alertedApprovedAdsRef.current.has(String(ad.id)) && !notifiedApprovedAds.includes(String(ad.id))) {
+        alertedApprovedAdsRef.current.add(String(ad.id));
+        notifiedApprovedAds.push(String(ad.id));
+
+        pendingReviewAds = pendingReviewAds.filter((p: any) => String(p.id) !== String(ad.id));
+        pendingUpdated = true;
+
+        const approvedPayload = {
+          adName: ad.name || pendingMatch.adName || 'Ad',
+          adId: String(ad.id),
+          campaignName: pendingMatch.campaignName || '',
+          pageName: pendingMatch.pageName || '',
+          budget: pendingMatch.budget || '',
+        };
+
+        if (clientChatId && allowApproved) {
+          fetch('/api/telegram', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'ad_approved', chatId: clientChatId, botToken: activeBotToken, payload: approvedPayload })
+          }).catch(() => {});
+        }
+        fetch('/api/telegram', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'ad_approved', botToken: activeBotToken, payload: approvedPayload })
+        }).catch(() => {});
+      }
+    });
+
+    if (pendingUpdated) {
+      try {
+        localStorage.setItem('pending_review_ads', JSON.stringify(pendingReviewAds));
+        localStorage.setItem('notified_approved_ads', JSON.stringify(notifiedApprovedAds.slice(-100)));
+      } catch (e) {}
+    }
+  }, []);
+
   // 🌟 មុខងារកំណត់កម្រិត CPA พร้อม Tooltip ពេលเอา Mouse ដាក់លើ (Neon Pill Badges)
   const getCpaBadge = (cpa: number) => {
     let badgeConfig = {
@@ -2506,20 +2705,30 @@ export default function Home() {
     try {
       const cleanAccountId = String(adAccountId).replace('act_', '');
 
-      // ៣. ទាញទិន្នន័យ Campaigns និង Insights ទៅតាមថ្ងៃខែ (date_preset) ផ្ទាល់ពី Facebook Graph API
-      const fbUrl = `https://graph.facebook.com/v18.0/act_${cleanAccountId}/campaigns?fields=id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,insights.date_preset(${apiDatePreset}){spend,impressions,reach,actions}&limit=100&access_token=${clientToken}`;
+      // ៣. ទាញទិន្នន័យ Campaigns ព្រមទាំង Ads ខាងក្នុង (status, effective_status, issues_info) និង Insights
+      const fbUrl = `https://graph.facebook.com/v18.0/act_${cleanAccountId}/campaigns?fields=id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,ads{id,name,status,effective_status,issues_info},insights.date_preset(${apiDatePreset}){spend,impressions,reach,actions}&limit=100&access_token=${clientToken}`;
       
       const fbRes = await fetch(fbUrl);
       const fbData = await fbRes.json();
 
       if (fbData && Array.isArray(fbData.data)) {
-        setCampaignsList(fbData.data);
+        const processedCampaigns = fbData.data.map((camp: any) => ({
+          ...camp,
+          effective_status: resolveCampaignDeliveryStatus(camp)
+        }));
+        setCampaignsList(processedCampaigns);
+
+        // ពិនិត្យផ្ទៀងផ្ទាត់ស្ថានភាព Approved/Disapproved សម្រាប់ការជូនដំណឹង Telegram ផងដែរ
+        const allInnerAds = fbData.data.flatMap((c: any) => c.ads?.data || []);
+        checkAdsReviewNotifications(allInnerAds);
       } else {
         // Fallback ទៅកាន់ API ខាងក្រោយបើចាំបាច់
         const response = await fetch(`/api/campaigns?adAccountId=${cleanAccountId}&datePreset=${apiDatePreset}&access_token=${clientToken}`);
         const data = await response.json();
         if (data.success) {
           setCampaignsList(data.campaigns);
+          const allInnerAds = (data.campaigns || []).flatMap((c: any) => c.ads?.data || []);
+          checkAdsReviewNotifications(allInnerAds);
         } else {
           console.error("API Error message:", data.error);
         }
@@ -4334,103 +4543,8 @@ const fetchAds = async () => {
     if (data.success) {
       let fetchedAds = data.ads || [];
 
-      // 🤖 ឆែករក Ad ដែលត្រូវ Facebook បដិសេធ (Disapproved) និងផ្ញើ Alert តាម Telegram (ជូន Client & Admin)
-      const clientChatId = typeof window !== 'undefined' ? localStorage.getItem('client_telegram_chat_id') : null;
-      const allowDisapproved = typeof window !== 'undefined' ? (localStorage.getItem('client_alert_disapproved') !== 'false') : true;
-      const activeBotToken = typeof window !== 'undefined' ? (localStorage.getItem('system_telegram_bot_token') || undefined) : undefined;
-
-      fetchedAds.forEach((ad: any) => {
-        const isDisapproved = ad.effective_status === 'DISAPPROVED' || ad.status === 'DISAPPROVED' || (ad.issues_info && ad.issues_info.length > 0);
-        if (isDisapproved && !alertedAdsRef.current.has(ad.id)) {
-          alertedAdsRef.current.add(ad.id);
-          const alertPayload = {
-            adName: ad.name,
-            adId: ad.id,
-            reason: ad.issues_info?.[0]?.error_summary || 'រំលោភលើគោលការណ៍ Ad Policy របស់ Facebook',
-            recommendation: ad.issues_info?.[0]?.error_message || 'សូមពិនិត្យមើលពាក្យពេចន៍ក្នុង Caption ឬប្ដូររូបភាព'
-          };
-
-          // ផ្ញើទៅ Telegram ផ្ទាល់ខ្លួនរបស់ Client
-          if (clientChatId && allowDisapproved) {
-            fetch('/api/telegram', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'ad_disapproved', chatId: clientChatId, botToken: activeBotToken, payload: alertPayload })
-            }).catch(() => {});
-          }
-
-          // ផ្ញើជូន Admin
-          fetch('/api/telegram', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'ad_disapproved', botToken: activeBotToken, payload: alertPayload })
-          }).catch(() => {});
-        }
-      });
-
-      // 🌟 ឆែករក Ad ដែល Facebook បាន Approved យល់ព្រម (ពី Pending Review ទៅជា ACTIVE)
-      const allowApproved = typeof window !== 'undefined' ? (localStorage.getItem('client_alert_approved') !== 'false') : true;
-
-      let pendingReviewAds: any[] = [];
-      try {
-        const storedPending = localStorage.getItem('pending_review_ads');
-        if (storedPending) pendingReviewAds = JSON.parse(storedPending);
-      } catch (e) {}
-
-      let notifiedApprovedAds: string[] = [];
-      try {
-        const storedNotified = localStorage.getItem('notified_approved_ads');
-        if (storedNotified) notifiedApprovedAds = JSON.parse(storedNotified);
-      } catch (e) {}
-
-      let pendingUpdated = false;
-
-      fetchedAds.forEach((ad: any) => {
-        const isApproved = (ad.effective_status === 'ACTIVE' || ad.status === 'ACTIVE') &&
-                           ad.effective_status !== 'DISAPPROVED' &&
-                           ad.status !== 'DISAPPROVED';
-
-        const pendingMatch = pendingReviewAds.find((p: any) => String(p.id) === String(ad.id));
-
-        if (isApproved && pendingMatch && !alertedApprovedAdsRef.current.has(String(ad.id)) && !notifiedApprovedAds.includes(String(ad.id))) {
-          alertedApprovedAdsRef.current.add(String(ad.id));
-          notifiedApprovedAds.push(String(ad.id));
-          
-          pendingReviewAds = pendingReviewAds.filter((p: any) => String(p.id) !== String(ad.id));
-          pendingUpdated = true;
-
-          const approvedPayload = {
-            adName: ad.name || pendingMatch.adName || 'Ad',
-            adId: String(ad.id),
-            campaignName: pendingMatch.campaignName || '',
-            pageName: pendingMatch.pageName || '',
-            budget: pendingMatch.budget || '',
-          };
-
-          // ផ្ញើទៅ Telegram ផ្ទាល់ខ្លួនរបស់ Client
-          if (clientChatId && allowApproved) {
-            fetch('/api/telegram', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'ad_approved', chatId: clientChatId, botToken: activeBotToken, payload: approvedPayload })
-            }).catch(() => {});
-          }
-
-          // ផ្ញើជូន Admin
-          fetch('/api/telegram', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'ad_approved', botToken: activeBotToken, payload: approvedPayload })
-          }).catch(() => {});
-        }
-      });
-
-      if (pendingUpdated) {
-        try {
-          localStorage.setItem('pending_review_ads', JSON.stringify(pendingReviewAds));
-          localStorage.setItem('notified_approved_ads', JSON.stringify(notifiedApprovedAds.slice(-100)));
-        } catch (e) {}
-      }
+      // 🤖 ឆែករក Ad ដែលត្រូវ Facebook បដិសេធ ឬ Approved និងផ្ញើ Alert តាម Telegram (ប្រើ effective_status ពិតប្រាកដ)
+      checkAdsReviewNotifications(fetchedAds);
 
       // ១. ផ្ទៀងផ្ទាត់យកតែ Ad Set ID ណាដែលកំពុងមានពិតប្រាកដក្នុងតារាង Ad Sets បច្ចុប្បន្ន (ការពារកុំឱ្យជាប់ ID ចាស់ដែលលុបរួច)
       const validSelectedAdSets = adsetsList.length > 0
@@ -4513,7 +4627,7 @@ const fetchAdsets = async () => {
     }
   }, [activeManageTab, selectedCampaigns, selectedAdSets]);
 
-  // 🔄 Background Poller ស្វ័យប្រវត្តិតាមដានស្ថានភាព Ad Approved ពី Facebook (រៀងរាល់ ៤៥ វិនាទី)
+  // 🔄 Background Poller ស្វ័យប្រវត្តិតាមដានស្ថានភាព Ad Approved ពី Facebook (រៀងរាល់ ៣០ វិនាទី)
   useEffect(() => {
     const checkPendingInterval = setInterval(() => {
       try {
@@ -4521,12 +4635,13 @@ const fetchAdsets = async () => {
         const stored = localStorage.getItem('pending_review_ads');
         const pending = stored ? JSON.parse(stored) : [];
         if (pending && pending.length > 0) {
-          fetchAds();
+          fetchCampaigns();
+          if (activeManageTab === 'ADS') fetchAds();
         }
       } catch (e) {}
-    }, 45000);
+    }, 30000);
     return () => clearInterval(checkPendingInterval);
-  }, [selectedCampaigns, campaignsList]);
+  }, [selectedCampaigns, campaignsList, activeManageTab]);
   
 
   // 🌟 មុខងារសម្រាប់បញ្ជូនទិន្នន័យទៅ Save (Update ទៅកាន់ Facebook ពិតប្រាកដ)
@@ -8680,59 +8795,9 @@ const handleOpenDuplicateModal = () => {
                                   )}
                                 </td>
 
-                                {/* Delivery (យកកូដ និង UI ពី Tab Ads មកដាក់ 100% ដូចបងចង់បាន) */}
+                                {/* Delivery (បង្ហាញស្ថានភាពពិតពី Ad ខាងក្នុង: In review / Processing / Active / Paused) */}
                                 <td className={`p-3 border-r align-middle ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
-                                  {(() => {
-                                    // ១. ស្វែងរក Ad ទាំងអស់ដែលស្ថិតក្រោម Campaign នេះ (ទាំងពី API និង State របស់កូដ)
-                                    const innerAds = c.ads?.data || [];
-                                    const stateAds = adsList.filter(ad => String(ad.campaign_id) === String(c.id));
-                                    const allAssociatedAds = [...innerAds, ...stateAds];
-
-                                    // ២. រកមើល Ad ណាមួយដែលមានស្ថានភាព IN_PROCESS ឬ PENDING_REVIEW
-                                    const reviewingAd = allAssociatedAds.find((ad: any) => {
-                                      const adStatus = (ad.effective_status || ad.status || "").toUpperCase();
-                                      return adStatus.includes('REVIEW') || adStatus.includes('PENDING') || adStatus === 'IN_PROCESS';
-                                    });
-
-                                    // ៣. បើមាន Ad កំពុង IN_PROCESS គឺទាញយក Status របស់ Ad នោះមកប្រើផ្ទាល់ បើអត់ទេ យក Status ដើម
-                                    const status = reviewingAd 
-                                      ? (reviewingAd.effective_status || reviewingAd.status || "").toUpperCase() 
-                                      : (c.effective_status || c.status || "").toUpperCase();
-
-                                    // ៤. Copy កូដ Render ពី Tab Ads មកប្រើទាំងស្រុង ១០០% ដើម្បីឱ្យចេញទម្រង់អក្សរនិងពណ៌ដូចគ្នា
-                                    if (status.includes('CAMPAIGN_OFF') || status.includes('CAMPAIGN OFF')) {
-                                      return (
-                                        <span className="flex items-center gap-1.5 font-medium text-slate-400 dark:text-slate-400">
-                                          <span className="w-2 h-2 rounded-full bg-slate-400"></span> Campaign off
-                                        </span>
-                                      );
-                                    } else if (status.includes('REVIEW') || status.includes('PENDING') || status === 'PENDING_REVIEW' || status === 'IN_REVIEW') {
-                                      return (
-                                        <span className="flex items-center gap-1.5 font-medium text-amber-500">
-                                          <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> PENDING_REVIEW
-                                        </span>
-                                      );
-                                    } else if (status === 'ACTIVE') {
-                                      return (
-                                        <span className="flex items-center gap-1.5 font-medium text-[#31A24C]">
-                                          <span className="w-2 h-2 rounded-full bg-[#31A24C]"></span> ACTIVE
-                                        </span>
-                                      );
-                                    } else if (status === 'PAUSED' || status === 'OFF') {
-                                      return (
-                                        <span className="flex items-center gap-1.5 font-medium text-slate-500">
-                                          <span className="w-2 h-2 rounded-full bg-[#BCC0C4]"></span> Paused
-                                        </span>
-                                      );
-                                    } else {
-                                      // 🌟 ករណី IN_PROCESS វានឹងរត់ចូលកន្លែងនេះ ហើយចេញជាពណ៌ប្រផេះដូច Tab Ads បេះបិទ
-                                      return (
-                                        <span className="flex items-center gap-1.5 font-medium text-slate-400">
-                                          <span className="w-2 h-2 rounded-full bg-slate-400"></span> {status}
-                                        </span>
-                                      );
-                                    }
-                                  })()}
+                                  {renderDeliveryBadge(resolveCampaignDeliveryStatus(c, adsList))}
                                 </td>
 
                                 <td className={`p-3 border-r align-middle min-w-[140px] ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
@@ -9186,20 +9251,7 @@ const handleOpenDuplicateModal = () => {
                                   </td>
 
                                 <td className={`p-3 border-r align-middle ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
-                                  {(() => {
-                                    const status = (adset.effective_status || adset.status || "").toUpperCase();
-                                    if (status.includes('CAMPAIGN_OFF') || status.includes('CAMPAIGN OFF')) {
-                                      return <span className="flex items-center gap-1.5 font-medium text-slate-400"><span className="w-2 h-2 rounded-full bg-slate-400"></span> Campaign off</span>;
-                                    } else if (status.includes('REVIEW') || status.includes('PENDING') || status === 'PENDING_REVIEW' || status === 'IN_REVIEW') {
-                                      return <span className="flex items-center gap-1.5 font-medium text-amber-500"><span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> PENDING_REVIEW</span>;
-                                    } else if (status === 'ACTIVE') {
-                                      return <span className="flex items-center gap-1.5 font-medium text-[#31A24C]"><span className="w-2 h-2 rounded-full bg-[#31A24C]"></span> ACTIVE</span>;
-                                    } else if (status === 'PAUSED' || status === 'OFF') {
-                                      return <span className="flex items-center gap-1.5 font-medium text-slate-500"><span className="w-2 h-2 rounded-full bg-[#BCC0C4]"></span> Paused</span>;
-                                    } else {
-                                      return <span className="flex items-center gap-1.5 font-medium text-slate-400"><span className="w-2 h-2 rounded-full bg-slate-400"></span> {status}</span>;
-                                    }
-                                  })()}
+                                  {renderDeliveryBadge(adset.effective_status || adset.status)}
                                 </td>
                                 <td className={`p-3 border-r text-right align-middle min-w-[140px] ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
                                   <div className="font-black text-slate-900 dark:text-white tabular-nums tracking-tight text-[13px]">{results === "-" ? "-" : formatNumber(results)}</div>
@@ -9777,45 +9829,7 @@ const handleOpenDuplicateModal = () => {
 
                                   {/* Delivery ADS */}
                                   <td className={`p-3 border-r align-middle ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
-                                    {(() => {
-                                      const status = (ad.effective_status || ad.status || "").toUpperCase();
-                                      
-                                      if (status.includes('CAMPAIGN_OFF') || status.includes('CAMPAIGN OFF')) {
-                                        return (
-                                          <span className="flex items-center gap-1.5 font-medium text-slate-400 dark:text-slate-400">
-                                            <span className="w-2 h-2 rounded-full bg-slate-400"></span> Campaign off
-                                          </span>
-                                        );
-                                      } 
-                                      else if (status.includes('REVIEW') || status.includes('PENDING') || status === 'PENDING_REVIEW' || status === 'IN_REVIEW') {
-                                        return (
-                                          <span className="flex items-center gap-1.5 font-medium text-amber-500">
-                                            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> PENDING_REVIEW
-                                          </span>
-                                        );
-                                      } 
-                                      else if (status === 'ACTIVE') {
-                                        return (
-                                          <span className="flex items-center gap-1.5 font-medium text-[#31A24C]">
-                                            <span className="w-2 h-2 rounded-full bg-[#31A24C]"></span> ACTIVE
-                                          </span>
-                                        );
-                                      } 
-                                      else if (status === 'PAUSED' || status === 'OFF') {
-                                        return (
-                                          <span className="flex items-center gap-1.5 font-medium text-slate-500">
-                                            <span className="w-2 h-2 rounded-full bg-[#BCC0C4]"></span> Paused
-                                          </span>
-                                        );
-                                      } 
-                                      else {
-                                        return (
-                                          <span className="flex items-center gap-1.5 font-medium text-slate-400">
-                                            <span className="w-2 h-2 rounded-full bg-slate-400"></span> {status}
-                                          </span>
-                                        );
-                                      }
-                                    })()}
+                                    {renderDeliveryBadge(ad.effective_status || ad.status)}
                                   </td>
                                   
                                   {/* Results */}
