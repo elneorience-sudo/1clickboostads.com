@@ -8342,7 +8342,7 @@ const handleOpenDuplicateModal = () => {
 
                 </div>
 
-                {/* 📊 ក្រាហ្វវិភាគទិន្នន័យ TradingView Pro (2026-2027) - Messages & Ad Spend */}
+                {/* 📊 ក្រាហ្វវិភាគទិន្នន័យ Messages & ការបែងចែកចំណាយរបស់ Ads ទាំងអស់ */}
                 <TradingViewAnalytics
                   theme={theme}
                   selectedAdAccount={selectedAdAccount}

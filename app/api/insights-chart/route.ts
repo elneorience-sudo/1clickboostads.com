@@ -77,8 +77,19 @@ export async function GET(request: Request) {
     }
 
     const fbUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/insights?${params.toString()}`;
-    const fbRes = await fetch(fbUrl, { cache: 'no-store' });
-    const fbData = await fbRes.json();
+
+    // ទាញយកទិន្នន័យចំណាយតាម Campaign នីមួយៗក្នុងចន្លោះពេលដូចគ្នា សម្រាប់ក្រាហ្វ Donut
+    const campParams = new URLSearchParams(params);
+    campParams.set('fields', 'campaign_id,campaign_name,spend,actions');
+    campParams.set('level', 'campaign');
+    campParams.delete('time_increment');
+    const campUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/insights?${campParams.toString()}`;
+
+    const [fbRes, campRes] = await Promise.all([
+      fetch(fbUrl, { cache: 'no-store' }),
+      fetch(campUrl, { cache: 'no-store' }),
+    ]);
+    const [fbData, campData] = await Promise.all([fbRes.json(), campRes.json()]);
 
     if (fbData.error) {
       return NextResponse.json({ success: false, error: fbData.error.message }, { status: 400 });
@@ -165,9 +176,33 @@ export async function GET(request: Request) {
       series[0] || { date: '-', label: '-', spend: 0 }
     );
 
+    // រៀបចំបញ្ជីការចំណាយរបស់ Ads / Campaigns ទាំងអស់សម្រាប់ Donut Chart
+    const rawCampRows: any[] = Array.isArray(campData?.data) ? campData.data : [];
+    const parsedCamps = rawCampRows
+      .map((r: any) => {
+        const spendVal = Number(r.spend || 0);
+        const msgVal = extractMessages(r.actions);
+        return {
+          id: String(r.campaign_id || r.campaign_name || Math.random()),
+          name: String(r.campaign_name || 'Campaign'),
+          spend: Number(spendVal.toFixed(2)),
+          messages: msgVal,
+          cpa: msgVal > 0 ? Number((spendVal / msgVal).toFixed(2)) : 0,
+        };
+      })
+      .filter((c) => c.spend > 0)
+      .sort((a, b) => b.spend - a.spend);
+
+    const campTotalSpend = parsedCamps.reduce((s, c) => s + c.spend, 0);
+    const spendDistribution = parsedCamps.map((c) => ({
+      ...c,
+      pct: campTotalSpend > 0 ? Number(((c.spend / campTotalSpend) * 100).toFixed(1)) : 0,
+    }));
+
     return NextResponse.json({
       success: true,
       series,
+      spendDistribution,
       summary: {
         totalMessages,
         totalSpend,

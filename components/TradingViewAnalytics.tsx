@@ -13,6 +13,15 @@ export interface ChartPoint {
   reach: number;
 }
 
+export interface SpendDistItem {
+  id: string;
+  name: string;
+  spend: number;
+  messages: number;
+  cpa: number;
+  pct: number;
+}
+
 interface ChartSummary {
   totalMessages: number;
   totalSpend: number;
@@ -37,6 +46,16 @@ type ChartType = "area" | "bars" | "candles";
 type Granularity = "daily" | "monthly" | "yearly";
 type RangePreset = "7d" | "14d" | "30d" | "90d" | "1y" | "all" | "custom";
 
+const DONUT_COLORS = [
+  "#F59E0B", // Amber/Orange
+  "#10B981", // Emerald
+  "#3B82F6", // Blue
+  "#8B5CF6", // Violet
+  "#EC4899", // Pink
+  "#06B6D4", // Cyan
+  "#64748B", // Slate (Other)
+];
+
 function buildSmoothPath(coords: { x: number; y: number }[]): string {
   if (coords.length === 0) return "";
   if (coords.length === 1) return `M ${coords[0].x} ${coords[0].y}`;
@@ -56,52 +75,29 @@ function buildSmoothPath(coords: { x: number; y: number }[]): string {
   return d;
 }
 
-interface SingleTVPaneProps {
-  title: string;
-  ticker: string;
-  subtitle: string;
-  metric: "messages" | "spend";
+interface MessagesChartPaneProps {
   theme: "light" | "dark";
   series: ChartPoint[];
   chartType: ChartType;
   loading: boolean;
   hoveredIdx: number | null;
   onHoverIdx: (idx: number | null) => void;
-  totalDisplay: string;
-  changePct: number;
-  avgValue: number;
-  avgDisplay: string;
-  peakLabel: string;
-  peakDisplay: string;
-  extraStatLabel: string;
-  extraStatValue: string;
+  summary: ChartSummary;
 }
 
-function SingleTradingViewPane({
-  title,
-  ticker,
-  subtitle,
-  metric,
+function MessagesChartPane({
   theme,
   series,
   chartType,
   loading,
   hoveredIdx,
   onHoverIdx,
-  totalDisplay,
-  changePct,
-  avgValue,
-  avgDisplay,
-  peakLabel,
-  peakDisplay,
-  extraStatLabel,
-  extraStatValue,
-}: SingleTVPaneProps) {
-  const isMsg = metric === "messages";
-  const accentHex = isMsg ? "#10B981" : "#6366F1";
-  const accentGlow = isMsg ? "rgba(16,185,129,0.35)" : "rgba(99,102,241,0.35)";
-  const gradientId = isMsg ? "tvMsgGrad2026" : "tvSpendGrad2026";
-  const isPositive = changePct >= 0;
+  summary,
+}: MessagesChartPaneProps) {
+  const accentHex = "#10B981";
+  const accentGlow = "rgba(16,185,129,0.35)";
+  const gradientId = "msgGrad2026";
+  const isPositive = summary.messagesChangePct >= 0;
 
   const W = 640;
   const H = 235;
@@ -112,22 +108,22 @@ function SingleTradingViewPane({
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  const values = useMemo(() => series.map((s) => (isMsg ? s.messages : s.spend)), [series, isMsg]);
+  const values = useMemo(() => series.map((s) => s.messages), [series]);
   const maxVal = useMemo(() => {
-    const m = Math.max(...values, avgValue, 1);
+    const m = Math.max(...values, summary.avgMessages, 1);
     return m * 1.15;
-  }, [values, avgValue]);
+  }, [values, summary.avgMessages]);
 
   const coords = useMemo(() => {
     if (series.length === 0) return [];
     const step = series.length === 1 ? 0 : plotW / (series.length - 1);
     return series.map((pt, idx) => {
-      const val = isMsg ? pt.messages : pt.spend;
+      const val = pt.messages;
       const x = series.length === 1 ? padL + plotW / 2 : padL + idx * step;
       const y = padT + plotH - (val / maxVal) * plotH;
       return { x, y, val };
     });
-  }, [series, isMsg, plotW, plotH, maxVal]);
+  }, [series, plotW, plotH, maxVal]);
 
   const smoothLine = useMemo(() => buildSmoothPath(coords), [coords]);
   const areaPath = useMemo(() => {
@@ -138,19 +134,15 @@ function SingleTradingViewPane({
     return `${smoothLine} L ${coords[coords.length - 1].x} ${padT + plotH} L ${coords[0].x} ${padT + plotH} Z`;
   }, [smoothLine, coords, plotH]);
 
-  const avgY = padT + plotH - (avgValue / maxVal) * plotH;
+  const avgY = padT + plotH - (summary.avgMessages / maxVal) * plotH;
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => ({
     val: maxVal * r,
     y: padT + plotH - r * plotH,
   }));
 
   const formatYLabel = (v: number) => {
-    if (isMsg) {
-      if (v >= 1000) return `${(v / 1000).toFixed(1)}k`;
-      return String(Math.round(v));
-    }
-    if (v >= 1000) return `$${(v / 1000).toFixed(1)}k`;
-    return `$${v.toFixed(v >= 10 ? 0 : 1)}`;
+    if (v >= 1000) return `${(v / 1000).toFixed(1)}k`;
+    return String(Math.round(v));
   };
 
   const activePoint = hoveredIdx !== null && series[hoveredIdx] ? series[hoveredIdx] : null;
@@ -180,44 +172,30 @@ function SingleTradingViewPane({
           : "bg-white/95 border-slate-200/90 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"
       }`}
     >
-      {/* Top Neon Accent Line */}
       <div
         className="h-[2px] w-full"
-        style={{
-          background: isMsg
-            ? "linear-gradient(90deg, #10B981, #06B6D4, transparent)"
-            : "linear-gradient(90deg, #6366F1, #F43F5E, transparent)",
-        }}
+        style={{ background: "linear-gradient(90deg, #10B981, #06B6D4, transparent)" }}
       />
 
-      {/* Chart Header (TradingView Ticker Style) */}
       <div className="px-4 pt-3.5 pb-2 flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <span
-              className={`px-2 py-0.5 rounded-md text-[10px] font-black tracking-wider border ${
-                isMsg
-                  ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
-                  : "bg-indigo-500/15 text-indigo-500 border-indigo-500/30"
-              }`}
-            >
-              {ticker}
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-black tracking-wider border bg-emerald-500/15 text-emerald-500 border-emerald-500/30">
+              MSG / CONV
             </span>
             <h4 className={`text-sm font-black tracking-tight ${theme === "dark" ? "text-white" : "text-slate-900"}`}>
-              {title}
+              ក្រាហ្វវិភាគទិន្នន័យ Messages
             </h4>
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">{subtitle}</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            ចំនួនភ្ញៀវឆាតចូល (Messaging Conversations) តាមថ្ងៃ ខែ ឆ្នាំ
+          </p>
         </div>
 
         <div className="text-right">
           <div className="flex items-center justify-end gap-2">
-            <span
-              className={`text-xl sm:text-2xl font-black tabular-nums tracking-tight ${
-                isMsg ? "text-emerald-500" : "text-indigo-500 dark:text-indigo-400"
-              }`}
-            >
-              {totalDisplay}
+            <span className="text-xl sm:text-2xl font-black tabular-nums tracking-tight text-emerald-500">
+              {summary.totalMessages.toLocaleString()}
             </span>
             <span
               className={`px-1.5 py-0.5 rounded-md text-[10px] font-black border ${
@@ -226,30 +204,24 @@ function SingleTradingViewPane({
                   : "bg-rose-500/15 text-rose-500 border-rose-500/30"
               }`}
             >
-              {isPositive ? `+${changePct}% ▲` : `${changePct}% ▼`}
+              {isPositive ? `+${summary.messagesChangePct}% ▲` : `${summary.messagesChangePct}% ▼`}
             </span>
           </div>
           <div className="flex items-center justify-end gap-3 text-[10px] font-bold text-slate-400 mt-0.5 tabular-nums">
-            <span>Avg: {avgDisplay}</span>
+            <span>Avg: {summary.avgMessages}</span>
             <span>•</span>
-            <span>Peak ({peakLabel}): {peakDisplay}</span>
+            <span>Peak ({summary.peakMessagesLabel}): {summary.peakMessagesValue}</span>
             <span>•</span>
-            <span>
-              {extraStatLabel}: {extraStatValue}
-            </span>
+            <span>CPA: ${summary.avgCpa.toFixed(2)}</span>
           </div>
         </div>
       </div>
 
-      {/* TradingView SVG Chart Canvas */}
       <div className="relative px-2 pb-3">
         {loading ? (
           <div className="h-[235px] flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
-            <div
-              className="w-6 h-6 border-2 border-t-transparent rounded-full animate-spin"
-              style={{ borderColor: `${accentHex} transparent ${accentHex} ${accentHex}` }}
-            />
-            <span>កំពុងទាញទិន្នន័យ TradingView...</span>
+            <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+            <span>កំពុងទាញទិន្នន័យ...</span>
           </div>
         ) : series.length === 0 ? (
           <div className="h-[235px] flex flex-col items-center justify-center text-xs text-slate-400 gap-1">
@@ -272,7 +244,6 @@ function SingleTradingViewPane({
                 </linearGradient>
               </defs>
 
-              {/* Horizontal Gridlines & Right Y-Axis Price Scale */}
               {yTicks.map((tick, i) => (
                 <g key={i}>
                   <line
@@ -296,8 +267,7 @@ function SingleTradingViewPane({
                 </g>
               ))}
 
-              {/* Average Reference Dashed Line + Right-Axis Tag */}
-              {avgValue > 0 && (
+              {summary.avgMessages > 0 && (
                 <g>
                   <line
                     x1={padL}
@@ -309,29 +279,13 @@ function SingleTradingViewPane({
                     strokeWidth="1"
                     strokeDasharray="5 4"
                   />
-                  <rect
-                    x={W - padR + 2}
-                    y={avgY - 8}
-                    width={52}
-                    height={16}
-                    rx={4}
-                    fill={accentHex}
-                    fillOpacity="0.9"
-                  />
-                  <text
-                    x={W - padR + 28}
-                    y={avgY + 3}
-                    fontSize="9"
-                    fontWeight="800"
-                    fill="#FFFFFF"
-                    textAnchor="middle"
-                  >
+                  <rect x={W - padR + 2} y={avgY - 8} width={52} height={16} rx={4} fill={accentHex} fillOpacity="0.9" />
+                  <text x={W - padR + 28} y={avgY + 3} fontSize="9" fontWeight="800" fill="#FFFFFF" textAnchor="middle">
                     AVG
                   </text>
                 </g>
               )}
 
-              {/* Chart Mode: AREA */}
               {chartType === "area" && (
                 <>
                   <path d={areaPath} fill={`url(#${gradientId})`} />
@@ -356,7 +310,6 @@ function SingleTradingViewPane({
                 </>
               )}
 
-              {/* Chart Mode: BARS */}
               {chartType === "bars" &&
                 coords.map((c, idx) => {
                   const barW = Math.max(4, Math.min(22, (plotW / Math.max(series.length, 1)) * 0.62));
@@ -377,7 +330,6 @@ function SingleTradingViewPane({
                   );
                 })}
 
-              {/* Chart Mode: TRADINGVIEW CANDLES (Momentum Bull/Bear) */}
               {chartType === "candles" &&
                 coords.map((c, idx) => {
                   const prevY = idx > 0 ? coords[idx - 1].y : padT + plotH;
@@ -390,14 +342,7 @@ function SingleTradingViewPane({
                   const wickBot = Math.min(padT + plotH, bodyTop + bodyH + 6);
                   return (
                     <g key={idx}>
-                      <line
-                        x1={c.x}
-                        y1={wickTop}
-                        x2={c.x}
-                        y2={wickBot}
-                        stroke={candleColor}
-                        strokeWidth="1.5"
-                      />
+                      <line x1={c.x} y1={wickTop} x2={c.x} y2={wickBot} stroke={candleColor} strokeWidth="1.5" />
                       <rect
                         x={c.x - bodyW / 2}
                         y={bodyTop}
@@ -411,7 +356,6 @@ function SingleTradingViewPane({
                   );
                 })}
 
-              {/* X-Axis Date Labels (up to 6 evenly spaced labels) */}
               {series.map((pt, idx) => {
                 const maxLabels = 6;
                 const step = Math.max(1, Math.ceil(series.length / maxLabels));
@@ -431,7 +375,6 @@ function SingleTradingViewPane({
                 );
               })}
 
-              {/* Interactive TradingView Crosshair */}
               {activeCoord && activePoint && (
                 <g>
                   <line
@@ -461,7 +404,6 @@ function SingleTradingViewPane({
                     strokeWidth="2"
                     style={{ filter: `drop-shadow(0 0 8px ${accentGlow})` }}
                   />
-                  {/* Right-axis crosshair value badge */}
                   <rect
                     x={W - padR + 2}
                     y={activeCoord.y - 9}
@@ -478,13 +420,12 @@ function SingleTradingViewPane({
                     fill="#FFFFFF"
                     textAnchor="middle"
                   >
-                    {isMsg ? activePoint.messages : `$${activePoint.spend.toFixed(2)}`}
+                    {activePoint.messages}
                   </text>
                 </g>
               )}
             </svg>
 
-            {/* Floating Glassmorphic TradingView Tooltip */}
             {activePoint && activeCoord && (
               <div
                 className={`pointer-events-none absolute top-2 z-20 px-3 py-2 rounded-xl border text-[11px] shadow-xl backdrop-blur-md transition-all duration-75 ${
@@ -518,6 +459,245 @@ function SingleTradingViewPane({
   );
 }
 
+interface AdsSpendDistributionPaneProps {
+  theme: "light" | "dark";
+  items: SpendDistItem[];
+  loading: boolean;
+}
+
+function AdsSpendDistributionPane({ theme, items, loading }: AdsSpendDistributionPaneProps) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  // Group top 5 campaigns and combine remaining into "ផ្សេងៗ (Other Ads)"
+  const displayItems = useMemo(() => {
+    if (items.length <= 6) return items;
+    const top = items.slice(0, 5);
+    const rest = items.slice(5);
+    const restSpend = Number(rest.reduce((s, r) => s + r.spend, 0).toFixed(2));
+    const restMsgs = rest.reduce((s, r) => s + r.messages, 0);
+    const totalAll = items.reduce((s, r) => s + r.spend, 0);
+    return [
+      ...top,
+      {
+        id: "other-ads",
+        name: `Ads ផ្សេងៗទៀត (${rest.length} យុទ្ធនាការ)`,
+        spend: restSpend,
+        messages: restMsgs,
+        cpa: restMsgs > 0 ? Number((restSpend / restMsgs).toFixed(2)) : 0,
+        pct: totalAll > 0 ? Number(((restSpend / totalAll) * 100).toFixed(1)) : 0,
+      },
+    ];
+  }, [items]);
+
+  const totalSpend = useMemo(
+    () => Number(items.reduce((s, i) => s + i.spend, 0).toFixed(2)),
+    [items]
+  );
+
+  // Build SVG Donut arcs
+  const size = 188;
+  const center = size / 2;
+  const radius = 68;
+  const circumference = 2 * Math.PI * radius;
+
+  const slices = useMemo(() => {
+    if (totalSpend <= 0) return [];
+    let cumulative = 0;
+    return displayItems.map((item, idx) => {
+      const ratio = item.spend / totalSpend;
+      const arcLength = ratio * circumference;
+      const offset = -cumulative * circumference;
+      cumulative += ratio;
+      return {
+        ...item,
+        color: DONUT_COLORS[idx % DONUT_COLORS.length],
+        arcLength,
+        offset,
+      };
+    });
+  }, [displayItems, totalSpend, circumference]);
+
+  const activeSlice = hoveredIdx !== null && slices[hoveredIdx] ? slices[hoveredIdx] : null;
+
+  return (
+    <div
+      className={`relative rounded-2xl border overflow-hidden transition-all duration-300 backdrop-blur-xl flex flex-col justify-between ${
+        theme === "dark"
+          ? "bg-[#0B0F17]/95 border-slate-800/90 shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
+          : "bg-white/95 border-slate-200/90 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"
+      }`}
+    >
+      <div
+        className="h-[2px] w-full"
+        style={{ background: "linear-gradient(90deg, #F59E0B, #10B981, #3B82F6, transparent)" }}
+      />
+
+      {/* Header matching reference image #2 */}
+      <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-3 border-b border-slate-200/60 dark:border-slate-800/80">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center shrink-0 text-sm">
+            🏷️
+          </div>
+          <div className="min-w-0">
+            <h4 className={`text-xs sm:text-sm font-black tracking-tight truncate ${theme === "dark" ? "text-white" : "text-slate-900"}`}>
+              ការបែងចែកចំណាយតាម Ads (ADS SPEND DISTRIBUTION)
+            </h4>
+            <p className="text-[11px] text-slate-400 truncate">
+              សមាមាត្រចំណាយរបស់ Ads ទាំងអស់
+            </p>
+          </div>
+        </div>
+        <span
+          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${
+            theme === "dark"
+              ? "bg-[#161B22] border-slate-700 text-slate-300"
+              : "bg-slate-100 border-slate-200 text-slate-700"
+          }`}
+        >
+          សរុប {items.length} Ads
+        </span>
+      </div>
+
+      {/* Body: Donut Left + Campaign Breakdown List Right */}
+      <div className="p-4 flex-1 flex items-center">
+        {loading ? (
+          <div className="w-full h-[215px] flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
+            <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+            <span>កំពុងវិភាគការចំណាយរបស់ Ads...</span>
+          </div>
+        ) : slices.length === 0 ? (
+          <div className="w-full h-[215px] flex flex-col items-center justify-center text-xs text-slate-400 gap-1">
+            <span className="text-2xl">🍩</span>
+            <span>មិនទាន់មានទិន្នន័យចំណាយក្នុងចន្លោះពេលនេះទេ</span>
+          </div>
+        ) : (
+          <div className="w-full flex flex-col sm:flex-row items-center gap-5">
+            {/* Left: Donut Chart */}
+            <div className="flex flex-col items-center shrink-0">
+              <div className="relative w-[188px] h-[188px] flex items-center justify-center">
+                <svg
+                  width={size}
+                  height={size}
+                  viewBox={`0 0 ${size} ${size}`}
+                  className="-rotate-90 drop-shadow-sm"
+                >
+                  {slices.map((slice, idx) => {
+                    const isHovered = hoveredIdx === idx;
+                    return (
+                      <circle
+                        key={slice.id}
+                        cx={center}
+                        cy={center}
+                        r={radius}
+                        fill="transparent"
+                        stroke={slice.color}
+                        strokeWidth={isHovered ? 34 : 28}
+                        strokeDasharray={`${Math.max(slice.arcLength - 1.5, 1)} ${circumference}`}
+                        strokeDashoffset={slice.offset}
+                        className="transition-all duration-200 cursor-pointer"
+                        style={{
+                          opacity: hoveredIdx !== null && !isHovered ? 0.45 : 1,
+                        }}
+                        onMouseEnter={() => setHoveredIdx(idx)}
+                        onMouseLeave={() => setHoveredIdx(null)}
+                      />
+                    );
+                  })}
+                </svg>
+
+                {/* Inner Donut Center Circle */}
+                <div
+                  className={`absolute w-[108px] h-[108px] rounded-full flex flex-col items-center justify-center text-center px-2 shadow-inner border ${
+                    theme === "dark"
+                      ? "bg-[#111827] border-slate-800 text-white"
+                      : "bg-white border-slate-100 text-slate-900"
+                  }`}
+                >
+                  <span className="text-lg font-black tabular-nums tracking-tight leading-tight">
+                    ${activeSlice ? activeSlice.spend.toFixed(2) : totalSpend.toFixed(2)}
+                  </span>
+                  <span className="text-[10.5px] font-bold text-slate-400 mt-0.5 truncate max-w-[92px]">
+                    {activeSlice ? `${activeSlice.pct}%` : `${items.length} ចំណាយ Ads`}
+                  </span>
+                </div>
+              </div>
+
+              <div
+                className={`mt-2 px-3 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1.5 shadow-2xs ${
+                  theme === "dark"
+                    ? "bg-[#161B22] border-slate-700 text-slate-300"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                }`}
+              >
+                <span>🍩</span>
+                <span>សមាមាត្រចំណាយសរុប</span>
+              </div>
+            </div>
+
+            {/* Right: Breakdown List Rows */}
+            <div className="flex-1 w-full flex flex-col gap-2 max-h-[230px] overflow-y-auto pr-0.5">
+              {slices.map((slice, idx) => {
+                const isHovered = hoveredIdx === idx;
+                return (
+                  <div
+                    key={slice.id}
+                    onMouseEnter={() => setHoveredIdx(idx)}
+                    onMouseLeave={() => setHoveredIdx(null)}
+                    className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                      isHovered
+                        ? theme === "dark"
+                          ? "bg-[#1C2128] border-slate-600 scale-[1.01]"
+                          : "bg-slate-100/90 border-slate-300 scale-[1.01]"
+                        : theme === "dark"
+                        ? "bg-[#111827]/70 border-slate-800 hover:border-slate-700"
+                        : "bg-slate-50/80 border-slate-200/80 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: slice.color }}
+                      />
+                      <span
+                        className={`text-xs font-bold truncate ${
+                          theme === "dark" ? "text-slate-200" : "text-slate-800"
+                        }`}
+                        title={slice.name}
+                      >
+                        {slice.name}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                      <span
+                        className={`text-xs font-black ${
+                          theme === "dark" ? "text-white" : "text-slate-900"
+                        }`}
+                      >
+                        ${slice.spend.toFixed(2)}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border min-w-[42px] text-center ${
+                          theme === "dark"
+                            ? "bg-[#0B0F17] border-slate-700 text-slate-300"
+                            : "bg-white border-slate-200 text-slate-600"
+                        }`}
+                        title={`${slice.messages} Messages`}
+                      >
+                        {slice.pct}%
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function TradingViewAnalytics({
   theme,
   selectedAdAccount,
@@ -540,6 +720,7 @@ export default function TradingViewAnalytics({
   const [showCustomPicker, setShowCustomPicker] = useState(false);
 
   const [series, setSeries] = useState<ChartPoint[]>([]);
+  const [spendDistribution, setSpendDistribution] = useState<SpendDistItem[]>([]);
   const [summary, setSummary] = useState<ChartSummary>({
     totalMessages: 0,
     totalSpend: 0,
@@ -577,6 +758,7 @@ export default function TradingViewAnalytics({
       const json = await res.json();
       if (res.ok && json.success) {
         setSeries(json.series || []);
+        setSpendDistribution(json.spendDistribution || []);
         if (json.summary) setSummary(json.summary);
       }
     } catch (err) {
@@ -603,16 +785,16 @@ export default function TradingViewAnalytics({
         theme === "dark" ? "bg-[#090D14]/90 border-slate-800/80" : "bg-slate-50/70 border-slate-200/80"
       }`}
     >
-      {/* TradingView Pro Toolbar */}
+      {/* Analytics Toolbar */}
       <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_#10B981]" />
-            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-wider">LIVE TERMINAL</span>
+            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-wider">LIVE ANALYTICS</span>
           </div>
           <div>
             <h3 className={`text-xs sm:text-sm font-black tracking-tight ${theme === "dark" ? "text-white" : "text-slate-900"}`}>
-              📊 ក្រាហ្វវិភាគទិន្នន័យ TradingView Pro (2026–2027)
+              📊 ក្រាហ្វវិភាគទិន្នន័យ
             </h3>
           </div>
         </div>
@@ -734,7 +916,7 @@ export default function TradingViewAnalytics({
                 : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
             }`}
           >
-            {isExpanded ? "▲ បង្រួម" : "▼ បើកមើលក្រាហ្វ ២"}
+            {isExpanded ? "▲ បង្រួម" : "▼ បើកមើលក្រាហ្វ"}
           </button>
         </div>
       </div>
@@ -770,51 +952,23 @@ export default function TradingViewAnalytics({
         </div>
       )}
 
-      {/* Dual TradingView Charts Grid */}
+      {/* Dual Analytics Grid: Left = Messages Chart, Right = Ads Spend Distribution Donut */}
       {isExpanded && (
         <div className="px-4 pb-4 grid grid-cols-1 xl:grid-cols-2 gap-4 animate-in fade-in duration-300">
-          {/* 1. Chart ផ្ដោតលើ Messages */}
-          <SingleTradingViewPane
-            title="ក្រាហ្វវិភាគទិន្នន័យ Messages"
-            ticker="MSG / CONV"
-            subtitle="ចំនួនភ្ញៀវឆាតចូល (Messaging Conversations) តាមថ្ងៃ ខែ ឆ្នាំ"
-            metric="messages"
+          <MessagesChartPane
             theme={theme}
             series={series}
             chartType={chartType}
             loading={loading}
             hoveredIdx={hoveredIdx}
             onHoverIdx={setHoveredIdx}
-            totalDisplay={summary.totalMessages.toLocaleString()}
-            changePct={summary.messagesChangePct}
-            avgValue={summary.avgMessages}
-            avgDisplay={`${summary.avgMessages}`}
-            peakLabel={summary.peakMessagesLabel}
-            peakDisplay={`${summary.peakMessagesValue}`}
-            extraStatLabel="CPA"
-            extraStatValue={`$${summary.avgCpa.toFixed(2)}`}
+            summary={summary}
           />
 
-          {/* 2. Chart ផ្ដោតលើ ការចំណាយលុយ */}
-          <SingleTradingViewPane
-            title="ក្រាហ្វវិភាគទិន្នន័យ ការចំណាយលុយ"
-            ticker="SPEND / USD"
-            subtitle="ប្រាក់ចំណាយផ្សាយពាណិជ្ជកម្ម (Ad Spend $) តាមថ្ងៃ ខែ ឆ្នាំ"
-            metric="spend"
+          <AdsSpendDistributionPane
             theme={theme}
-            series={series}
-            chartType={chartType}
+            items={spendDistribution}
             loading={loading}
-            hoveredIdx={hoveredIdx}
-            onHoverIdx={setHoveredIdx}
-            totalDisplay={`$${summary.totalSpend.toFixed(2)}`}
-            changePct={summary.spendChangePct}
-            avgValue={summary.avgSpend}
-            avgDisplay={`$${summary.avgSpend.toFixed(2)}`}
-            peakLabel={summary.peakSpendLabel}
-            peakDisplay={`$${Number(summary.peakSpendValue || 0).toFixed(2)}`}
-            extraStatLabel="Total Impr."
-            extraStatValue={series.reduce((s, p) => s + p.impressions, 0).toLocaleString()}
           />
         </div>
       )}
