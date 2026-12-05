@@ -40,6 +40,7 @@ interface TradingViewAnalyticsProps {
   theme: "light" | "dark";
   selectedAdAccount: string;
   isFbConnected: boolean;
+  onSelectCampaign?: (campaignId: string, campaignName: string) => void;
 }
 
 type ChartType = "area" | "bars" | "candles";
@@ -463,9 +464,10 @@ interface AdsSpendDistributionPaneProps {
   theme: "light" | "dark";
   items: SpendDistItem[];
   loading: boolean;
+  onSelectCampaign?: (campaignId: string, campaignName: string) => void;
 }
 
-function AdsSpendDistributionPane({ theme, items, loading }: AdsSpendDistributionPaneProps) {
+function AdsSpendDistributionPane({ theme, items, loading, onSelectCampaign }: AdsSpendDistributionPaneProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   // Group top 5 campaigns and combine remaining into "ផ្សេងៗ (Other Ads)"
@@ -600,7 +602,10 @@ function AdsSpendDistributionPane({ theme, items, loading }: AdsSpendDistributio
                         }}
                         onMouseEnter={() => setHoveredIdx(idx)}
                         onMouseLeave={() => setHoveredIdx(null)}
-                      />
+                        onClick={() => onSelectCampaign && onSelectCampaign(slice.id, slice.name)}
+                      >
+                        <title>{`ចុចដើម្បីរំកិលទៅ: ${slice.name} ($${slice.spend.toFixed(2)} • ${slice.pct}%)`}</title>
+                      </circle>
                     );
                   })}
                 </svg>
@@ -643,6 +648,8 @@ function AdsSpendDistributionPane({ theme, items, loading }: AdsSpendDistributio
                     key={slice.id}
                     onMouseEnter={() => setHoveredIdx(idx)}
                     onMouseLeave={() => setHoveredIdx(null)}
+                    onClick={() => onSelectCampaign && onSelectCampaign(slice.id, slice.name)}
+                    title="ចុចដើម្បីរំកិលអេក្រង់ទៅរកផុស/យុទ្ធនាការនេះ"
                     className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border transition-all cursor-pointer ${
                       isHovered
                         ? theme === "dark"
@@ -702,6 +709,7 @@ export default function TradingViewAnalytics({
   theme,
   selectedAdAccount,
   isFbConnected,
+  onSelectCampaign,
 }: TradingViewAnalyticsProps) {
   const [isExpanded, setIsExpanded] = useState(true);
   const [granularity, setGranularity] = useState<Granularity>("daily");
@@ -969,6 +977,7 @@ export default function TradingViewAnalytics({
             theme={theme}
             items={spendDistribution}
             loading={loading}
+            onSelectCampaign={onSelectCampaign}
           />
         </div>
       )}

@@ -607,6 +607,7 @@ export default function Home() {
 
   const [editingBudgetId, setEditingBudgetId] = useState<string | null>(null);
   const [editingAdSetBudgetId, setEditingAdSetBudgetId] = useState<string | null>(null);
+  const [highlightedCampaignId, setHighlightedCampaignId] = useState<string | null>(null);
 
   // 🌟 ឆែកមើលថាតើ User ដែលកំពុង Login ជា Admin ដែរឬត់? (ប្តូរ Email នេះជា Email ផ្ទាល់ខ្លួនរបស់បង)
   const ADMIN_EMAIL = "sengsoveasna93@gmail.com"; 
@@ -8347,6 +8348,39 @@ const handleOpenDuplicateModal = () => {
                   theme={theme}
                   selectedAdAccount={selectedAdAccount}
                   isFbConnected={isFbConnected}
+                  onSelectCampaign={(campId, campName) => {
+                    setActiveManageTab("CAMPAIGNS");
+                    localStorage.setItem("activeManageTab", "CAMPAIGNS");
+
+                    const matched = campaignsList.find(
+                      (c) => String(c.id) === String(campId) || String(c.name) === String(campName)
+                    );
+                    const targetId = matched ? String(matched.id) : campId;
+
+                    if (campId === "other-ads" || !matched) {
+                      showToast(`📊 កំពុងរំកិលទៅកាន់តារាងយុទ្ធនាការ: "${campName}"`, "info");
+                      setTimeout(() => {
+                        const firstRow = document.querySelector('[id^="campaign-row-"]');
+                        if (firstRow) firstRow.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }, 100);
+                      return;
+                    }
+
+                    setSelectedCampaigns([targetId]);
+                    setHighlightedCampaignId(targetId);
+                    showToast(`🎯 បានរំកិលទៅកាន់: "${campName}"`, "info");
+
+                    setTimeout(() => {
+                      const rowEl = document.getElementById(`campaign-row-${targetId}`);
+                      if (rowEl) {
+                        rowEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }
+                    }, 100);
+
+                    setTimeout(() => {
+                      setHighlightedCampaignId((prev) => (prev === targetId ? null : prev));
+                    }, 3500);
+                  }}
                 />
 
                 {/* របារឧបករណ៍ខាងលើ (Toolbar) */}
@@ -8665,9 +8699,20 @@ const handleOpenDuplicateModal = () => {
                             const spend = ins ? ins.spend : null;
                             const cpa = (results !== "-" && spend && Number(results) > 0) ? (Number(spend) / Number(results)) : null;
                             const isSelected = selectedCampaigns.includes(c.id);
+                            const isHighlighted = highlightedCampaignId === String(c.id);
 
                             return (
-                              <tr key={c.id} className={`border-b transition duration-150 group min-h-[48px] ${theme === 'dark' ? (isSelected ? 'bg-blue-900/30 border-slate-700' : 'border-slate-700 hover:bg-[#1C2128]') : (isSelected ? 'bg-[#EBF5FF] border-slate-200' : 'border-slate-200 hover:bg-[#F0F2F5]')}`}>
+                              <tr
+                                key={c.id}
+                                id={`campaign-row-${c.id}`}
+                                className={`border-b transition-all duration-300 group min-h-[48px] ${
+                                  isHighlighted
+                                    ? 'bg-amber-100/90 dark:bg-amber-900/40 ring-2 ring-inset ring-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.35)]'
+                                    : theme === 'dark'
+                                    ? (isSelected ? 'bg-blue-900/30 border-slate-700' : 'border-slate-700 hover:bg-[#1C2128]')
+                                    : (isSelected ? 'bg-[#EBF5FF] border-slate-200' : 'border-slate-200 hover:bg-[#F0F2F5]')
+                                }`}
+                              >
                                 <td className={`p-3 border-r text-center align-middle w-10 ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
                                   <input 
                                     type="checkbox" 
