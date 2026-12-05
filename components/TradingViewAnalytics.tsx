@@ -20,6 +20,8 @@ export interface SpendDistItem {
   messages: number;
   cpa: number;
   pct: number;
+  effective_status?: string;
+  isInactive?: boolean;
 }
 
 interface ChartSummary {
@@ -40,6 +42,7 @@ interface TradingViewAnalyticsProps {
   theme: "light" | "dark";
   selectedAdAccount: string;
   isFbConnected: boolean;
+  campaignsList?: any[];
   onSelectCampaign?: (campaignId: string, campaignName: string) => void;
 }
 
@@ -464,20 +467,47 @@ interface AdsSpendDistributionPaneProps {
   theme: "light" | "dark";
   items: SpendDistItem[];
   loading: boolean;
+  campaignsList?: any[];
   onSelectCampaign?: (campaignId: string, campaignName: string) => void;
 }
 
-function AdsSpendDistributionPane({ theme, items, loading, onSelectCampaign }: AdsSpendDistributionPaneProps) {
+const INACTIVE_STATUSES = new Set([
+  "PAUSED",
+  "CAMPAIGN_PAUSED",
+  "ADSET_PAUSED",
+  "ARCHIVED",
+  "DELETED",
+  "DISAPPROVED",
+  "WITH_ISSUES",
+  "OFF",
+]);
+
+function AdsSpendDistributionPane({ theme, items, loading, campaignsList = [], onSelectCampaign }: AdsSpendDistributionPaneProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  // ផ្ទៀងផ្ទាត់ស្ថានភាពពិតរបស់ Campaign ម្នាក់ៗ (បើបិទ ឬមិនដំណើរការ -> ពណ៌ខ្មៅ #111827)
+  const enrichedItems = useMemo(() => {
+    return items.map((item) => {
+      const liveCamp = campaignsList.find(
+        (c) => String(c.id) === String(item.id) || String(c.name) === String(item.name)
+      );
+      const liveStatus = String(
+        liveCamp?.effective_status || liveCamp?.status || item.effective_status || ""
+      ).toUpperCase();
+      const isInactive = liveStatus ? INACTIVE_STATUSES.has(liveStatus) : Boolean(item.isInactive);
+      return { ...item, isInactive };
+    });
+  }, [items, campaignsList]);
 
   // Group top 5 campaigns and combine remaining into "ផ្សេងៗ (Other Ads)"
   const displayItems = useMemo(() => {
-    if (items.length <= 6) return items;
-    const top = items.slice(0, 5);
-    const rest = items.slice(5);
+    if (enrichedItems.length <= 6) return enrichedItems;
+    const top = enrichedItems.slice(0, 5);
+    const rest = enrichedItems.slice(5);
     const restSpend = Number(rest.reduce((s, r) => s + r.spend, 0).toFixed(2));
     const restMsgs = rest.reduce((s, r) => s + r.messages, 0);
-    const totalAll = items.reduce((s, r) => s + r.spend, 0);
+    const totalAll = enrichedItems.reduce((s, r) => s + r.spend, 0);
+    const allRestInactive = rest.every((r) => r.isInactive);
     return [
       ...top,
       {
@@ -487,13 +517,14 @@ function AdsSpendDistributionPane({ theme, items, loading, onSelectCampaign }: A
         messages: restMsgs,
         cpa: restMsgs > 0 ? Number((restSpend / restMsgs).toFixed(2)) : 0,
         pct: totalAll > 0 ? Number(((restSpend / totalAll) * 100).toFixed(1)) : 0,
+        isInactive: allRestInactive,
       },
     ];
-  }, [items]);
+  }, [enrichedItems]);
 
   const totalSpend = useMemo(
-    () => Number(items.reduce((s, i) => s + i.spend, 0).toFixed(2)),
-    [items]
+    () => Number(enrichedItems.reduce((s, i) => s + i.spend, 0).toFixed(2)),
+    [enrichedItems]
   );
 
   // Build SVG Donut arcs
@@ -505,14 +536,18 @@ function AdsSpendDistributionPane({ theme, items, loading, onSelectCampaign }: A
   const slices = useMemo(() => {
     if (totalSpend <= 0) return [];
     let cumulative = 0;
-    return displayItems.map((item, idx) => {
+    let activeColorCursor = 0;
+    return displayItems.map((item) => {
       const ratio = item.spend / totalSpend;
       const arcLength = ratio * circumference;
       const offset = -cumulative * circumference;
       cumulative += ratio;
+      const color = item.isInactive
+        ? "#111827"
+        : DONUT_COLORS[activeColorCursor++ % DONUT_COLORS.length];
       return {
         ...item,
-        color: DONUT_COLORS[idx % DONUT_COLORS.length],
+        color,
         arcLength,
         offset,
       };
@@ -662,17 +697,28 @@ function AdsSpendDistributionPane({ theme, items, loading, onSelectCampaign }: A
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                          slice.isInactive ? "ring-1 ring-slate-400/70" : ""
+                        }`}
                         style={{ backgroundColor: slice.color }}
                       />
                       <span
                         className={`text-xs font-bold truncate ${
-                          theme === "dark" ? "text-slate-200" : "text-slate-800"
+                          slice.isInactive
+                            ? "text-slate-500 dark:text-slate-400"
+                            : theme === "dark"
+                            ? "text-slate-200"
+                            : "text-slate-800"
                         }`}
                         title={slice.name}
                       >
                         {slice.name}
                       </span>
+                      {slice.isInactive && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-slate-900 text-white dark:bg-black dark:border dark:border-slate-700 shrink-0">
+                          បិទ
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 tabular-nums">
@@ -709,6 +755,7 @@ export default function TradingViewAnalytics({
   theme,
   selectedAdAccount,
   isFbConnected,
+  campaignsList = [],
   onSelectCampaign,
 }: TradingViewAnalyticsProps) {
   const [isExpanded, setIsExpanded] = useState(true);
@@ -977,6 +1024,7 @@ export default function TradingViewAnalytics({
             theme={theme}
             items={spendDistribution}
             loading={loading}
+            campaignsList={campaignsList}
             onSelectCampaign={onSelectCampaign}
           />
         </div>

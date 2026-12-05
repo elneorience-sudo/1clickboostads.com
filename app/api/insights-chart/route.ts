@@ -78,18 +78,24 @@ export async function GET(request: Request) {
 
     const fbUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/insights?${params.toString()}`;
 
-    // ទាញយកទិន្នន័យចំណាយតាម Campaign នីមួយៗក្នុងចន្លោះពេលដូចគ្នា សម្រាប់ក្រាហ្វ Donut
+    // ទាញយកទិន្នន័យចំណាយតាម Campaign នីមួយៗ និងស្ថានភាព (Active/Paused) ក្នុងចន្លោះពេលដូចគ្នា
     const campParams = new URLSearchParams(params);
     campParams.set('fields', 'campaign_id,campaign_name,spend,actions');
     campParams.set('level', 'campaign');
     campParams.delete('time_increment');
     const campUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/insights?${campParams.toString()}`;
+    const campStatusUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,status,effective_status&limit=500&access_token=${accessToken}`;
 
-    const [fbRes, campRes] = await Promise.all([
+    const [fbRes, campRes, statusRes] = await Promise.all([
       fetch(fbUrl, { cache: 'no-store' }),
       fetch(campUrl, { cache: 'no-store' }),
+      fetch(campStatusUrl, { cache: 'no-store' }),
     ]);
-    const [fbData, campData] = await Promise.all([fbRes.json(), campRes.json()]);
+    const [fbData, campData, statusData] = await Promise.all([
+      fbRes.json(),
+      campRes.json(),
+      statusRes.json().catch(() => ({})),
+    ]);
 
     if (fbData.error) {
       return NextResponse.json({ success: false, error: fbData.error.message }, { status: 400 });
@@ -177,17 +183,39 @@ export async function GET(request: Request) {
     );
 
     // រៀបចំបញ្ជីការចំណាយរបស់ Ads / Campaigns ទាំងអស់សម្រាប់ Donut Chart
+    const statusMap = new Map<string, string>();
+    if (Array.isArray(statusData?.data)) {
+      for (const sc of statusData.data) {
+        if (sc?.id) {
+          statusMap.set(String(sc.id), String(sc.effective_status || sc.status || '').toUpperCase());
+        }
+      }
+    }
+
     const rawCampRows: any[] = Array.isArray(campData?.data) ? campData.data : [];
     const parsedCamps = rawCampRows
       .map((r: any) => {
+        const id = String(r.campaign_id || r.campaign_name || Math.random());
         const spendVal = Number(r.spend || 0);
         const msgVal = extractMessages(r.actions);
+        const effStatus = statusMap.get(id) || '';
+        const isInactive =
+          effStatus === 'PAUSED' ||
+          effStatus === 'CAMPAIGN_PAUSED' ||
+          effStatus === 'ADSET_PAUSED' ||
+          effStatus === 'ARCHIVED' ||
+          effStatus === 'DELETED' ||
+          effStatus === 'DISAPPROVED' ||
+          effStatus === 'WITH_ISSUES' ||
+          effStatus === 'OFF';
         return {
-          id: String(r.campaign_id || r.campaign_name || Math.random()),
+          id,
           name: String(r.campaign_name || 'Campaign'),
           spend: Number(spendVal.toFixed(2)),
           messages: msgVal,
           cpa: msgVal > 0 ? Number((spendVal / msgVal).toFixed(2)) : 0,
+          effective_status: effStatus,
+          isInactive,
         };
       })
       .filter((c) => c.spend > 0)

@@ -8348,6 +8348,7 @@ const handleOpenDuplicateModal = () => {
                   theme={theme}
                   selectedAdAccount={selectedAdAccount}
                   isFbConnected={isFbConnected}
+                  campaignsList={campaignsList}
                   onSelectCampaign={(campId, campName) => {
                     setActiveManageTab("CAMPAIGNS");
                     localStorage.setItem("activeManageTab", "CAMPAIGNS");
