@@ -1,0 +1,188 @@
+import { NextResponse } from 'next/server';
+import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+
+function extractMessages(actions?: any[]): number {
+  if (!Array.isArray(actions)) return 0;
+  const preferredTypes = [
+    'onsite_conversion.messaging_conversation_started_7d',
+    'onsite_conversion.total_messaging_connection',
+    'messaging_conversation_started_7d',
+    'onsite_conversion.messaging_first_reply',
+  ];
+  for (const t of preferredTypes) {
+    const found = actions.find((a: any) => a?.action_type === t);
+    if (found && Number(found.value) > 0) return Number(found.value);
+  }
+  const fallback = actions.find(
+    (a: any) => typeof a?.action_type === 'string' && a.action_type.includes('messaging')
+  );
+  return fallback ? Number(fallback.value || 0) : 0;
+}
+
+function formatDateYMD(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+export async function GET(request: Request) {
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(request);
+  if (!checkRateLimit(`insights-chart:${user.email}:${ip}`, 40, 60000)) {
+    return NextResponse.json({ success: false, error: 'Too many requests' }, { status: 429 });
+  }
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const rawAdAccountId = searchParams.get('adAccountId');
+    const accessToken = searchParams.get('access_token') || process.env.FACEBOOK_ACCESS_TOKEN;
+    const granularity = (searchParams.get('granularity') || 'daily') as 'daily' | 'monthly' | 'yearly';
+    const range = searchParams.get('range') || '30d';
+    const customSince = searchParams.get('since');
+    const customUntil = searchParams.get('until');
+
+    if (!rawAdAccountId || !accessToken) {
+      return NextResponse.json({ success: false, error: 'Missing adAccountId or access_token' }, { status: 400 });
+    }
+
+    const targetAdAccountId = rawAdAccountId.startsWith('act_') ? rawAdAccountId : `act_${rawAdAccountId}`;
+    const timeIncrement = granularity === 'daily' ? '1' : 'monthly';
+
+    const params = new URLSearchParams({
+      fields: 'spend,impressions,reach,actions,date_start,date_stop',
+      level: 'account',
+      time_increment: timeIncrement,
+      limit: '500',
+      access_token: accessToken,
+    });
+
+    if (range === 'custom' && customSince && customUntil) {
+      params.append('time_range', JSON.stringify({ since: customSince, until: customUntil }));
+    } else if (range === 'all') {
+      params.append('date_preset', 'maximum');
+    } else {
+      const now = new Date();
+      const sinceDate = new Date(now);
+      const daysMap: Record<string, number> = {
+        '7d': 6,
+        '14d': 13,
+        '30d': 29,
+        '90d': 89,
+        '1y': 364,
+      };
+      const subtractDays = daysMap[range] ?? 29;
+      sinceDate.setDate(now.getDate() - subtractDays);
+      params.append('time_range', JSON.stringify({ since: formatDateYMD(sinceDate), until: formatDateYMD(now) }));
+    }
+
+    const fbUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/insights?${params.toString()}`;
+    const fbRes = await fetch(fbUrl, { cache: 'no-store' });
+    const fbData = await fbRes.json();
+
+    if (fbData.error) {
+      return NextResponse.json({ success: false, error: fbData.error.message }, { status: 400 });
+    }
+
+    const rawRows: any[] = Array.isArray(fbData.data) ? fbData.data : [];
+
+    // Aggregate by year if granularity === 'yearly', otherwise keep sorted buckets
+    const bucketMap = new Map<
+      string,
+      { date: string; label: string; messages: number; spend: number; impressions: number; reach: number }
+    >();
+
+    for (const row of rawRows) {
+      const start = String(row.date_start || '');
+      if (!start) continue;
+
+      let key = start;
+      let label = start;
+
+      if (granularity === 'yearly') {
+        key = start.slice(0, 4);
+        label = key;
+      } else if (granularity === 'monthly') {
+        key = start.slice(0, 7);
+        const [yr, mo] = key.split('-');
+        const dt = new Date(Number(yr), Number(mo) - 1, 1);
+        label = dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+      } else {
+        const dt = new Date(start + 'T00:00:00');
+        label = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      }
+
+      const prev = bucketMap.get(key) || {
+        date: key,
+        label,
+        messages: 0,
+        spend: 0,
+        impressions: 0,
+        reach: 0,
+      };
+
+      prev.messages += extractMessages(row.actions);
+      prev.spend += Number(row.spend || 0);
+      prev.impressions += Number(row.impressions || 0);
+      prev.reach += Number(row.reach || 0);
+
+      bucketMap.set(key, prev);
+    }
+
+    const series = Array.from(bucketMap.values())
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((pt) => ({
+        ...pt,
+        spend: Number(pt.spend.toFixed(2)),
+        cpa: pt.messages > 0 ? Number((pt.spend / pt.messages).toFixed(2)) : 0,
+      }));
+
+    const totalMessages = series.reduce((s, p) => s + p.messages, 0);
+    const totalSpend = Number(series.reduce((s, p) => s + p.spend, 0).toFixed(2));
+    const avgCpa = totalMessages > 0 ? Number((totalSpend / totalMessages).toFixed(2)) : 0;
+
+    // Compare second half vs first half for momentum percentage
+    const mid = Math.floor(series.length / 2);
+    const firstHalf = series.slice(0, mid);
+    const secondHalf = series.slice(mid);
+    const sumField = (arr: typeof series, key: 'messages' | 'spend') =>
+      arr.reduce((acc, item) => acc + item[key], 0);
+
+    const calcPct = (key: 'messages' | 'spend') => {
+      if (firstHalf.length === 0 || secondHalf.length === 0) return 0;
+      const a = sumField(firstHalf, key);
+      const b = sumField(secondHalf, key);
+      if (a === 0) return b > 0 ? 100 : 0;
+      return Number((((b - a) / a) * 100).toFixed(1));
+    };
+
+    const peakMessages = series.reduce(
+      (best, cur) => (cur.messages > best.messages ? cur : best),
+      series[0] || { date: '-', label: '-', messages: 0 }
+    );
+    const peakSpend = series.reduce(
+      (best, cur) => (cur.spend > best.spend ? cur : best),
+      series[0] || { date: '-', label: '-', spend: 0 }
+    );
+
+    return NextResponse.json({
+      success: true,
+      series,
+      summary: {
+        totalMessages,
+        totalSpend,
+        avgCpa,
+        avgMessages: series.length > 0 ? Number((totalMessages / series.length).toFixed(1)) : 0,
+        avgSpend: series.length > 0 ? Number((totalSpend / series.length).toFixed(2)) : 0,
+        messagesChangePct: calcPct('messages'),
+        spendChangePct: calcPct('spend'),
+        peakMessagesLabel: peakMessages.label,
+        peakMessagesValue: peakMessages.messages,
+        peakSpendLabel: peakSpend.label,
+        peakSpendValue: peakSpend.spend,
+      },
+    });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  }
+}

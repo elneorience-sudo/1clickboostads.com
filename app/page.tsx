@@ -9,6 +9,7 @@ import HelpCenterTab from "@/components/HelpCenterTab";
 import TelegramTab from "@/components/TelegramTab";
 import SmartRulesModal from "@/components/SmartRulesModal";
 import DigitalInvoiceModal, { InvoiceData } from "@/components/DigitalInvoiceModal";
+import TradingViewAnalytics from "@/components/TradingViewAnalytics";
 
 
 const translations = {
@@ -8340,6 +8341,14 @@ const handleOpenDuplicateModal = () => {
                   </div>
 
                 </div>
+
+                {/* 📊 ក្រាហ្វវិភាគទិន្នន័យ TradingView Pro (2026-2027) - Messages & Ad Spend */}
+                <TradingViewAnalytics
+                  theme={theme}
+                  selectedAdAccount={selectedAdAccount}
+                  isFbConnected={isFbConnected}
+                />
+
                 {/* របារឧបករណ៍ខាងលើ (Toolbar) */}
                 <div className={`flex flex-col gap-3 p-3 border-b sticky top-[64px] z-10 transition-colors backdrop-blur-md ${theme === 'dark' ? 'bg-[#0D1117]/85 border-slate-800 text-white' : 'bg-white/85 border-slate-200 text-slate-800'}`}>
                   
