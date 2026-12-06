@@ -886,23 +886,32 @@ export default function TradingViewAnalytics({
     >
       {/* Analytics Toolbar */}
       <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_#10B981]" />
-            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-wider">LIVE ANALYTICS</span>
-          </div>
-          <div>
-            <h3 className={`text-xs sm:text-sm font-black tracking-tight ${theme === "dark" ? "text-white" : "text-slate-900"}`}>
-              📊 ក្រាហ្វវិភាគទិន្នន័យ
-            </h3>
-          </div>
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
-              updateGranularity((prev) => (prev === "hourly" ? "daily" : "hourly"));
+              updateGranularity("daily");
               if (!isExpanded) setIsExpanded(true);
             }}
-            title="ចុចដើម្បីប្ដូររវាងមើលតាមម៉ោង និងមើលតាមថ្ងៃធម្មតា"
+            title="ចុចដើម្បីមើលក្រាហ្វទិន្នន័យធម្មតា (តាមថ្ងៃ)"
+            className={`px-3 py-1.5 rounded-xl border text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
+              granularity !== "hourly"
+                ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
+                : theme === "dark"
+                ? "bg-[#161B22] border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white"
+                : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <span>📊</span>
+            <span>ក្រាហ្វវិភាគទិន្នន័យ</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              updateGranularity("hourly");
+              if (!isExpanded) setIsExpanded(true);
+            }}
+            title="ចុចដើម្បីមើលម៉ោងដែលមានភ្ញៀវឆាតមកច្រើនជាងគេ"
             className={`px-3 py-1.5 rounded-xl border text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
               granularity === "hourly"
                 ? "bg-amber-500 border-amber-500 text-white shadow-sm"
@@ -912,7 +921,7 @@ export default function TradingViewAnalytics({
             }`}
           >
             <span>⏰</span>
-            <span>{granularity === "hourly" ? `កំពុងមើល: ម៉ោងឆាតច្រើន (${hourlyInterval})` : "ម៉ោងឆាតច្រើន (Hourly)"}</span>
+            <span>ម៉ោងឆាតច្រើន ({granularity === "hourly" ? hourlyInterval : "Hourly"})</span>
           </button>
         </div>
 
