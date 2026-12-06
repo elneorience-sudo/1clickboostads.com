@@ -885,8 +885,8 @@ export default function TradingViewAnalytics({
       }`}
     >
       {/* Analytics Toolbar */}
-      <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="px-4 py-3 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -894,7 +894,7 @@ export default function TradingViewAnalytics({
               if (!isExpanded) setIsExpanded(true);
             }}
             title="ចុចដើម្បីមើលក្រាហ្វទិន្នន័យធម្មតា (តាមថ្ងៃ)"
-            className={`px-3.5 py-2 min-h-[36px] rounded-xl border text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 min-h-[34px] rounded-xl border text-xs font-black transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               granularity !== "hourly"
                 ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
                 : theme === "dark"
@@ -912,7 +912,7 @@ export default function TradingViewAnalytics({
               if (!isExpanded) setIsExpanded(true);
             }}
             title="ចុចដើម្បីមើលម៉ោងដែលមានភ្ញៀវឆាតមកច្រើនជាងគេ"
-            className={`px-3.5 py-2 min-h-[36px] rounded-xl border text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 min-h-[34px] rounded-xl border text-xs font-black transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               granularity === "hourly"
                 ? "bg-amber-500 border-amber-500 text-white shadow-sm"
                 : theme === "dark"
@@ -921,17 +921,17 @@ export default function TradingViewAnalytics({
             }`}
           >
             <span>⏰</span>
-            <span>ម៉ោងឆាតច្រើន ({granularity === "hourly" ? hourlyInterval : "Hourly"})</span>
+            <span>ម៉ោងឆាតច្រើន {granularity === "hourly" ? `(${hourlyInterval})` : "(Hourly)"}</span>
           </button>
         </div>
 
         {/* Full-Option Timeframe & Chart Controls */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 overflow-x-auto">
           {isExpanded && (
             <>
               {/* Hourly Intervals: 10m / 30m / 1h / 4h */}
               <div
-                className={`flex flex-wrap items-center gap-1 rounded-xl p-1 border text-xs font-bold ${
+                className={`flex items-center gap-0.5 rounded-xl p-1 border text-xs font-bold shrink-0 ${
                   theme === "dark" ? "bg-[#0D1117] border-slate-700" : "bg-white border-slate-200 shadow-2xs"
                 }`}
               >
@@ -948,7 +948,7 @@ export default function TradingViewAnalytics({
                         ? `${iv} (Meta API គាំទ្រទិន្នន័យលម្អិតបំផុត 1h)`
                         : `មើលទិន្នន័យតាមចន្លោះ ${iv}`
                     }
-                    className={`px-3 py-1.5 min-h-[30px] rounded-lg transition cursor-pointer ${
+                    className={`px-2.5 py-1.5 min-h-[28px] rounded-lg transition cursor-pointer whitespace-nowrap ${
                       granularity === "hourly" && hourlyInterval === iv
                         ? "bg-blue-600 text-white shadow-xs"
                         : theme === "dark"
@@ -963,7 +963,7 @@ export default function TradingViewAnalytics({
 
               {/* Quick Timeframe Pills */}
               <div
-                className={`flex flex-wrap items-center gap-1 rounded-xl p-1 border text-xs font-black ${
+                className={`flex items-center gap-0.5 rounded-xl p-1 border text-xs font-black shrink-0 ${
                   theme === "dark" ? "bg-[#0D1117] border-slate-700" : "bg-white border-slate-200 shadow-2xs"
                 }`}
               >
@@ -984,7 +984,7 @@ export default function TradingViewAnalytics({
                     key={p.id}
                     type="button"
                     onClick={() => handleSelectRange(p.id)}
-                    className={`px-3 py-1.5 min-h-[30px] rounded-lg transition cursor-pointer ${
+                    className={`px-2.5 py-1.5 min-h-[28px] rounded-lg transition cursor-pointer whitespace-nowrap ${
                       range === p.id
                         ? "bg-indigo-600 text-white shadow-xs"
                         : theme === "dark"
@@ -999,7 +999,7 @@ export default function TradingViewAnalytics({
 
               {/* Chart Style Switcher */}
               <div
-                className={`flex flex-wrap items-center gap-1 rounded-xl p-1 border text-xs font-bold ${
+                className={`flex items-center gap-0.5 rounded-xl p-1 border text-xs font-bold shrink-0 ${
                   theme === "dark" ? "bg-[#0D1117] border-slate-700" : "bg-white border-slate-200 shadow-2xs"
                 }`}
               >
@@ -1014,7 +1014,7 @@ export default function TradingViewAnalytics({
                     key={ct.id}
                     type="button"
                     onClick={() => setChartType(ct.id)}
-                    className={`px-3 py-1.5 min-h-[30px] rounded-lg transition cursor-pointer ${
+                    className={`px-2.5 py-1.5 min-h-[28px] rounded-lg transition cursor-pointer whitespace-nowrap ${
                       chartType === ct.id
                         ? "bg-emerald-600 text-white shadow-xs"
                         : theme === "dark"
@@ -1033,7 +1033,7 @@ export default function TradingViewAnalytics({
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className={`px-3.5 py-2 min-h-[36px] rounded-xl border text-xs font-bold transition cursor-pointer ${
+            className={`px-3 py-1.5 min-h-[34px] rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
               theme === "dark"
                 ? "bg-[#161B22] border-slate-700 text-slate-300 hover:bg-slate-800"
                 : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
