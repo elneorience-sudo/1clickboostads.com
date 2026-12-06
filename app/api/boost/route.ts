@@ -21,7 +21,8 @@ export async function POST(request: Request) {
       ageMin, ageMax, gender, location, targeting, 
       placementType, deviceType, osType, wifiOnly, platforms, detailedPlacements, 
       budgetType, budget, duration,
-      scheduleEnabled, scheduleStartHour, scheduleEndHour, scheduleDays,
+      startTime, endTime,
+      scheduleEnabled, scheduleStartHour, scheduleEndHour, scheduleDays, scheduleGrid,
       access_token, adAccountId 
     } = body;
 
@@ -159,53 +160,108 @@ export async function POST(request: Request) {
 
     if (budgetType === 'LIFETIME') {
        adSetPayload.lifetime_budget = Number(budget) * 100;
-       const startUnix = Math.floor(Date.now() / 1000) + (10 * 60); 
+       const minStartUnix = Math.floor(Date.now() / 1000) + (10 * 60);
+       let startUnix = minStartUnix;
+       if (startTime) {
+         const parsedStart = Math.floor(new Date(startTime).getTime() / 1000);
+         if (!Number.isNaN(parsedStart) && parsedStart > minStartUnix) {
+           startUnix = parsedStart;
+         }
+       }
        const days = Number(duration) || 1;
-       const endUnix = startUnix + (days * 86400); 
+       let endUnix = startUnix + (days * 86400);
+       if (endTime) {
+         const parsedEnd = Math.floor(new Date(endTime).getTime() / 1000);
+         if (!Number.isNaN(parsedEnd) && parsedEnd > startUnix + 3600) {
+           endUnix = parsedEnd;
+         }
+       }
        adSetPayload.start_time = startUnix;
        adSetPayload.end_time = endUnix;
 
        if (scheduleEnabled) {
-         const activeDays: number[] = Array.isArray(scheduleDays)
-           ? scheduleDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
-           : [0, 1, 2, 3, 4, 5, 6];
+         if (Array.isArray(scheduleGrid) && scheduleGrid.length === 7) {
+           const rangeMap = new Map<string, { start_minute: number; end_minute: number; days: number[] }>();
+           let totalActiveHours = 0;
 
-         if (activeDays.length === 0) {
-           throw new Error('សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ថ្ងៃសម្រាប់ម៉ោងដំណើរការ!');
-         }
-
-         const startH = Math.max(0, Math.min(23, Math.floor(Number(scheduleStartHour ?? 6))));
-         const endH = Math.max(1, Math.min(24, Math.floor(Number(scheduleEndHour ?? 23))));
-         const isFullDay = startH === 0 && endH === 24;
-
-         if (!isFullDay || activeDays.length < 7) {
-           const scheduleEntries: Array<{ start_minute: number; end_minute: number; days: number[] }> = [];
-           if (startH < endH) {
-             scheduleEntries.push({
-               start_minute: startH * 60,
-               end_minute: endH * 60,
-               days: activeDays,
-             });
-           } else if (startH > endH) {
-             if (24 - startH >= 1) {
-               scheduleEntries.push({
-                 start_minute: startH * 60,
-                 end_minute: 1440,
-                 days: activeDays,
-               });
-             }
-             if (endH >= 1) {
-               scheduleEntries.push({
-                 start_minute: 0,
-                 end_minute: endH * 60,
-                 days: activeDays,
-               });
+           for (let d = 0; d < 7; d++) {
+             const row = Array.isArray(scheduleGrid[d]) ? scheduleGrid[d] : [];
+             let h = 0;
+             while (h < 24) {
+               if (!row[h]) {
+                 h++;
+                 continue;
+               }
+               const startH = h;
+               while (h < 24 && row[h]) {
+                 totalActiveHours++;
+                 h++;
+               }
+               const endH = h;
+               const key = `${startH}-${endH}`;
+               const existing = rangeMap.get(key);
+               if (existing) {
+                 existing.days.push(d);
+               } else {
+                 rangeMap.set(key, {
+                   start_minute: startH * 60,
+                   end_minute: endH * 60,
+                   days: [d],
+                 });
+               }
              }
            }
 
-           if (scheduleEntries.length > 0) {
+           if (totalActiveHours === 0) {
+             throw new Error('សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ម៉ោងនៅក្នុងតារាងម៉ោងដំណើរការ!');
+           }
+
+           if (totalActiveHours < 7 * 24) {
              adSetPayload.pacing_type = ['day_parting'];
-             adSetPayload.adset_schedule = scheduleEntries;
+             adSetPayload.adset_schedule = Array.from(rangeMap.values());
+           }
+         } else {
+           const activeDays: number[] = Array.isArray(scheduleDays)
+             ? scheduleDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+             : [0, 1, 2, 3, 4, 5, 6];
+
+           if (activeDays.length === 0) {
+             throw new Error('សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ថ្ងៃសម្រាប់ម៉ោងដំណើរការ!');
+           }
+
+           const startH = Math.max(0, Math.min(23, Math.floor(Number(scheduleStartHour ?? 6))));
+           const endH = Math.max(1, Math.min(24, Math.floor(Number(scheduleEndHour ?? 23))));
+           const isFullDay = startH === 0 && endH === 24;
+
+           if (!isFullDay || activeDays.length < 7) {
+             const scheduleEntries: Array<{ start_minute: number; end_minute: number; days: number[] }> = [];
+             if (startH < endH) {
+               scheduleEntries.push({
+                 start_minute: startH * 60,
+                 end_minute: endH * 60,
+                 days: activeDays,
+               });
+             } else if (startH > endH) {
+               if (24 - startH >= 1) {
+                 scheduleEntries.push({
+                   start_minute: startH * 60,
+                   end_minute: 1440,
+                   days: activeDays,
+                 });
+               }
+               if (endH >= 1) {
+                 scheduleEntries.push({
+                   start_minute: 0,
+                   end_minute: endH * 60,
+                   days: activeDays,
+                 });
+               }
+             }
+
+             if (scheduleEntries.length > 0) {
+               adSetPayload.pacing_type = ['day_parting'];
+               adSetPayload.adset_schedule = scheduleEntries;
+             }
            }
          }
        }

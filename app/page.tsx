@@ -1852,10 +1852,13 @@ export default function Home() {
         budgetType: budgetType || 'DAILY',
         budget: budget || '5',
         duration: duration || '5',
+        startTime: useCustomScheduleDates && customStartDateTime ? customStartDateTime : undefined,
+        endTime: useCustomScheduleDates && customEndDateTime ? customEndDateTime : undefined,
         scheduleEnabled,
         scheduleStartHour,
         scheduleEndHour,
         scheduleDays,
+        scheduleGrid,
         access_token: clientToken,
         adAccountId: adAccountId
       };
@@ -2155,10 +2158,22 @@ export default function Home() {
   const [budgetType, setBudgetType] = useState("DAILY");
   const [budget, setBudget] = useState("5"); 
   const [duration, setDuration] = useState("5");
+  const [useCustomScheduleDates, setUseCustomScheduleDates] = useState(false);
+  const [customStartDateTime, setCustomStartDateTime] = useState("");
+  const [customEndDateTime, setCustomEndDateTime] = useState("");
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [scheduleStartHour, setScheduleStartHour] = useState(6);
   const [scheduleEndHour, setScheduleEndHour] = useState(23);
   const [scheduleDays, setScheduleDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
+  const [scheduleGrid, setScheduleGrid] = useState<boolean[][]>(() =>
+    Array.from({ length: 7 }, () =>
+      Array.from({ length: 24 }, (_, h) => h >= 6 && h < 23)
+    )
+  );
+  const [gridDragState, setGridDragState] = useState<{ active: boolean; value: boolean }>({
+    active: false,
+    value: true,
+  });
 
   const [placementType, setPlacementType] = useState(() => {
   if (typeof window !== "undefined") {
@@ -3517,6 +3532,13 @@ export default function Home() {
         if (Array.isArray(parsedDays)) setScheduleDays(parsedDays);
       } catch(e) {}
     }
+    const savedScheduleGrid = localStorage.getItem("scheduleGrid");
+    if (savedScheduleGrid) {
+      try {
+        const parsedGrid = JSON.parse(savedScheduleGrid);
+        if (Array.isArray(parsedGrid) && parsedGrid.length === 7) setScheduleGrid(parsedGrid);
+      } catch(e) {}
+    }
     if (localStorage.getItem("callToAction")) setCallToAction(normalizeCallToAction(localStorage.getItem("callToAction")));
 
     // 🌟 ដាក់កូដនេះនៅខាងក្នុង useEffect ទើបមិនគាំង Infinite Loop
@@ -3755,7 +3777,9 @@ export default function Home() {
       ageMin, ageMax, gender, location, targeting, 
       placementType, deviceType, osType, wifiOnly, platforms, detailedPlacements,
       budgetType, budget, duration,
-      scheduleEnabled, scheduleStartHour, scheduleEndHour, scheduleDays,
+      startTime: useCustomScheduleDates && customStartDateTime ? customStartDateTime : undefined,
+      endTime: useCustomScheduleDates && customEndDateTime ? customEndDateTime : undefined,
+      scheduleEnabled, scheduleStartHour, scheduleEndHour, scheduleDays, scheduleGrid,
       access_token: clientToken,      // 👈 បញ្ជូន Token របស់អតិថិជនទៅជាមួយ
       adAccountId: adAccountId        // 👈 បញ្ជូន Ad Account ID ទៅជាមួយ
     };
@@ -7132,21 +7156,90 @@ const handleOpenDuplicateModal = () => {
 
                       {budgetType === "LIFETIME" && (
                         <div className="mt-4 flex flex-col gap-3">
-                          <div className="flex items-center gap-3">
-                            <label className={`text-sm font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>ដំណើរការរយៈពេល (ថ្ងៃ)៖</label>
-                            <input type="number" min="1" value={duration} onChange={(e) => saveParam("duration", e.target.value, setDuration)} className={`w-24 border rounded-xl p-2.5 text-sm outline-none text-center font-bold focus:border-blue-500 ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`} />
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <label className={`text-sm font-medium ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>ដំណើរការរយៈពេល (ថ្ងៃ)៖</label>
+                              <input
+                                type="number"
+                                min="1"
+                                disabled={useCustomScheduleDates}
+                                value={duration}
+                                onChange={(e) => saveParam("duration", e.target.value, setDuration)}
+                                className={`w-24 border rounded-xl p-2.5 text-sm outline-none text-center font-bold focus:border-blue-500 disabled:opacity-50 ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                              />
+                            </div>
+                            <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-semibold">
+                              <input
+                                type="checkbox"
+                                checked={useCustomScheduleDates}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setUseCustomScheduleDates(checked);
+                                  if (checked && !customStartDateTime) {
+                                    const startD = new Date(Date.now() + 15 * 60000);
+                                    const endD = new Date(startD.getTime() + (Number(duration) || 5) * 86400000);
+                                    const toLocalInput = (dt: Date) => {
+                                      const pad = (n: number) => String(n).padStart(2, '0');
+                                      return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+                                    };
+                                    setCustomStartDateTime(toLocalInput(startD));
+                                    setCustomEndDateTime(toLocalInput(endD));
+                                  }
+                                }}
+                                className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                              />
+                              <span className={theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}>
+                                📅 កំណត់ថ្ងៃ-ម៉ោងចាប់ផ្តើម & បញ្ចប់ផ្ទាល់
+                              </span>
+                            </label>
                           </div>
+
+                          {useCustomScheduleDates && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className={`block text-xs font-semibold mb-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  Start date & time (ចាប់ផ្តើម)
+                                </label>
+                                <input
+                                  type="datetime-local"
+                                  value={customStartDateTime}
+                                  onChange={(e) => setCustomStartDateTime(e.target.value)}
+                                  className={`w-full border rounded-xl p-2.5 text-xs font-bold outline-none ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                                />
+                              </div>
+                              <div>
+                                <label className={`block text-xs font-semibold mb-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  End date & time (បញ្ចប់)
+                                </label>
+                                <input
+                                  type="datetime-local"
+                                  value={customEndDateTime}
+                                  onChange={(e) => setCustomEndDateTime(e.target.value)}
+                                  className={`w-full border rounded-xl p-2.5 text-xs font-bold outline-none ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                                />
+                              </div>
+                            </div>
+                          )}
                           
                           <div className={`text-[13px] p-3.5 rounded-xl border flex flex-col gap-1 shadow-sm ${theme === 'dark' ? 'bg-blue-950/20 border-blue-800 text-slate-300' : 'bg-blue-50 border-blue-100 text-slate-700'}`}>
                             <div className={`font-bold flex items-center gap-1 ${theme === 'dark' ? 'text-blue-400' : 'text-blue-700'}`}>
                               <span>📅 ព័ត៌មានសង្ខេបការចំណាយ៖</span>
                             </div>
                             <div>
-                              • រយៈពេលដំណើរការ៖ <span className="font-bold">{duration} ថ្ងៃ</span> (ចាប់ពីថ្ងៃនេះ ដល់ថ្ងៃទី {(() => {
-                                const d = new Date();
-                                d.setDate(d.getDate() + (Number(duration) || 1));
-                                return d.toLocaleDateString('km-KH', { month: 'long', day: 'numeric', year: 'numeric' });
-                              })()})
+                              • រយៈពេលដំណើរការ៖{' '}
+                              {useCustomScheduleDates && customStartDateTime && customEndDateTime ? (
+                                <span className="font-bold">
+                                  {new Date(customStartDateTime).toLocaleString('km-KH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} → {new Date(customEndDateTime).toLocaleString('km-KH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="font-bold">{duration} ថ្ងៃ</span> (ចាប់ពីថ្ងៃនេះ ដល់ថ្ងៃទី {(() => {
+                                    const d = new Date();
+                                    d.setDate(d.getDate() + (Number(duration) || 1));
+                                    return d.toLocaleDateString('km-KH', { month: 'long', day: 'numeric', year: 'numeric' });
+                                  })()})
+                                </>
+                              )}
                             </div>
                             <div>
                               • ថវិកាសរុបត្រូវកាត់អស់៖ <span className="font-bold text-red-500">${Number(budget || 0).toFixed(2)}</span> 
@@ -7154,9 +7247,13 @@ const handleOpenDuplicateModal = () => {
                             </div>
                           </div>
 
-                          {/* ⏰ កំណត់ម៉ោង និងថ្ងៃសម្រាក (Ad Scheduling / Dayparting) */}
-                          <div className={`p-3.5 rounded-xl border transition-colors ${theme === 'dark' ? 'bg-[#11161F] border-slate-700' : 'bg-white border-slate-200'}`}>
-                            <div className="flex items-center justify-between gap-2">
+                          {/* ⏰ Facebook-style 7x24 Ad Scheduling Grid */}
+                          <div
+                            className={`p-3.5 rounded-xl border transition-colors ${theme === 'dark' ? 'bg-[#11161F] border-slate-700' : 'bg-white border-slate-200'}`}
+                            onMouseUp={() => setGridDragState((prev) => ({ ...prev, active: false }))}
+                            onMouseLeave={() => setGridDragState((prev) => ({ ...prev, active: false }))}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                               <label className="flex items-center gap-2 cursor-pointer select-none">
                                 <input
                                   type="checkbox"
@@ -7169,126 +7266,184 @@ const handleOpenDuplicateModal = () => {
                                   className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
                                 />
                                 <span className={`text-sm font-bold ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
-                                  ⏰ កំណត់ម៉ោង / ថ្ងៃសម្រាក (Ad Scheduling)
+                                  ⏰ កំណត់ម៉ោងដំណើរការ (Ad Scheduling ដូច Facebook)
                                 </span>
                               </label>
                               {scheduleEnabled && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setScheduleStartHour(6);
-                                    setScheduleEndHour(23);
-                                    setScheduleDays([0, 1, 2, 3, 4, 5, 6]);
-                                    if (typeof window !== 'undefined') {
-                                      localStorage.setItem('scheduleStartHour', '6');
-                                      localStorage.setItem('scheduleEndHour', '23');
-                                      localStorage.setItem('scheduleDays', JSON.stringify([0, 1, 2, 3, 4, 5, 6]));
-                                    }
-                                  }}
-                                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-colors ${theme === 'dark' ? 'bg-indigo-950/50 border-indigo-700 text-indigo-300 hover:bg-indigo-900/60' : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'}`}
-                                >
-                                  🌙 11PM - 6AM សម្រាក
-                                </button>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = Array.from({ length: 7 }, () =>
+                                        Array.from({ length: 24 }, (_, h) => h >= 6 && h < 23)
+                                      );
+                                      setScheduleGrid(next);
+                                      if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
+                                    }}
+                                    className={`text-[11px] font-semibold px-2 py-1 rounded-lg border transition-colors cursor-pointer ${theme === 'dark' ? 'bg-indigo-950/50 border-indigo-700 text-indigo-300 hover:bg-indigo-900/60' : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'}`}
+                                  >
+                                    🌙 សម្រាក 11PM–6AM
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => true));
+                                      setScheduleGrid(next);
+                                      if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
+                                    }}
+                                    className={`text-[11px] font-semibold px-2 py-1 rounded-lg border transition-colors cursor-pointer ${theme === 'dark' ? 'bg-emerald-950/50 border-emerald-700 text-emerald-300 hover:bg-emerald-900/60' : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'}`}
+                                  >
+                                    ☀️ ២៤ម៉ោងពេញ
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => false));
+                                      setScheduleGrid(next);
+                                      if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
+                                    }}
+                                    className={`text-[11px] font-semibold px-2 py-1 rounded-lg border transition-colors cursor-pointer ${theme === 'dark' ? 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'}`}
+                                  >
+                                    🧹 សម្អាត
+                                  </button>
+                                </div>
                               )}
                             </div>
 
                             {scheduleEnabled && (
-                              <div className="mt-3 flex flex-col gap-3">
-                                <div className="grid grid-cols-2 gap-3">
-                                  <div>
-                                    <label className={`block text-xs font-semibold mb-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
-                                      ចាប់ផ្តើមដំណើរការ (Active Start)
-                                    </label>
-                                    <select
-                                      value={scheduleStartHour}
-                                      onChange={(e) => {
-                                        const val = Number(e.target.value);
-                                        setScheduleStartHour(val);
-                                        if (typeof window !== 'undefined') localStorage.setItem('scheduleStartHour', String(val));
-                                      }}
-                                      className={`w-full border rounded-xl p-2.5 text-sm font-semibold outline-none cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
-                                    >
-                                      {Array.from({ length: 24 }, (_, h) => (
-                                        <option key={h} value={h}>
-                                          {`${String(h).padStart(2, '0')}:00`}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div>
-                                    <label className={`block text-xs font-semibold mb-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
-                                      ឈប់ដំណើរការ (Active End)
-                                    </label>
-                                    <select
-                                      value={scheduleEndHour}
-                                      onChange={(e) => {
-                                        const val = Number(e.target.value);
-                                        setScheduleEndHour(val);
-                                        if (typeof window !== 'undefined') localStorage.setItem('scheduleEndHour', String(val));
-                                      }}
-                                      className={`w-full border rounded-xl p-2.5 text-sm font-semibold outline-none cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
-                                    >
-                                      {Array.from({ length: 24 }, (_, i) => i + 1).map((h) => (
-                                        <option key={h} value={h}>
-                                          {`${String(h).padStart(2, '0')}:00`}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                </div>
+                              <div className="mt-3 flex flex-col gap-2.5">
+                                <p className={`text-[11px] ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  ចុច ឬ អូសលើប្រអប់ពណ៌ខៀវ = <strong>ដំណើរការ</strong> | ប្រអប់ប្រផេះ = <strong>សម្រាក</strong> (ចុចឈ្មោះថ្ងៃ ឬលេខម៉ោងដើម្បីបើក/បិទទាំងជួរ)
+                                </p>
 
-                                <div>
-                                  <label className={`block text-xs font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
-                                    ថ្ងៃដំណើរការ (ចុចដកថ្ងៃដែលចង់សម្រាក)
-                                  </label>
-                                  <div className="flex flex-wrap gap-1.5">
+                                <div className="overflow-x-auto pb-1 select-none">
+                                  <div className="min-w-[540px]">
+                                    {/* Hour Header Row */}
+                                    <div className="grid grid-cols-[64px_repeat(24,minmax(0,1fr))] gap-[2px] mb-1">
+                                      <div className="text-[10px] font-bold text-slate-400 flex items-center">ថ្ងៃ / ម៉ោង</div>
+                                      {Array.from({ length: 24 }, (_, h) => (
+                                        <button
+                                          key={h}
+                                          type="button"
+                                          title={`ចុចដើម្បីបើក/បិទម៉ោង ${String(h).padStart(2, '0')}:00 គ្រប់ថ្ងៃ`}
+                                          onClick={() => {
+                                            const allOn = scheduleGrid.every((r) => r[h]);
+                                            const next = scheduleGrid.map((r) => {
+                                              const copy = [...r];
+                                              copy[h] = !allOn;
+                                              return copy;
+                                            });
+                                            setScheduleGrid(next);
+                                            if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
+                                          }}
+                                          className={`text-[9px] font-bold py-0.5 rounded text-center cursor-pointer transition-colors ${
+                                            theme === 'dark'
+                                              ? 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                                              : 'text-slate-500 hover:bg-slate-200 hover:text-slate-900'
+                                          }`}
+                                        >
+                                          {String(h).padStart(2, '0')}
+                                        </button>
+                                      ))}
+                                    </div>
+
+                                    {/* 7 Days Rows (Mon -> Sun like Facebook Ads Manager) */}
                                     {[
-                                      { id: 0, label: 'អាទិត្យ' },
                                       { id: 1, label: 'ច័ន្ទ' },
                                       { id: 2, label: 'អង្គារ' },
                                       { id: 3, label: 'ពុធ' },
                                       { id: 4, label: 'ព្រហស្បតិ៍' },
                                       { id: 5, label: 'សុក្រ' },
                                       { id: 6, label: 'សៅរ៍' },
+                                      { id: 0, label: 'អាទិត្យ' },
                                     ].map((day) => {
-                                      const isSelected = scheduleDays.includes(day.id);
+                                      const row = scheduleGrid[day.id] || Array(24).fill(false);
+                                      const allDayOn = row.every(Boolean);
                                       return (
-                                        <button
-                                          key={day.id}
-                                          type="button"
-                                          onClick={() => {
-                                            const next = isSelected
-                                              ? scheduleDays.filter((d) => d !== day.id)
-                                              : [...scheduleDays, day.id].sort((a, b) => a - b);
-                                            setScheduleDays(next);
-                                            if (typeof window !== 'undefined') localStorage.setItem('scheduleDays', JSON.stringify(next));
-                                          }}
-                                          className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                                            isSelected
-                                              ? 'bg-blue-600 border-blue-600 text-white'
-                                              : theme === 'dark'
-                                              ? 'bg-[#1C2128] border-slate-600 text-slate-400 hover:text-white'
-                                              : 'bg-slate-100 border-slate-300 text-slate-500 hover:text-slate-800'
-                                          }`}
-                                        >
-                                          {day.label}
-                                        </button>
+                                        <div key={day.id} className="grid grid-cols-[64px_repeat(24,minmax(0,1fr))] gap-[2px] mb-[2px]">
+                                          <button
+                                            type="button"
+                                            title={`ចុចដើម្បីបើក/បិទថ្ងៃ ${day.label} ទាំងមូល`}
+                                            onClick={() => {
+                                              const next = scheduleGrid.map((r, idx) =>
+                                                idx === day.id ? Array(24).fill(!allDayOn) : r
+                                              );
+                                              setScheduleGrid(next);
+                                              if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
+                                            }}
+                                            className={`text-[11px] font-bold px-1.5 py-1 rounded text-left truncate cursor-pointer transition-colors ${
+                                              theme === 'dark'
+                                                ? 'text-slate-300 hover:bg-slate-800'
+                                                : 'text-slate-700 hover:bg-slate-100'
+                                            }`}
+                                          >
+                                            {day.label}
+                                          </button>
+                                          {Array.from({ length: 24 }, (_, h) => {
+                                            const active = Boolean(row[h]);
+                                            return (
+                                              <div
+                                                key={h}
+                                                title={`${day.label} ${String(h).padStart(2, '0')}:00 - ${String(h + 1).padStart(2, '0')}:00 (${active ? 'ដំណើរការ' : 'សម្រាក'})`}
+                                                onMouseDown={(e) => {
+                                                  e.preventDefault();
+                                                  const newVal = !active;
+                                                  setGridDragState({ active: true, value: newVal });
+                                                  const next = scheduleGrid.map((r, idx) => {
+                                                    if (idx !== day.id) return r;
+                                                    const copy = [...r];
+                                                    copy[h] = newVal;
+                                                    return copy;
+                                                  });
+                                                  setScheduleGrid(next);
+                                                  if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
+                                                }}
+                                                onMouseEnter={() => {
+                                                  if (!gridDragState.active) return;
+                                                  if (row[h] === gridDragState.value) return;
+                                                  const next = scheduleGrid.map((r, idx) => {
+                                                    if (idx !== day.id) return r;
+                                                    const copy = [...r];
+                                                    copy[h] = gridDragState.value;
+                                                    return copy;
+                                                  });
+                                                  setScheduleGrid(next);
+                                                  if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
+                                                }}
+                                                className={`h-6 rounded-[3px] cursor-pointer transition-colors ${
+                                                  active
+                                                    ? 'bg-blue-600 hover:bg-blue-500'
+                                                    : theme === 'dark'
+                                                    ? 'bg-slate-800/80 hover:bg-slate-700'
+                                                    : 'bg-slate-200/80 hover:bg-slate-300'
+                                                }`}
+                                              />
+                                            );
+                                          })}
+                                        </div>
                                       );
                                     })}
                                   </div>
                                 </div>
 
-                                <div className={`text-xs p-2.5 rounded-lg border ${theme === 'dark' ? 'bg-emerald-950/20 border-emerald-800/60 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
-                                  {scheduleDays.length === 0 ? (
-                                    <span className="text-red-500 font-bold">⚠️ សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ថ្ងៃ!</span>
-                                  ) : scheduleStartHour === scheduleEndHour || (scheduleStartHour === 0 && scheduleEndHour === 24) ? (
-                                    <span>✅ ដំណើរការ ២៤ ម៉ោងពេញ (តាមម៉ោង Ad Account)</span>
-                                  ) : (
-                                    <span>
-                                      ✅ ដំណើរការពី <strong>{String(scheduleStartHour).padStart(2, '0')}:00</strong> ដល់ <strong>{String(scheduleEndHour).padStart(2, '0')}:00</strong> • 💤 សម្រាកពី <strong>{String(scheduleEndHour).padStart(2, '0')}:00</strong> ដល់ <strong>{String(scheduleStartHour).padStart(2, '0')}:00</strong>
-                                    </span>
-                                  )}
-                                </div>
+                                {(() => {
+                                  const activeCount = scheduleGrid.reduce(
+                                    (sum, r) => sum + r.filter(Boolean).length,
+                                    0
+                                  );
+                                  const restCount = 168 - activeCount;
+                                  return (
+                                    <div className={`text-xs p-2.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${theme === 'dark' ? 'bg-emerald-950/20 border-emerald-800/60 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+                                      {activeCount === 0 ? (
+                                        <span className="text-red-500 font-bold">⚠️ សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ម៉ោង!</span>
+                                      ) : (
+                                        <span>
+                                          ✅ ដំណើរការ <strong>{activeCount} ម៉ោង</strong>/សប្តាហ៍ • 💤 សម្រាក <strong>{restCount} ម៉ោង</strong>/សប្តាហ៍ (តាមម៉ោង Ad Account)
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </div>
                             )}
                           </div>
