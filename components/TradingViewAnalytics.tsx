@@ -49,7 +49,7 @@ interface TradingViewAnalyticsProps {
 type ChartType = "area" | "bars" | "candles";
 type Granularity = "hourly" | "daily" | "monthly" | "yearly";
 type HourlyInterval = "10m" | "30m" | "1h" | "4h";
-type RangePreset = "7d" | "14d" | "30d" | "90d" | "1y" | "all" | "custom";
+type RangePreset = "1d" | "3d" | "7d" | "14d" | "30d" | "90d" | "1y" | "all" | "custom";
 
 const DONUT_COLORS = [
   "#F59E0B", // Amber/Orange
@@ -786,7 +786,7 @@ export default function TradingViewAnalytics({
   const [range, setRange] = useState<RangePreset>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("analytics_range") as RangePreset | null;
-      if (saved && ["7d", "14d", "30d", "90d", "1y", "all", "custom"].includes(saved)) return saved;
+      if (saved && ["1d", "3d", "7d", "14d", "30d", "90d", "1y", "all", "custom"].includes(saved)) return saved;
     }
     return "30d";
   });
@@ -960,6 +960,8 @@ export default function TradingViewAnalytics({
               >
                 {(
                   [
+                    { id: "1d", label: "1D" },
+                    { id: "3d", label: "3D" },
                     { id: "7d", label: "7D" },
                     { id: "14d", label: "14D" },
                     { id: "30d", label: "30D" },

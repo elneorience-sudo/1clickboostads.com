@@ -71,6 +71,8 @@ export async function GET(request: Request) {
       const now = new Date();
       const sinceDate = new Date(now);
       const daysMap: Record<string, number> = {
+        '1d': 0,
+        '3d': 2,
         '7d': 6,
         '14d': 13,
         '30d': 29,
