@@ -48,19 +48,18 @@ export async function GET(request: Request) {
 
     const targetAdAccountId = rawAdAccountId.startsWith('act_') ? rawAdAccountId : `act_${rawAdAccountId}`;
     const isHourly = granularity === 'hourly';
-    const timeIncrement = granularity === 'daily' ? '1' : 'monthly';
+    const timeIncrement = isHourly || granularity === 'daily' ? '1' : 'monthly';
 
     const params = new URLSearchParams({
       fields: 'spend,impressions,reach,actions,date_start,date_stop',
       level: 'account',
-      limit: '500',
+      time_increment: timeIncrement,
+      limit: isHourly ? '2000' : '500',
       access_token: accessToken,
     });
 
     if (isHourly) {
       params.set('breakdowns', 'hourly_stats_aggregated_by_advertiser_time_zone');
-    } else {
-      params.set('time_increment', timeIncrement);
     }
 
     if (range === 'custom' && customSince && customUntil) {
@@ -108,25 +107,52 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: fbData.error.message }, { status: 400 });
     }
 
-    const rawRows: any[] = Array.isArray(fbData.data) ? fbData.data : [];
+    const rawRows: any[] = Array.isArray(fbData.data) ? [...fbData.data] : [];
 
-    // Aggregate by hour (00:00-23:00) or year/month/day
+    // Follow pagination if hourly breakdown spans many days (> 1 page)
+    let nextUrl: string | undefined = isHourly ? fbData?.paging?.next : undefined;
+    let pageCount = 0;
+    while (nextUrl && pageCount < 4) {
+      pageCount++;
+      try {
+        const nextRes = await fetch(nextUrl, { cache: 'no-store' });
+        const nextJson = await nextRes.json();
+        if (Array.isArray(nextJson?.data)) {
+          rawRows.push(...nextJson.data);
+        }
+        nextUrl = nextJson?.paging?.next;
+      } catch {
+        break;
+      }
+    }
+
+    // Aggregate by day+hour (YYYY-MM-DDTHH:00) or year/month/day
     const bucketMap = new Map<
       string,
       { date: string; label: string; messages: number; spend: number; impressions: number; reach: number }
     >();
 
     if (isHourly) {
-      for (let h = 0; h < 24; h++) {
-        const hh = `${String(h).padStart(2, '0')}:00`;
-        bucketMap.set(hh, {
-          date: hh,
-          label: hh,
-          messages: 0,
-          spend: 0,
-          impressions: 0,
-          reach: 0,
-        });
+      const seedDates = new Set<string>();
+      for (const row of rawRows) {
+        if (row?.date_start) seedDates.add(String(row.date_start));
+      }
+      const sortedDates = Array.from(seedDates).sort();
+      for (const dateStr of sortedDates) {
+        const dt = new Date(dateStr + 'T00:00:00');
+        const dayLabel = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        for (let h = 0; h < 24; h++) {
+          const hh = `${String(h).padStart(2, '0')}:00`;
+          const key = `${dateStr}T${hh}`;
+          bucketMap.set(key, {
+            date: key,
+            label: `${dayLabel} ${hh}`,
+            messages: 0,
+            spend: 0,
+            impressions: 0,
+            reach: 0,
+          });
+        }
       }
     }
 
@@ -135,11 +161,15 @@ export async function GET(request: Request) {
       let label = '';
 
       if (isHourly) {
+        const start = String(row.date_start || '');
         const rawHour = String(row.hourly_stats_aggregated_by_advertiser_time_zone || '');
         const hhNum = parseInt(rawHour.slice(0, 2), 10);
-        if (Number.isNaN(hhNum) || hhNum < 0 || hhNum > 23) continue;
-        key = `${String(hhNum).padStart(2, '0')}:00`;
-        label = key;
+        if (!start || Number.isNaN(hhNum) || hhNum < 0 || hhNum > 23) continue;
+        const hh = `${String(hhNum).padStart(2, '0')}:00`;
+        const dt = new Date(start + 'T00:00:00');
+        const dayLabel = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        key = `${start}T${hh}`;
+        label = `${dayLabel} ${hh}`;
       } else {
         const start = String(row.date_start || '');
         if (!start) continue;

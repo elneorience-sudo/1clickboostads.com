@@ -190,7 +190,7 @@ function MessagesChartPane({
               MSG / CONV
             </span>
             <h4 className={`text-sm font-black tracking-tight ${theme === "dark" ? "text-white" : "text-slate-900"}`}>
-              {granularity === "hourly" ? "ក្រាហ្វវិភាគម៉ោងឆាតច្រើន (24h)" : "ក្រាហ្វវិភាគទិន្នន័យ Messages"}
+              {granularity === "hourly" ? "ក្រាហ្វវិភាគម៉ោងឆាតច្រើន (Hourly)" : "ក្រាហ្វវិភាគទិន្នន័យ Messages"}
             </h4>
             {granularity === "hourly" && summary.peakMessagesValue > 0 && (
               <span className="px-2 py-0.5 rounded-md text-[10px] font-black border bg-amber-500/15 text-amber-500 border-amber-500/30">
@@ -200,7 +200,7 @@ function MessagesChartPane({
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
             {granularity === "hourly"
-              ? "ចំនួនភ្ញៀវឆាតចូលតាមម៉ោងប្រចាំថ្ងៃ (00:00 - 23:00 តាមម៉ោង Ad Account)"
+              ? "ចំនួនភ្ញៀវឆាតចូលតាមម៉ោងប្រចាំថ្ងៃនីមួយៗ (តាមម៉ោង Ad Account)"
               : "ចំនួនភ្ញៀវឆាតចូល (Messaging Conversations) តាមថ្ងៃ ខែ ឆ្នាំ"}
           </p>
         </div>
@@ -325,7 +325,7 @@ function MessagesChartPane({
 
               {chartType === "bars" &&
                 coords.map((c, idx) => {
-                  const barW = Math.max(4, Math.min(22, (plotW / Math.max(series.length, 1)) * 0.62));
+                  const barW = Math.max(1.5, Math.min(22, (plotW / Math.max(series.length, 1)) * 0.62));
                   const barH = Math.max(2, padT + plotH - c.y);
                   const isHovered = hoveredIdx === idx;
                   return (
