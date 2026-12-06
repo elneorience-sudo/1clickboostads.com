@@ -48,6 +48,7 @@ interface TradingViewAnalyticsProps {
 
 type ChartType = "area" | "bars" | "candles";
 type Granularity = "hourly" | "daily" | "monthly" | "yearly";
+type HourlyInterval = "10m" | "30m" | "1h" | "4h";
 type RangePreset = "7d" | "14d" | "30d" | "90d" | "1y" | "all" | "custom";
 
 const DONUT_COLORS = [
@@ -768,9 +769,41 @@ export default function TradingViewAnalytics({
   onSelectCampaign,
 }: TradingViewAnalyticsProps) {
   const [isExpanded, setIsExpanded] = useState(true);
-  const [granularity, setGranularity] = useState<Granularity>("daily");
-  const [range, setRange] = useState<RangePreset>("30d");
+  const [granularity, setGranularity] = useState<Granularity>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("analytics_granularity") as Granularity | null;
+      if (saved === "hourly" || saved === "daily" || saved === "monthly" || saved === "yearly") return saved;
+    }
+    return "daily";
+  });
+  const [hourlyInterval, setHourlyInterval] = useState<HourlyInterval>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("analytics_hourly_interval") as HourlyInterval | null;
+      if (saved === "10m" || saved === "30m" || saved === "1h" || saved === "4h") return saved;
+    }
+    return "1h";
+  });
+  const [range, setRange] = useState<RangePreset>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("analytics_range") as RangePreset | null;
+      if (saved && ["7d", "14d", "30d", "90d", "1y", "all", "custom"].includes(saved)) return saved;
+    }
+    return "30d";
+  });
   const [chartType, setChartType] = useState<ChartType>("area");
+
+  const updateGranularity = useCallback((next: Granularity | ((prev: Granularity) => Granularity)) => {
+    setGranularity((prev) => {
+      const resolved = typeof next === "function" ? next(prev) : next;
+      if (typeof window !== "undefined") localStorage.setItem("analytics_granularity", resolved);
+      return resolved;
+    });
+  }, []);
+
+  const updateHourlyInterval = useCallback((next: HourlyInterval) => {
+    setHourlyInterval(next);
+    if (typeof window !== "undefined") localStorage.setItem("analytics_hourly_interval", next);
+  }, []);
 
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const thirtyDaysAgoStr = useMemo(() => {
@@ -811,6 +844,7 @@ export default function TradingViewAnalytics({
         adAccountId: selectedAdAccount,
         access_token: token,
         granularity,
+        interval: hourlyInterval,
         range,
       });
       if (range === "custom" && customSince && customUntil) {
@@ -830,7 +864,7 @@ export default function TradingViewAnalytics({
     } finally {
       setLoading(false);
     }
-  }, [selectedAdAccount, granularity, range, customSince, customUntil]);
+  }, [selectedAdAccount, granularity, hourlyInterval, range, customSince, customUntil]);
 
   useEffect(() => {
     if (isFbConnected && selectedAdAccount && isExpanded) {
@@ -840,6 +874,7 @@ export default function TradingViewAnalytics({
 
   const handleSelectRange = (r: RangePreset) => {
     setRange(r);
+    if (typeof window !== "undefined") localStorage.setItem("analytics_range", r);
     setShowCustomPicker(r === "custom");
   };
 
@@ -864,10 +899,10 @@ export default function TradingViewAnalytics({
           <button
             type="button"
             onClick={() => {
-              setGranularity((prev) => (prev === "hourly" ? "daily" : "hourly"));
+              updateGranularity((prev) => (prev === "hourly" ? "daily" : "hourly"));
               if (!isExpanded) setIsExpanded(true);
             }}
-            title="ចុចដើម្បីមើលម៉ោងដែលមានភ្ញៀវឆាតមកច្រើនជាងគេប្រចាំថ្ងៃ (00:00 - 23:00)"
+            title="ចុចដើម្បីប្ដូររវាងមើលតាមម៉ោង និងមើលតាមថ្ងៃធម្មតា"
             className={`px-3 py-1.5 rounded-xl border text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
               granularity === "hourly"
                 ? "bg-amber-500 border-amber-500 text-white shadow-sm"
@@ -877,7 +912,7 @@ export default function TradingViewAnalytics({
             }`}
           >
             <span>⏰</span>
-            <span>{granularity === "hourly" ? "កំពុងមើល: ម៉ោងឆាតច្រើន" : "ម៉ោងឆាតច្រើន (24h)"}</span>
+            <span>{granularity === "hourly" ? `កំពុងមើល: ម៉ោងឆាតច្រើន (${hourlyInterval})` : "ម៉ោងឆាតច្រើន (Hourly)"}</span>
           </button>
         </div>
 
@@ -885,39 +920,34 @@ export default function TradingViewAnalytics({
         <div className="flex flex-wrap items-center gap-2">
           {isExpanded && (
             <>
-              {/* Granularity: ថ្ងៃ / ខែ / ឆ្នាំ */}
+              {/* Hourly Intervals: 10m / 30m / 1h / 4h */}
               <div
                 className={`flex rounded-xl p-0.5 border text-[11px] font-bold ${
                   theme === "dark" ? "bg-[#0D1117] border-slate-700" : "bg-white border-slate-200"
                 }`}
               >
-                {(
-                  [
-                    { id: "daily", label: "ថ្ងៃ (Daily)" },
-                    { id: "monthly", label: "ខែ (Monthly)" },
-                    { id: "yearly", label: "ឆ្នាំ (Yearly)" },
-                  ] as const
-                ).map((g) => (
+                {(["10m", "30m", "1h", "4h"] as const).map((iv) => (
                   <button
-                    key={g.id}
+                    key={iv}
                     type="button"
                     onClick={() => {
-                      setGranularity(g.id);
-                      if (g.id === "yearly" && (range === "7d" || range === "14d" || range === "30d")) {
-                        setRange("all");
-                      } else if (g.id === "monthly" && (range === "7d" || range === "14d")) {
-                        setRange("1y");
-                      }
+                      updateHourlyInterval(iv);
+                      if (granularity !== "hourly") updateGranularity("hourly");
                     }}
+                    title={
+                      iv === "10m" || iv === "30m"
+                        ? `${iv} (Meta API គាំទ្រទិន្នន័យលម្អិតបំផុត 1h)`
+                        : `មើលទិន្នន័យតាមចន្លោះ ${iv}`
+                    }
                     className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                      granularity === g.id
+                      granularity === "hourly" && hourlyInterval === iv
                         ? "bg-blue-600 text-white shadow-xs"
                         : theme === "dark"
                         ? "text-slate-400 hover:text-white"
                         : "text-slate-600 hover:text-slate-900"
                     }`}
                   >
-                    {g.label}
+                    {iv}
                   </button>
                 ))}
               </div>

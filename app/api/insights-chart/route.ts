@@ -38,6 +38,7 @@ export async function GET(request: Request) {
     const rawAdAccountId = searchParams.get('adAccountId');
     const accessToken = searchParams.get('access_token') || process.env.FACEBOOK_ACCESS_TOKEN;
     const granularity = (searchParams.get('granularity') || 'daily') as 'hourly' | 'daily' | 'monthly' | 'yearly';
+    const interval = (searchParams.get('interval') || '1h') as '10m' | '30m' | '1h' | '4h';
     const range = searchParams.get('range') || '30d';
     const customSince = searchParams.get('since');
     const customUntil = searchParams.get('until');
@@ -138,15 +139,20 @@ export async function GET(request: Request) {
         if (row?.date_start) seedDates.add(String(row.date_start));
       }
       const sortedDates = Array.from(seedDates).sort();
+      const stepHours = interval === '4h' ? 4 : 1;
       for (const dateStr of sortedDates) {
         const dt = new Date(dateStr + 'T00:00:00');
         const dayLabel = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        for (let h = 0; h < 24; h++) {
+        for (let h = 0; h < 24; h += stepHours) {
           const hh = `${String(h).padStart(2, '0')}:00`;
           const key = `${dateStr}T${hh}`;
+          const label =
+            interval === '4h'
+              ? `${dayLabel} ${String(h).padStart(2, '0')}-${String(h + 4).padStart(2, '0')}h`
+              : `${dayLabel} ${hh}`;
           bucketMap.set(key, {
             date: key,
-            label: `${dayLabel} ${hh}`,
+            label,
             messages: 0,
             spend: 0,
             impressions: 0,
@@ -165,11 +171,15 @@ export async function GET(request: Request) {
         const rawHour = String(row.hourly_stats_aggregated_by_advertiser_time_zone || '');
         const hhNum = parseInt(rawHour.slice(0, 2), 10);
         if (!start || Number.isNaN(hhNum) || hhNum < 0 || hhNum > 23) continue;
-        const hh = `${String(hhNum).padStart(2, '0')}:00`;
+        const bucketHour = interval === '4h' ? Math.floor(hhNum / 4) * 4 : hhNum;
+        const hh = `${String(bucketHour).padStart(2, '0')}:00`;
         const dt = new Date(start + 'T00:00:00');
         const dayLabel = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         key = `${start}T${hh}`;
-        label = `${dayLabel} ${hh}`;
+        label =
+          interval === '4h'
+            ? `${dayLabel} ${String(bucketHour).padStart(2, '0')}-${String(bucketHour + 4).padStart(2, '0')}h`
+            : `${dayLabel} ${hh}`;
       } else {
         const start = String(row.date_start || '');
         if (!start) continue;
