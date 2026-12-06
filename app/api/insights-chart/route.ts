@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const rawAdAccountId = searchParams.get('adAccountId');
     const accessToken = searchParams.get('access_token') || process.env.FACEBOOK_ACCESS_TOKEN;
-    const granularity = (searchParams.get('granularity') || 'daily') as 'daily' | 'monthly' | 'yearly';
+    const granularity = (searchParams.get('granularity') || 'daily') as 'hourly' | 'daily' | 'monthly' | 'yearly';
     const range = searchParams.get('range') || '30d';
     const customSince = searchParams.get('since');
     const customUntil = searchParams.get('until');
@@ -47,15 +47,21 @@ export async function GET(request: Request) {
     }
 
     const targetAdAccountId = rawAdAccountId.startsWith('act_') ? rawAdAccountId : `act_${rawAdAccountId}`;
+    const isHourly = granularity === 'hourly';
     const timeIncrement = granularity === 'daily' ? '1' : 'monthly';
 
     const params = new URLSearchParams({
       fields: 'spend,impressions,reach,actions,date_start,date_stop',
       level: 'account',
-      time_increment: timeIncrement,
       limit: '500',
       access_token: accessToken,
     });
+
+    if (isHourly) {
+      params.set('breakdowns', 'hourly_stats_aggregated_by_advertiser_time_zone');
+    } else {
+      params.set('time_increment', timeIncrement);
+    }
 
     if (range === 'custom' && customSince && customUntil) {
       params.append('time_range', JSON.stringify({ since: customSince, until: customUntil }));
@@ -83,6 +89,7 @@ export async function GET(request: Request) {
     campParams.set('fields', 'campaign_id,campaign_name,spend,actions');
     campParams.set('level', 'campaign');
     campParams.delete('time_increment');
+    campParams.delete('breakdowns');
     const campUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/insights?${campParams.toString()}`;
     const campStatusUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,status,effective_status&limit=500&access_token=${accessToken}`;
 
@@ -103,30 +110,55 @@ export async function GET(request: Request) {
 
     const rawRows: any[] = Array.isArray(fbData.data) ? fbData.data : [];
 
-    // Aggregate by year if granularity === 'yearly', otherwise keep sorted buckets
+    // Aggregate by hour (00:00-23:00) or year/month/day
     const bucketMap = new Map<
       string,
       { date: string; label: string; messages: number; spend: number; impressions: number; reach: number }
     >();
 
+    if (isHourly) {
+      for (let h = 0; h < 24; h++) {
+        const hh = `${String(h).padStart(2, '0')}:00`;
+        bucketMap.set(hh, {
+          date: hh,
+          label: hh,
+          messages: 0,
+          spend: 0,
+          impressions: 0,
+          reach: 0,
+        });
+      }
+    }
+
     for (const row of rawRows) {
-      const start = String(row.date_start || '');
-      if (!start) continue;
+      let key = '';
+      let label = '';
 
-      let key = start;
-      let label = start;
-
-      if (granularity === 'yearly') {
-        key = start.slice(0, 4);
+      if (isHourly) {
+        const rawHour = String(row.hourly_stats_aggregated_by_advertiser_time_zone || '');
+        const hhNum = parseInt(rawHour.slice(0, 2), 10);
+        if (Number.isNaN(hhNum) || hhNum < 0 || hhNum > 23) continue;
+        key = `${String(hhNum).padStart(2, '0')}:00`;
         label = key;
-      } else if (granularity === 'monthly') {
-        key = start.slice(0, 7);
-        const [yr, mo] = key.split('-');
-        const dt = new Date(Number(yr), Number(mo) - 1, 1);
-        label = dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
       } else {
-        const dt = new Date(start + 'T00:00:00');
-        label = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const start = String(row.date_start || '');
+        if (!start) continue;
+
+        key = start;
+        label = start;
+
+        if (granularity === 'yearly') {
+          key = start.slice(0, 4);
+          label = key;
+        } else if (granularity === 'monthly') {
+          key = start.slice(0, 7);
+          const [yr, mo] = key.split('-');
+          const dt = new Date(Number(yr), Number(mo) - 1, 1);
+          label = dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+        } else {
+          const dt = new Date(start + 'T00:00:00');
+          label = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        }
       }
 
       const prev = bucketMap.get(key) || {

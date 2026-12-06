@@ -21,6 +21,7 @@ export async function POST(request: Request) {
       ageMin, ageMax, gender, location, targeting, 
       placementType, deviceType, osType, wifiOnly, platforms, detailedPlacements, 
       budgetType, budget, duration,
+      scheduleEnabled, scheduleStartHour, scheduleEndHour, scheduleDays,
       access_token, adAccountId 
     } = body;
 
@@ -163,6 +164,51 @@ export async function POST(request: Request) {
        const endUnix = startUnix + (days * 86400); 
        adSetPayload.start_time = startUnix;
        adSetPayload.end_time = endUnix;
+
+       if (scheduleEnabled) {
+         const activeDays: number[] = Array.isArray(scheduleDays)
+           ? scheduleDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+           : [0, 1, 2, 3, 4, 5, 6];
+
+         if (activeDays.length === 0) {
+           throw new Error('សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ថ្ងៃសម្រាប់ម៉ោងដំណើរការ!');
+         }
+
+         const startH = Math.max(0, Math.min(23, Math.floor(Number(scheduleStartHour ?? 6))));
+         const endH = Math.max(1, Math.min(24, Math.floor(Number(scheduleEndHour ?? 23))));
+         const isFullDay = startH === 0 && endH === 24;
+
+         if (!isFullDay || activeDays.length < 7) {
+           const scheduleEntries: Array<{ start_minute: number; end_minute: number; days: number[] }> = [];
+           if (startH < endH) {
+             scheduleEntries.push({
+               start_minute: startH * 60,
+               end_minute: endH * 60,
+               days: activeDays,
+             });
+           } else if (startH > endH) {
+             if (24 - startH >= 1) {
+               scheduleEntries.push({
+                 start_minute: startH * 60,
+                 end_minute: 1440,
+                 days: activeDays,
+               });
+             }
+             if (endH >= 1) {
+               scheduleEntries.push({
+                 start_minute: 0,
+                 end_minute: endH * 60,
+                 days: activeDays,
+               });
+             }
+           }
+
+           if (scheduleEntries.length > 0) {
+             adSetPayload.pacing_type = ['day_parting'];
+             adSetPayload.adset_schedule = scheduleEntries;
+           }
+         }
+       }
     } else {
        adSetPayload.daily_budget = Number(budget) * 100;
     }

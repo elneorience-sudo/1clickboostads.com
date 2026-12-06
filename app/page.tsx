@@ -1852,6 +1852,10 @@ export default function Home() {
         budgetType: budgetType || 'DAILY',
         budget: budget || '5',
         duration: duration || '5',
+        scheduleEnabled,
+        scheduleStartHour,
+        scheduleEndHour,
+        scheduleDays,
         access_token: clientToken,
         adAccountId: adAccountId
       };
@@ -2151,6 +2155,10 @@ export default function Home() {
   const [budgetType, setBudgetType] = useState("DAILY");
   const [budget, setBudget] = useState("5"); 
   const [duration, setDuration] = useState("5");
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleStartHour, setScheduleStartHour] = useState(6);
+  const [scheduleEndHour, setScheduleEndHour] = useState(23);
+  const [scheduleDays, setScheduleDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
 
   const [placementType, setPlacementType] = useState(() => {
   if (typeof window !== "undefined") {
@@ -3499,6 +3507,16 @@ export default function Home() {
     if (localStorage.getItem("budgetType")) setBudgetType(localStorage.getItem("budgetType")!);
     if (localStorage.getItem("budget")) setBudget(localStorage.getItem("budget")!);
     if (localStorage.getItem("duration")) setDuration(localStorage.getItem("duration")!);
+    if (localStorage.getItem("scheduleEnabled")) setScheduleEnabled(localStorage.getItem("scheduleEnabled") === "true");
+    if (localStorage.getItem("scheduleStartHour")) setScheduleStartHour(Number(localStorage.getItem("scheduleStartHour")));
+    if (localStorage.getItem("scheduleEndHour")) setScheduleEndHour(Number(localStorage.getItem("scheduleEndHour")));
+    const savedScheduleDays = localStorage.getItem("scheduleDays");
+    if (savedScheduleDays) {
+      try {
+        const parsedDays = JSON.parse(savedScheduleDays);
+        if (Array.isArray(parsedDays)) setScheduleDays(parsedDays);
+      } catch(e) {}
+    }
     if (localStorage.getItem("callToAction")) setCallToAction(normalizeCallToAction(localStorage.getItem("callToAction")));
 
     // 🌟 ដាក់កូដនេះនៅខាងក្នុង useEffect ទើបមិនគាំង Infinite Loop
@@ -3737,6 +3755,7 @@ export default function Home() {
       ageMin, ageMax, gender, location, targeting, 
       placementType, deviceType, osType, wifiOnly, platforms, detailedPlacements,
       budgetType, budget, duration,
+      scheduleEnabled, scheduleStartHour, scheduleEndHour, scheduleDays,
       access_token: clientToken,      // 👈 បញ្ជូន Token របស់អតិថិជនទៅជាមួយ
       adAccountId: adAccountId        // 👈 បញ្ជូន Ad Account ID ទៅជាមួយ
     };
@@ -7134,7 +7153,151 @@ const handleOpenDuplicateModal = () => {
                               {' '}(ប្រហែល <span className="font-bold">${((Number(budget) || 0) / (Number(duration) || 1)).toFixed(2)}</span> ក្នុងមួយថ្ងៃ)
                             </div>
                           </div>
+
+                          {/* ⏰ កំណត់ម៉ោង និងថ្ងៃសម្រាក (Ad Scheduling / Dayparting) */}
+                          <div className={`p-3.5 rounded-xl border transition-colors ${theme === 'dark' ? 'bg-[#11161F] border-slate-700' : 'bg-white border-slate-200'}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="flex items-center gap-2 cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={scheduleEnabled}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setScheduleEnabled(checked);
+                                    if (typeof window !== 'undefined') localStorage.setItem('scheduleEnabled', String(checked));
+                                  }}
+                                  className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                                />
+                                <span className={`text-sm font-bold ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
+                                  ⏰ កំណត់ម៉ោង / ថ្ងៃសម្រាក (Ad Scheduling)
+                                </span>
+                              </label>
+                              {scheduleEnabled && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setScheduleStartHour(6);
+                                    setScheduleEndHour(23);
+                                    setScheduleDays([0, 1, 2, 3, 4, 5, 6]);
+                                    if (typeof window !== 'undefined') {
+                                      localStorage.setItem('scheduleStartHour', '6');
+                                      localStorage.setItem('scheduleEndHour', '23');
+                                      localStorage.setItem('scheduleDays', JSON.stringify([0, 1, 2, 3, 4, 5, 6]));
+                                    }
+                                  }}
+                                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-colors ${theme === 'dark' ? 'bg-indigo-950/50 border-indigo-700 text-indigo-300 hover:bg-indigo-900/60' : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'}`}
+                                >
+                                  🌙 11PM - 6AM សម្រាក
+                                </button>
+                              )}
+                            </div>
+
+                            {scheduleEnabled && (
+                              <div className="mt-3 flex flex-col gap-3">
+                                <div className="grid grid-cols-2 gap-3">
+                                  <div>
+                                    <label className={`block text-xs font-semibold mb-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
+                                      ចាប់ផ្តើមដំណើរការ (Active Start)
+                                    </label>
+                                    <select
+                                      value={scheduleStartHour}
+                                      onChange={(e) => {
+                                        const val = Number(e.target.value);
+                                        setScheduleStartHour(val);
+                                        if (typeof window !== 'undefined') localStorage.setItem('scheduleStartHour', String(val));
+                                      }}
+                                      className={`w-full border rounded-xl p-2.5 text-sm font-semibold outline-none cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                                    >
+                                      {Array.from({ length: 24 }, (_, h) => (
+                                        <option key={h} value={h}>
+                                          {`${String(h).padStart(2, '0')}:00`}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                  <div>
+                                    <label className={`block text-xs font-semibold mb-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
+                                      ឈប់ដំណើរការ (Active End)
+                                    </label>
+                                    <select
+                                      value={scheduleEndHour}
+                                      onChange={(e) => {
+                                        const val = Number(e.target.value);
+                                        setScheduleEndHour(val);
+                                        if (typeof window !== 'undefined') localStorage.setItem('scheduleEndHour', String(val));
+                                      }}
+                                      className={`w-full border rounded-xl p-2.5 text-sm font-semibold outline-none cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                                    >
+                                      {Array.from({ length: 24 }, (_, i) => i + 1).map((h) => (
+                                        <option key={h} value={h}>
+                                          {`${String(h).padStart(2, '0')}:00`}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <label className={`block text-xs font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    ថ្ងៃដំណើរការ (ចុចដកថ្ងៃដែលចង់សម្រាក)
+                                  </label>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {[
+                                      { id: 0, label: 'អាទិត្យ' },
+                                      { id: 1, label: 'ច័ន្ទ' },
+                                      { id: 2, label: 'អង្គារ' },
+                                      { id: 3, label: 'ពុធ' },
+                                      { id: 4, label: 'ព្រហស្បតិ៍' },
+                                      { id: 5, label: 'សុក្រ' },
+                                      { id: 6, label: 'សៅរ៍' },
+                                    ].map((day) => {
+                                      const isSelected = scheduleDays.includes(day.id);
+                                      return (
+                                        <button
+                                          key={day.id}
+                                          type="button"
+                                          onClick={() => {
+                                            const next = isSelected
+                                              ? scheduleDays.filter((d) => d !== day.id)
+                                              : [...scheduleDays, day.id].sort((a, b) => a - b);
+                                            setScheduleDays(next);
+                                            if (typeof window !== 'undefined') localStorage.setItem('scheduleDays', JSON.stringify(next));
+                                          }}
+                                          className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                                            isSelected
+                                              ? 'bg-blue-600 border-blue-600 text-white'
+                                              : theme === 'dark'
+                                              ? 'bg-[#1C2128] border-slate-600 text-slate-400 hover:text-white'
+                                              : 'bg-slate-100 border-slate-300 text-slate-500 hover:text-slate-800'
+                                          }`}
+                                        >
+                                          {day.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div className={`text-xs p-2.5 rounded-lg border ${theme === 'dark' ? 'bg-emerald-950/20 border-emerald-800/60 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+                                  {scheduleDays.length === 0 ? (
+                                    <span className="text-red-500 font-bold">⚠️ សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ថ្ងៃ!</span>
+                                  ) : scheduleStartHour === scheduleEndHour || (scheduleStartHour === 0 && scheduleEndHour === 24) ? (
+                                    <span>✅ ដំណើរការ ២៤ ម៉ោងពេញ (តាមម៉ោង Ad Account)</span>
+                                  ) : (
+                                    <span>
+                                      ✅ ដំណើរការពី <strong>{String(scheduleStartHour).padStart(2, '0')}:00</strong> ដល់ <strong>{String(scheduleEndHour).padStart(2, '0')}:00</strong> • 💤 សម្រាកពី <strong>{String(scheduleEndHour).padStart(2, '0')}:00</strong> ដល់ <strong>{String(scheduleStartHour).padStart(2, '0')}:00</strong>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
                         </div>
+                      )}
+                      {budgetType === "DAILY" && (
+                        <p className={`mt-2.5 text-[11px] ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                          💡 ចង់កំណត់ម៉ោង/ថ្ងៃសម្រាក (ឧ. សម្រាក 11PM–6AM)? សូមប្តូរទៅ <strong>Lifetime budget</strong>។
+                        </p>
                       )}
                     </div>
                   </div>

@@ -47,7 +47,7 @@ interface TradingViewAnalyticsProps {
 }
 
 type ChartType = "area" | "bars" | "candles";
-type Granularity = "daily" | "monthly" | "yearly";
+type Granularity = "hourly" | "daily" | "monthly" | "yearly";
 type RangePreset = "7d" | "14d" | "30d" | "90d" | "1y" | "all" | "custom";
 
 const DONUT_COLORS = [
@@ -83,6 +83,7 @@ interface MessagesChartPaneProps {
   theme: "light" | "dark";
   series: ChartPoint[];
   chartType: ChartType;
+  granularity: Granularity;
   loading: boolean;
   hoveredIdx: number | null;
   onHoverIdx: (idx: number | null) => void;
@@ -93,6 +94,7 @@ function MessagesChartPane({
   theme,
   series,
   chartType,
+  granularity,
   loading,
   hoveredIdx,
   onHoverIdx,
@@ -188,11 +190,18 @@ function MessagesChartPane({
               MSG / CONV
             </span>
             <h4 className={`text-sm font-black tracking-tight ${theme === "dark" ? "text-white" : "text-slate-900"}`}>
-              ក្រាហ្វវិភាគទិន្នន័យ Messages
+              {granularity === "hourly" ? "ក្រាហ្វវិភាគម៉ោងឆាតច្រើន (24h)" : "ក្រាហ្វវិភាគទិន្នន័យ Messages"}
             </h4>
+            {granularity === "hourly" && summary.peakMessagesValue > 0 && (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-black border bg-amber-500/15 text-amber-500 border-amber-500/30">
+                🔥 ម៉ោងកំពូល: {summary.peakMessagesLabel} ({summary.peakMessagesValue})
+              </span>
+            )}
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            ចំនួនភ្ញៀវឆាតចូល (Messaging Conversations) តាមថ្ងៃ ខែ ឆ្នាំ
+            {granularity === "hourly"
+              ? "ចំនួនភ្ញៀវឆាតចូលតាមម៉ោងប្រចាំថ្ងៃ (00:00 - 23:00 តាមម៉ោង Ad Account)"
+              : "ចំនួនភ្ញៀវឆាតចូល (Messaging Conversations) តាមថ្ងៃ ខែ ឆ្នាំ"}
           </p>
         </div>
 
@@ -852,6 +861,24 @@ export default function TradingViewAnalytics({
               📊 ក្រាហ្វវិភាគទិន្នន័យ
             </h3>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setGranularity((prev) => (prev === "hourly" ? "daily" : "hourly"));
+              if (!isExpanded) setIsExpanded(true);
+            }}
+            title="ចុចដើម្បីមើលម៉ោងដែលមានភ្ញៀវឆាតមកច្រើនជាងគេប្រចាំថ្ងៃ (00:00 - 23:00)"
+            className={`px-3 py-1.5 rounded-xl border text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
+              granularity === "hourly"
+                ? "bg-amber-500 border-amber-500 text-white shadow-sm"
+                : theme === "dark"
+                ? "bg-[#161B22] border-slate-700 text-amber-400 hover:bg-slate-800 hover:border-amber-500/50"
+                : "bg-white border-amber-300 text-amber-700 hover:bg-amber-50"
+            }`}
+          >
+            <span>⏰</span>
+            <span>{granularity === "hourly" ? "កំពុងមើល: ម៉ោងឆាតច្រើន" : "ម៉ោងឆាតច្រើន (24h)"}</span>
+          </button>
         </div>
 
         {/* Full-Option Timeframe & Chart Controls */}
@@ -1014,6 +1041,7 @@ export default function TradingViewAnalytics({
             theme={theme}
             series={series}
             chartType={chartType}
+            granularity={granularity}
             loading={loading}
             hoveredIdx={hoveredIdx}
             onHoverIdx={setHoveredIdx}
