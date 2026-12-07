@@ -2499,6 +2499,44 @@ export default function Home() {
     if (!num || num === "-" || isNaN(num)) return "-";
     return Number(num).toLocaleString('en-US');
   };
+  const getActiveDailyBudgetSummary = () => {
+    let totalDailyBudgetCents = 0;
+    let activeCount = 0;
+
+    campaignsList.forEach((c: any) => {
+      const campStatus = String(c.effective_status || c.status || "").toUpperCase();
+      if (campStatus !== "ACTIVE") return;
+
+      if (c.daily_budget && Number(c.daily_budget) > 0) {
+        totalDailyBudgetCents += Number(c.daily_budget);
+        activeCount += 1;
+        return;
+      }
+
+      if (c.lifetime_budget) {
+        return;
+      }
+
+      // ABO: យកថវិកាប្រចាំថ្ងៃពី Ad Sets ដែលកំពុង Active ក្នុង Campaign នេះ
+      const stateAdsets = adsetsList.filter((a: any) => String(a.campaign_id) === String(c.id));
+      const innerAdsets = stateAdsets.length > 0 ? stateAdsets : (c.adsets?.data || []);
+
+      let campAdsetsDaily = 0;
+      innerAdsets.forEach((as: any) => {
+        const asStatus = String(as.effective_status || as.status || "").toUpperCase();
+        if (asStatus === "ACTIVE" && as.daily_budget && Number(as.daily_budget) > 0) {
+          campAdsetsDaily += Number(as.daily_budget);
+        }
+      });
+
+      if (campAdsetsDaily > 0) {
+        totalDailyBudgetCents += campAdsetsDaily;
+        activeCount += 1;
+      }
+    });
+
+    return { totalDailyBudgetCents, activeCount };
+  };
   const getInsights = (campaign: any) => {
     if (campaign.insights && campaign.insights.data && campaign.insights.data.length > 0) {
       return campaign.insights.data[0];
@@ -2714,8 +2752,8 @@ export default function Home() {
     try {
       const cleanAccountId = String(adAccountId).replace('act_', '');
 
-      // ៣. ទាញទិន្នន័យ Campaigns ព្រមទាំង Ads ខាងក្នុង (status, effective_status, issues_info) និង Insights
-      const fbUrl = `https://graph.facebook.com/v18.0/act_${cleanAccountId}/campaigns?fields=id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,ads{id,name,status,effective_status,issues_info},insights.date_preset(${apiDatePreset}){spend,impressions,reach,actions}&limit=100&access_token=${clientToken}`;
+      // ៣. ទាញទិន្នន័យ Campaigns ព្រមទាំង Ads និង Ad Sets ខាងក្នុង (status, effective_status, daily_budget) និង Insights
+      const fbUrl = `https://graph.facebook.com/v18.0/act_${cleanAccountId}/campaigns?fields=id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,ads{id,name,status,effective_status,issues_info},adsets{id,status,effective_status,daily_budget,lifetime_budget},insights.date_preset(${apiDatePreset}){spend,impressions,reach,actions}&limit=100&access_token=${clientToken}`;
       
       const fbRes = await fetch(fbUrl);
       const fbData = await fbRes.json();
@@ -8503,9 +8541,9 @@ const handleOpenDuplicateModal = () => {
             {activeTab === "MANAGE" && (
               <div className={`rounded-3xl border shadow-xl overflow-hidden backdrop-blur-xl animate-in fade-in duration-300 h-full flex flex-col min-h-[750px] mb-8 font-sans transition-all ${theme === 'dark' ? 'bg-[#0D1117]/85 border-slate-800/80 text-slate-100' : 'bg-white/95 border-slate-200/80 text-slate-900'}`}>
                 {/* ========================================================= */}
-                {/* 🌟 ផ្នែកប្រអប់សង្ខេបស្ថិតិទាំង ៥ (Bento-Grid & Neon Metrics) */}
+                {/* 🌟 ផ្នែកប្រអប់សង្ខេបស្ថិតិទាំង ៦ (Bento-Grid & Neon Metrics) */}
                 {/* ========================================================= */}
-                <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 p-4 border-b transition-colors ${
+                <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 p-4 border-b transition-colors ${
                   theme === 'dark' ? 'bg-[#0D1117]/60 border-slate-800/80' : 'bg-slate-50/70 border-slate-200/80'
                 }`}>
                   
@@ -8658,6 +8696,41 @@ const handleOpenDuplicateModal = () => {
                       </span>
                     </div>
                   </div>
+
+                  {/* 6. ថវិកាសរុបប្រចាំថ្ងៃ (Total Budget - Active Only) */}
+                  {(() => {
+                    const { totalDailyBudgetCents, activeCount } = getActiveDailyBudgetSummary();
+                    return (
+                      <div className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex flex-col justify-between gap-3 group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg backdrop-blur-md ${
+                        theme === 'dark' ? 'bg-[#161B22]/80 border-slate-800/80 hover:border-amber-500/50' : 'bg-white/90 border-slate-200/80 hover:border-amber-300'
+                      }`}>
+                        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500"></div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
+                            TOTAL BUDGET / ថ្ងៃ
+                          </span>
+                          <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
+                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <circle cx="12" cy="12" r="10"/>
+                              <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/>
+                              <path d="M12 18V6"/>
+                            </svg>
+                          </div>
+                        </div>
+                        <div className="text-2xl sm:text-3xl font-black text-amber-500 dark:text-amber-400 tracking-tight truncate tabular-nums">
+                          {formatCurrency(totalDailyBudgetCents)}
+                        </div>
+                        <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
+                          <span className="flex items-center gap-1.5 text-amber-500/90 truncate">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shadow-[0_0_6px_#F59E0B] animate-pulse"></span> Daily Target
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
+                            {activeCount} Active
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                 </div>
 

@@ -26,8 +26,8 @@ export async function GET(request: Request) {
       throw new Error("Missing Token or Ad Account ID");
     }
 
-    // 🌟 ទាញយក Campaigns ព្រមទាំង Ads ខាងក្នុង (ads{id,status,effective_status,issues_info}) មកជាមួយ
-    const endpoint = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,name,status,effective_status,daily_budget,lifetime_budget,objective,start_time,stop_time,ads{id,name,status,effective_status,issues_info},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${accessToken}`;
+    // 🌟 ទាញយក Campaigns ព្រមទាំង Ads និង Ad Sets ខាងក្នុង មកជាមួយ (ដើម្បីគណនា Total Daily Budget សម្រាប់ Active Campaigns/AdSets)
+    const endpoint = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,name,status,effective_status,daily_budget,lifetime_budget,objective,start_time,stop_time,ads{id,name,status,effective_status,issues_info},adsets{id,status,effective_status,daily_budget,lifetime_budget},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${accessToken}`;
 
     const response = await fetch(endpoint, { cache: 'no-store' });
     const data = await response.json();
