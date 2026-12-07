@@ -8541,9 +8541,9 @@ const handleOpenDuplicateModal = () => {
             {activeTab === "MANAGE" && (
               <div className={`rounded-3xl border shadow-xl overflow-hidden backdrop-blur-xl animate-in fade-in duration-300 h-full flex flex-col min-h-[750px] mb-8 font-sans transition-all ${theme === 'dark' ? 'bg-[#0D1117]/85 border-slate-800/80 text-slate-100' : 'bg-white/95 border-slate-200/80 text-slate-900'}`}>
                 {/* ========================================================= */}
-                {/* 🌟 ផ្នែកប្រអប់សង្ខេបស្ថិតិទាំង ៦ (Bento-Grid & Neon Metrics) */}
+                {/* 🌟 ផ្នែកប្រអប់សង្ខេបស្ថិតិទាំង ៥ (Bento-Grid & Neon Metrics) */}
                 {/* ========================================================= */}
-                <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 p-4 border-b transition-colors ${
+                <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 p-4 border-b transition-colors ${
                   theme === 'dark' ? 'bg-[#0D1117]/60 border-slate-800/80' : 'bg-slate-50/70 border-slate-200/80'
                 }`}>
                   
@@ -8606,37 +8606,61 @@ const handleOpenDuplicateModal = () => {
                     </div>
                   </div>
 
-                  {/* 3. ចំណាយសរុប (Amount Spent) */}
-                  <div className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex flex-col justify-between gap-3 group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg backdrop-blur-md ${
-                    theme === 'dark' ? 'bg-[#161B22]/80 border-slate-800/80 hover:border-rose-500/50' : 'bg-white/90 border-slate-200/80 hover:border-rose-300'
-                  }`}>
-                    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-500 to-red-600"></div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
-                        ចំណាយសរុប (SPENT)
-                      </span>
-                      <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="2" y="5" width="20" height="14" rx="2"/>
-                          <line x1="2" y1="10" x2="22" y2="10"/>
-                        </svg>
+                  {/* 3. ចំណាយសរុប & ថវិកាប្រចាំថ្ងៃ (Spent / Daily Budget) */}
+                  {(() => {
+                    const totalSpentCents = campaignsList.reduce((acc, c) => {
+                      const ins = getInsights(c);
+                      return acc + (ins?.spend ? Number(ins.spend) : 0);
+                    }, 0) * 100;
+                    const { totalDailyBudgetCents, activeCount } = getActiveDailyBudgetSummary();
+                    const spendPct = totalDailyBudgetCents > 0
+                      ? Math.min(100, Math.round((totalSpentCents / totalDailyBudgetCents) * 100))
+                      : 0;
+
+                    return (
+                      <div className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex flex-col justify-between gap-2.5 group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg backdrop-blur-md ${
+                        theme === 'dark' ? 'bg-[#161B22]/80 border-slate-800/80 hover:border-rose-500/50' : 'bg-white/90 border-slate-200/80 hover:border-rose-300'
+                      }`}>
+                        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-500 via-orange-500 to-amber-400"></div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
+                            ចំណាយ / BUDGET ថ្ងៃ
+                          </span>
+                          <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
+                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <rect x="2" y="5" width="20" height="14" rx="2"/>
+                              <line x1="2" y1="10" x2="22" y2="10"/>
+                            </svg>
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-1.5 min-w-0">
+                          <div className="flex items-baseline gap-1.5 flex-wrap">
+                            <span className="text-2xl sm:text-3xl font-black text-rose-500 tracking-tight truncate tabular-nums">
+                              {formatCurrency(totalSpentCents)}
+                            </span>
+                            <span className="text-xs sm:text-sm font-black text-amber-500 dark:text-amber-400 tabular-nums whitespace-nowrap" title="Daily Budget Target (Active Only)">
+                              / {formatCurrency(totalDailyBudgetCents)}
+                            </span>
+                          </div>
+                          <div className={`w-full h-1.5 rounded-full overflow-hidden ${theme === 'dark' ? 'bg-slate-800' : 'bg-slate-200/80'}`}>
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-500"
+                              style={{ width: `${spendPct}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
+                          <span className="flex items-center gap-1.5 text-rose-500/90 truncate">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-[0_0_6px_#F43F5E] animate-pulse"></span>
+                            {getSelectedDateLabel()} • <span className="text-amber-500 dark:text-amber-400">{activeCount} Active</span>
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-1 shadow-[0_0_8px_rgba(244,63,94,0.2)] shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span> LIVE
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                    <div className="text-2xl sm:text-3xl font-black text-rose-500 tracking-tight truncate tabular-nums">
-                      {formatCurrency(campaignsList.reduce((acc, c) => {
-                        const ins = getInsights(c);
-                        return acc + (ins?.spend ? Number(ins.spend) : 0);
-                      }, 0) * 100)}
-                    </div>
-                    <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
-                      <span className="flex items-center gap-1.5 text-rose-500/90 truncate">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-[0_0_6px_#F43F5E] animate-pulse"></span> {getSelectedDateLabel()}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-1 shadow-[0_0_8px_rgba(244,63,94,0.2)]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span> LIVE
-                      </span>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   {/* 4. ចំនួនបង្ហាញ (Impressions) */}
                   <div className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex flex-col justify-between gap-3 group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg backdrop-blur-md ${
@@ -8696,41 +8720,6 @@ const handleOpenDuplicateModal = () => {
                       </span>
                     </div>
                   </div>
-
-                  {/* 6. ថវិកាសរុបប្រចាំថ្ងៃ (Total Budget - Active Only) */}
-                  {(() => {
-                    const { totalDailyBudgetCents, activeCount } = getActiveDailyBudgetSummary();
-                    return (
-                      <div className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex flex-col justify-between gap-3 group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg backdrop-blur-md ${
-                        theme === 'dark' ? 'bg-[#161B22]/80 border-slate-800/80 hover:border-amber-500/50' : 'bg-white/90 border-slate-200/80 hover:border-amber-300'
-                      }`}>
-                        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500"></div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
-                            TOTAL BUDGET / ថ្ងៃ
-                          </span>
-                          <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
-                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <circle cx="12" cy="12" r="10"/>
-                              <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/>
-                              <path d="M12 18V6"/>
-                            </svg>
-                          </div>
-                        </div>
-                        <div className="text-2xl sm:text-3xl font-black text-amber-500 dark:text-amber-400 tracking-tight truncate tabular-nums">
-                          {formatCurrency(totalDailyBudgetCents)}
-                        </div>
-                        <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
-                          <span className="flex items-center gap-1.5 text-amber-500/90 truncate">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shadow-[0_0_6px_#F59E0B] animate-pulse"></span> Daily Target
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
-                            {activeCount} Active
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })()}
 
                 </div>
 
