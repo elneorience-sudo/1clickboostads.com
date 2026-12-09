@@ -1970,6 +1970,7 @@ export default function Home() {
   const [selectedPost, setSelectedPost] = useState("");
   const [isPostMenuOpen, setIsPostMenuOpen] = useState(false);
   const [fetchingPosts, setFetchingPosts] = useState(false);
+  const [postsEngagementError, setPostsEngagementError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [isSuccessModal, setIsSuccessModal] = useState(false); // 🌟 បន្ថែម State សម្រាប់បង្ហាញផ្ទាំងជោគជ័យ និងប៊ូតុង OK
   
@@ -2874,6 +2875,7 @@ export default function Home() {
           })
           .then(res => res.json())
           .then(data => {
+            setPostsEngagementError(data.engagementError || null);
             if (data.success && data.posts && data.posts.length > 0) {
               setPosts(data.posts);
               localStorage.setItem(`cached_posts_${pageInfo.id}`, JSON.stringify(data.posts));
@@ -3664,6 +3666,7 @@ export default function Home() {
       })
     }).then(res => res.json()).then(data => {
       setFetchingPosts(false);
+      setPostsEngagementError(data.engagementError || null);
       
       if (data.success && data.posts && data.posts.length > 0) {
         setPosts(data.posts);
@@ -3684,6 +3687,39 @@ export default function Home() {
       setFetchingPosts(false);
     });
   }, [selectedPage, pages]);
+
+  // 🔄 Refresh posts & live engagement counts whenever the Select Posts modal opens or user clicks Refresh
+  const refreshPostsEngagement = async () => {
+    if (!selectedPage) return;
+    const pageInfo = pages.find(p => p.id === selectedPage);
+    if (!pageInfo) return;
+    const userToken = localStorage.getItem('fb_user_token');
+    try {
+      const res = await authFetch('/api/posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pageId: pageInfo.id,
+          pageToken: pageInfo.access_token,
+          access_token: userToken
+        })
+      });
+      const data = await res.json();
+      setPostsEngagementError(data.engagementError || null);
+      if (data.success && data.posts && data.posts.length > 0) {
+        setPosts(data.posts);
+        localStorage.setItem(`cached_posts_${selectedPage}`, JSON.stringify(data.posts));
+      }
+    } catch (err) {
+      console.error("Refresh Posts Engagement Error:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (isPostMenuOpen) {
+      refreshPostsEngagement();
+    }
+  }, [isPostMenuOpen]);
 
   const isBudgetError = budgetType === "LIFETIME" && Number(budget) < Number(duration);
 
@@ -8381,7 +8417,20 @@ const handleOpenDuplicateModal = () => {
                         className={`w-full border rounded p-1.5 pl-8 text-[12px] outline-none shadow-xs transition-colors focus:border-[#1877F2] ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white placeholder-slate-400' : 'bg-white hover:bg-[#F5F6F8] border-[#CED0D4] text-[#050505] placeholder-[#65676B]'}`} 
                       />
                     </div>
+                    <button
+                      type="button"
+                      onClick={refreshPostsEngagement}
+                      className={`ml-auto px-3 py-1.5 rounded border text-[12px] font-semibold cursor-pointer transition-colors ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-slate-700' : 'bg-[#F0F2F5] border-[#CED0D4] text-[#050505] hover:bg-[#E4E6EB]'}`}
+                    >
+                      🔄 Refresh
+                    </button>
                   </div>
+
+                  {postsEngagementError && (
+                    <div className={`px-4 py-2 text-[12px] border-b ${theme === 'dark' ? 'bg-amber-950/40 border-amber-800/60 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
+                      ⚠️ មិនអាចទាញចំនួន Like / Comment ពី Facebook បានទេ ({postsEngagementError}) — សូម Reconnect Facebook ឬពិនិត្យសិទ្ធិ pages_read_engagement
+                    </div>
+                  )}
 
                   <div className="flex-1 overflow-y-auto overflow-x-auto p-0 custom-scrollbar">
                     <table className="w-full text-left border-collapse min-w-[950px]">
