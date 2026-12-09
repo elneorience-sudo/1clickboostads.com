@@ -8541,70 +8541,59 @@ const handleOpenDuplicateModal = () => {
             {activeTab === "MANAGE" && (
               <div className={`rounded-3xl border shadow-xl overflow-hidden backdrop-blur-xl animate-in fade-in duration-300 h-full flex flex-col min-h-[750px] mb-8 font-sans transition-all ${theme === 'dark' ? 'bg-[#0D1117]/85 border-slate-800/80 text-slate-100' : 'bg-white/95 border-slate-200/80 text-slate-900'}`}>
                 {/* ========================================================= */}
-                {/* 🌟 ផ្នែកប្រអប់សង្ខេបស្ថិតិទាំង ៥ (Bento-Grid & Neon Metrics) */}
+                {/* 🌟 ផ្នែកប្រអប់សង្ខេបស្ថិតិទាំង ៤ (Bento-Grid & Neon Metrics) */}
                 {/* ========================================================= */}
-                <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 p-4 border-b transition-colors ${
+                <div className={`grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 p-4 border-b transition-colors ${
                   theme === 'dark' ? 'bg-[#0D1117]/60 border-slate-800/80' : 'bg-slate-50/70 border-slate-200/80'
                 }`}>
                   
-                  {/* 1. យុទ្ធនាការសរុប (Campaigns) */}
-                  <div className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex flex-col justify-between gap-3 group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg backdrop-blur-md ${
-                    theme === 'dark' ? 'bg-[#161B22]/80 border-slate-800/80 hover:border-blue-500/50' : 'bg-white/90 border-slate-200/80 hover:border-blue-300'
-                  }`}>
-                    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-600"></div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
-                        យុទ្ធនាការសរុប
-                      </span>
-                      <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-                        </svg>
-                      </div>
-                    </div>
-                    <div className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 tracking-tight truncate tabular-nums">
-                      {campaignsList.length}
-                    </div>
-                    <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
-                      <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 truncate">
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shadow-[0_0_6px_#3B82F6] animate-pulse"></span> Campaigns
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-0.5 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
-                        +18.4% ↗
-                      </span>
-                    </div>
-                  </div>
+                  {/* 1. លទ្ធផលសរុប & យុទ្ធនាការ Active (Results & Active Campaigns) */}
+                  {(() => {
+                    const activeCampaigns = campaignsList.filter(
+                      (c: any) => resolveCampaignDeliveryStatus(c, adsList) === "ACTIVE"
+                    );
+                    const activeResults = activeCampaigns.reduce((acc, c) => {
+                      const res = getResults(getInsights(c), c.objective);
+                      return acc + (res !== "-" ? Number(res) : 0);
+                    }, 0);
 
-                  {/* 2. លទ្ធផលសរុប (Results) */}
-                  <div className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex flex-col justify-between gap-3 group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg backdrop-blur-md ${
-                    theme === 'dark' ? 'bg-[#161B22]/80 border-slate-800/80 hover:border-emerald-500/50' : 'bg-white/90 border-slate-200/80 hover:border-emerald-300'
-                  }`}>
-                    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-400 to-teal-600"></div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
-                        លទ្ធផលសរុប (RESULTS)
-                      </span>
-                      <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
-                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                        </svg>
+                    return (
+                      <div className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex flex-col justify-between gap-3 group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg backdrop-blur-md ${
+                        theme === 'dark' ? 'bg-[#161B22]/80 border-slate-800/80 hover:border-emerald-500/50' : 'bg-white/90 border-slate-200/80 hover:border-emerald-300'
+                      }`}>
+                        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-400 via-teal-500 to-blue-500"></div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
+                            លទ្ធផលសរុប (RESULTS)
+                          </span>
+                          <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
+                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                            </svg>
+                          </div>
+                        </div>
+                        <div className="flex items-baseline gap-2 flex-wrap min-w-0">
+                          <span className="text-2xl sm:text-3xl font-black text-emerald-500 tracking-tight truncate tabular-nums">
+                            {formatNumber(activeResults)}
+                          </span>
+                          <span
+                            className="text-xs sm:text-sm font-black text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap"
+                            title="Active Campaigns Only"
+                          >
+                            / {activeCampaigns.length} Active
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
+                          <span className="flex items-center gap-1.5 text-emerald-500/90 truncate">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_#10B981] animate-pulse"></span> Messages • Active Only
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-0.5 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
+                            +24.6% ↗
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                    <div className="text-2xl sm:text-3xl font-black text-emerald-500 tracking-tight truncate tabular-nums">
-                      {formatNumber(campaignsList.reduce((acc, c) => {
-                        const res = getResults(getInsights(c), c.objective);
-                        return acc + (res !== "-" ? Number(res) : 0);
-                      }, 0))}
-                    </div>
-                    <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
-                      <span className="flex items-center gap-1.5 text-emerald-500/90 truncate">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_#10B981] animate-pulse"></span> Messages
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-0.5 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
-                        +24.6% ↗
-                      </span>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   {/* 3. ចំណាយសរុប & ថវិកាប្រចាំថ្ងៃ (Spent / Daily Budget) */}
                   {(() => {
