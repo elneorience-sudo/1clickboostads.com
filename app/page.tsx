@@ -8418,8 +8418,8 @@ const handleOpenDuplicateModal = () => {
                   
                   <div className={`px-6 py-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-slate-700 bg-[#1C2128]' : 'border-slate-200 bg-[#F5F6F8]'}`}>
                     <div>
-                      <h2 className="font-bold text-[18px]">Select posts</h2>
-                      <p className="text-[13px] text-slate-500">Select up to 5 posts to display in your ad.</p>
+                      <h2 className="font-bold text-[18px]">Select post</h2>
+                      <p className="text-[13px] text-slate-500">Select 1 post to display in your ad.</p>
                     </div>
                     <button type="button" onClick={() => setIsPostMenuOpen(false)} className="text-[24px] leading-none text-slate-400 hover:text-red-500 cursor-pointer">&times;</button>
                   </div>
@@ -8634,9 +8634,9 @@ const handleOpenDuplicateModal = () => {
                   <div className={`p-4 flex justify-between items-center ${theme === 'dark' ? 'border-t border-slate-700 bg-[#1C2128]' : 'border-t border-slate-200 bg-[#F5F6F8]'}`}>
                     <div className="flex items-center gap-3">
                       <span className="text-[13px] font-bold text-slate-500">
-                        {tempSelectedPost ? '1 of 5 selected' : '0 of 5 selected'}
+                        {tempSelectedPost ? '1 of 1 selected' : '0 of 1 selected'}
                       </span>
-                      {tempSelectedPost && <span className="text-[13px] font-bold text-slate-400">Posts</span>}
+                      {tempSelectedPost && <span className="text-[13px] font-bold text-slate-400">Post</span>}
                     </div>
                     <div className="flex gap-2">
                       <button 
