@@ -2990,7 +2990,7 @@ export default function Home() {
       }
 
       // ហៅទាញយកទិន្នន័យ Post ផ្ទាល់ពី Facebook
-      const res = await fetch(`https://graph.facebook.com/v18.0/${validFetchId}?fields=id,message,created_time,full_picture,status_type,attachments,likes.summary(true),comments.summary(true),shares&access_token=${token}`);
+      const res = await fetch(`https://graph.facebook.com/v18.0/${validFetchId}?fields=id,message,created_time,full_picture,status_type,attachments,reactions.limit(0).summary(true),comments.limit(0).summary(true),shares&access_token=${token}`);
       const data = await res.json();
 
       if (data.error) {
@@ -3001,9 +3001,9 @@ export default function Home() {
       // រៀបចំចម្រាញ់ទិន្នន័យ Like, Comment, Share ឱ្យត្រូវក្បួន
       const newPostData = {
         ...data,
-        likesCount: data.likes?.summary?.total_count || 0,
-        commentsCount: data.comments?.summary?.total_count || 0,
-        sharesCount: data.shares?.count || 0
+        likesCount: data.reactions?.summary?.total_count ?? data.likes?.summary?.total_count ?? 0,
+        commentsCount: data.comments?.summary?.total_count ?? 0,
+        sharesCount: data.shares?.count ?? 0
       };
 
       // 🌟 ញាត់ Post ដែលទើបទាញយកបាន ចូលទៅក្នុងតារាង Posts ដើម្បីឱ្យលោត Preview ភ្លាមៗ
@@ -8466,15 +8466,15 @@ const handleOpenDuplicateModal = () => {
                                         <div className="flex items-center gap-4 text-[12px] font-bold text-slate-500 mt-2">
                                           <span className="flex items-center gap-1.5">
                                             <div className="w-4 h-4 bg-[#F5C33B] text-white rounded-full flex items-center justify-center text-[9px] shadow-sm">👍</div>
-                                            {post.likesCount || post.likes?.summary?.total_count || 0}
+                                            {post.likesCount ?? post.reactions?.summary?.total_count ?? post.likes?.summary?.total_count ?? 0}
                                           </span>
                                           <span className="flex items-center gap-1.5">
                                             <div className="w-4 h-4 bg-slate-300 text-white rounded-full flex items-center justify-center text-[9px] shadow-sm transform scale-x-[-1]">💬</div>
-                                            {post.commentsCount || post.comments?.summary?.total_count || 0}
+                                            {post.commentsCount ?? post.comments?.summary?.total_count ?? 0}
                                           </span>
                                           <span className="flex items-center gap-1.5">
                                             <div className="w-4 h-4 bg-[#1877F2] text-white rounded-full flex items-center justify-center text-[10px] shadow-sm">➦</div>
-                                            {post.sharesCount || post.shares?.count || 0}
+                                            {post.sharesCount ?? post.shares?.count ?? 0}
                                           </span>
                                         </div>
                                       </div>

@@ -25,19 +25,29 @@ export async function POST(request: Request) {
         }
       } catch (e) {}
 
-      // ២. ទាញយក Posts ត្រឹម 25 ផុសម្ដង (limit=25) ដើម្បីការពារកុំឱ្យ Facebook Error "Please reduce the amount of data"
-      const fieldsFull = "id,message,story,created_time,full_picture,status_type,attachments,shares,likes.summary(true),comments.summary(true)";
+      // ២. ទាញយក Posts ដោយប្រើ .limit(0).summary(true) លើ reactions និង comments ដើម្បីយកតែចំនួនសរុប (ស្រាល និងមិន Error)
+      const fieldsFull = "id,message,story,created_time,full_picture,status_type,attachments,shares,reactions.limit(0).summary(true),comments.limit(0).summary(true)";
       let res = await fetch(
         `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsFull}&limit=50&access_token=${validPageToken}`,
         { cache: 'no-store' }
       );
       let data = await res.json();
 
-      // 🌟 ៣. ប្រសិនបើ Facebook នៅតែថាទិន្នន័យធ្ងន់ពេក ឱ្យវាទាញយកទម្រង់ស្រាលភ្លាមៗដោយស្វ័យប្រវត្តិ (Fallback)
+      // 🌟 ៣. Fallback កាត់ attachments និងបន្ថយ limit មក 25 តែរក្សា reactions/comments/shares ទុកដដែល
+      if (data.error) {
+        const fieldsMedium = "id,message,story,created_time,full_picture,status_type,shares,reactions.limit(0).summary(true),comments.limit(0).summary(true)";
+        res = await fetch(
+          `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsMedium}&limit=25&access_token=${validPageToken}`,
+          { cache: 'no-store' }
+        );
+        data = await res.json();
+      }
+
+      // 🌟 ៤. Fallback ចុងក្រោយបំផុត (ករណី Token មិនអាចអាន reactions/comments)
       if (data.error) {
         const fieldsLight = "id,message,story,created_time,full_picture,status_type,attachments,shares";
         res = await fetch(
-          `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsLight}&limit=50&access_token=${validPageToken}`,
+          `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsLight}&limit=25&access_token=${validPageToken}`,
           { cache: 'no-store' }
         );
         data = await res.json();
@@ -51,9 +61,9 @@ export async function POST(request: Request) {
       // ចម្រាញ់ទិន្នន័យឱ្យស្រួលប្រើប្រាស់លើ Frontend
       const formattedPosts = (data.data || []).map((p: any) => ({
         ...p,
-        likesCount: p.likes?.summary?.total_count || 0,
-        commentsCount: p.comments?.summary?.total_count || 0,
-        sharesCount: p.shares?.count || 0
+        likesCount: p.reactions?.summary?.total_count ?? p.likes?.summary?.total_count ?? 0,
+        commentsCount: p.comments?.summary?.total_count ?? 0,
+        sharesCount: p.shares?.count ?? 0
       }));
 
       return NextResponse.json({ success: true, posts: formattedPosts });
