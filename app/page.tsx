@@ -1970,7 +1970,6 @@ export default function Home() {
   const [selectedPost, setSelectedPost] = useState("");
   const [isPostMenuOpen, setIsPostMenuOpen] = useState(false);
   const [fetchingPosts, setFetchingPosts] = useState(false);
-  const [postsEngagementError, setPostsEngagementError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [isSuccessModal, setIsSuccessModal] = useState(false); // 🌟 បន្ថែម State សម្រាប់បង្ហាញផ្ទាំងជោគជ័យ និងប៊ូតុង OK
   
@@ -2875,7 +2874,6 @@ export default function Home() {
           })
           .then(res => res.json())
           .then(data => {
-            setPostsEngagementError(data.engagementError || null);
             if (data.success && data.posts && data.posts.length > 0) {
               setPosts(data.posts);
               localStorage.setItem(`cached_posts_${pageInfo.id}`, JSON.stringify(data.posts));
@@ -3666,7 +3664,6 @@ export default function Home() {
       })
     }).then(res => res.json()).then(data => {
       setFetchingPosts(false);
-      setPostsEngagementError(data.engagementError || null);
       
       if (data.success && data.posts && data.posts.length > 0) {
         setPosts(data.posts);
@@ -3705,7 +3702,6 @@ export default function Home() {
         })
       });
       const data = await res.json();
-      setPostsEngagementError(data.engagementError || null);
       if (data.success && data.posts && data.posts.length > 0) {
         setPosts(data.posts);
         localStorage.setItem(`cached_posts_${selectedPage}`, JSON.stringify(data.posts));
@@ -8425,12 +8421,6 @@ const handleOpenDuplicateModal = () => {
                       🔄 Refresh
                     </button>
                   </div>
-
-                  {postsEngagementError && (
-                    <div className={`px-4 py-2 text-[12px] border-b ${theme === 'dark' ? 'bg-amber-950/40 border-amber-800/60 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
-                      ⚠️ មិនអាចទាញចំនួន Like / Comment ពី Facebook បានទេ ({postsEngagementError}) — សូម Reconnect Facebook ឬពិនិត្យសិទ្ធិ pages_read_engagement
-                    </div>
-                  )}
 
                   <div className="flex-1 overflow-y-auto overflow-x-auto p-0 custom-scrollbar">
                     <table className="w-full text-left border-collapse min-w-[950px]">

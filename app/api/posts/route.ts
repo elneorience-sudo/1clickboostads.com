@@ -66,84 +66,85 @@ export async function POST(request: Request) {
 
       const rawPosts: any[] = data.data || [];
 
-      // ៣. ទាញយកចំនួន Reactions, Comments, Shares ជាក្រុមតូចៗ (10 Posts/Batch) ដើម្បីធានាថាមិនធ្ងន់ API និងចេញតួលេខពិត 100%
+      // ៣. ទាញយកចំនួន Reactions, Comments, Shares តាមរយៈ Graph Batch API (មិនប្រើ ?ids= ដែល deprecated ក្នុង v26.0+)
       const engagementMap = new Map<string, { likesCount: number; commentsCount: number; sharesCount: number }>();
-      let firstEngagementError: string | null = null;
-      let anyEngagementSuccess = false;
 
-      const engagementFieldsPrimary = "reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares";
-      const engagementFieldsFallback = "likes.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares";
-
-      const extractCounts = (item: any, fallbackShares = 0) => ({
-        likesCount: item?.reactions?.summary?.total_count ?? item?.likes?.summary?.total_count ?? 0,
-        commentsCount: item?.comments?.summary?.total_count ?? 0,
-        sharesCount: item?.shares?.count ?? fallbackShares ?? 0,
-      });
-
-      const fetchSinglePostEngagement = async (post: any) => {
-        const tokensToTry = alternateToken ? [validPageToken, alternateToken] : [validPageToken];
-        for (const tok of tokensToTry) {
-          for (const fields of [engagementFieldsPrimary, engagementFieldsFallback]) {
-            try {
-              const singleRes = await fetch(
-                `https://graph.facebook.com/v18.0/${post.id}?fields=${fields}&access_token=${tok}`,
-                { cache: 'no-store' }
-              );
-              const singleJson = await singleRes.json();
-              if (!singleJson.error && (singleJson.reactions || singleJson.likes || singleJson.comments)) {
-                anyEngagementSuccess = true;
-                engagementMap.set(post.id, extractCounts(singleJson, post.shares?.count || 0));
-                return;
-              }
-              if (singleJson.error && !firstEngagementError) {
-                firstEngagementError = singleJson.error.message;
-              }
-            } catch (e: any) {
-              if (!firstEngagementError) firstEngagementError = e?.message || "Engagement fetch failed";
-            }
-          }
+      for (const p of rawPosts) {
+        if (p?.id) {
+          engagementMap.set(p.id, {
+            likesCount: p.reactions?.summary?.total_count ?? p.likes?.summary?.total_count ?? 0,
+            commentsCount: p.comments?.summary?.total_count ?? 0,
+            sharesCount: p.shares?.count ?? 0,
+          });
         }
-      };
+      }
 
-      const chunks: any[][] = [];
-      for (let i = 0; i < rawPosts.length; i += 10) {
-        chunks.push(rawPosts.slice(i, i + 10));
+      // បំបែកទាញ Reactions និង Comments ដាច់ពីគ្នា ក្នុង Batch API ដើម្បីបើ Field ណាមួយជាប់ Permission កុំឱ្យខូច Field មួយទៀត
+      const postIds = rawPosts.map((p) => p.id).filter(Boolean);
+      const idChunks: string[][] = [];
+      for (let i = 0; i < postIds.length; i += 25) {
+        idChunks.push(postIds.slice(i, i + 25));
       }
 
       await Promise.all(
-        chunks.map(async (chunk) => {
-          const ids = chunk.map((p) => p.id).filter(Boolean);
-          if (ids.length === 0) return;
-
-          const tokensToTry = alternateToken ? [validPageToken, alternateToken] : [validPageToken];
-          for (const tok of tokensToTry) {
-            try {
-              const batchRes = await fetch(
-                `https://graph.facebook.com/v18.0/?ids=${encodeURIComponent(ids.join(','))}&fields=${engagementFieldsPrimary}&access_token=${tok}`,
-                { cache: 'no-store' }
-              );
-              const batchJson = await batchRes.json();
-              if (!batchJson.error) {
-                let batchMatched = false;
-                for (const post of chunk) {
-                  const item = batchJson[post.id];
-                  if (item && !item.error && (item.reactions || item.likes || item.comments)) {
-                    anyEngagementSuccess = true;
-                    batchMatched = true;
-                    engagementMap.set(post.id, extractCounts(item, post.shares?.count || 0));
-                  }
-                }
-                if (batchMatched) return;
-              } else if (!firstEngagementError) {
-                firstEngagementError = batchJson.error.message;
-              }
-            } catch (e: any) {
-              if (!firstEngagementError) firstEngagementError = e?.message || "Batch engagement fetch failed";
-            }
+        idChunks.map(async (chunk) => {
+          const batchOps: { method: string; relative_url: string }[] = [];
+          for (const id of chunk) {
+            batchOps.push({
+              method: "GET",
+              relative_url: `${id}?fields=reactions.limit(0).summary(true),shares`,
+            });
+            batchOps.push({
+              method: "GET",
+              relative_url: `${id}?fields=comments.limit(0).summary(true)`,
+            });
           }
 
-          // បើ Batch មានបញ្ហា សាកទាញម្តង ១ Post ដើម្បីកុំឱ្យ Post ១ ខូចនាំឱ្យបាត់តួលេខ Post ផ្សេងទៀត
-          await Promise.all(chunk.map((post) => fetchSinglePostEngagement(post)));
+          try {
+            const batchForm = new URLSearchParams();
+            batchForm.set("access_token", validPageToken);
+            batchForm.set("batch", JSON.stringify(batchOps));
+
+            const batchRes = await fetch("https://graph.facebook.com/", {
+              method: "POST",
+              headers: { "Content-Type": "application/x-www-form-urlencoded" },
+              body: batchForm.toString(),
+              cache: "no-store",
+            });
+            const batchJson = await batchRes.json();
+
+            if (Array.isArray(batchJson)) {
+              for (let idx = 0; idx < chunk.length; idx++) {
+                const postId = chunk[idx];
+                const current = engagementMap.get(postId) || { likesCount: 0, commentsCount: 0, sharesCount: 0 };
+
+                const reactEntry = batchJson[idx * 2];
+                if (reactEntry && reactEntry.code === 200 && reactEntry.body) {
+                  try {
+                    const parsed = JSON.parse(reactEntry.body);
+                    if (parsed?.reactions?.summary?.total_count !== undefined) {
+                      current.likesCount = parsed.reactions.summary.total_count;
+                    }
+                    if (parsed?.shares?.count !== undefined) {
+                      current.sharesCount = parsed.shares.count;
+                    }
+                  } catch {}
+                }
+
+                const commentEntry = batchJson[idx * 2 + 1];
+                if (commentEntry && commentEntry.code === 200 && commentEntry.body) {
+                  try {
+                    const parsed = JSON.parse(commentEntry.body);
+                    if (parsed?.comments?.summary?.total_count !== undefined) {
+                      current.commentsCount = parsed.comments.summary.total_count;
+                    }
+                  } catch {}
+                }
+
+                engagementMap.set(postId, current);
+              }
+            }
+          } catch {}
         })
       );
 
@@ -152,16 +153,15 @@ export async function POST(request: Request) {
         const eng = engagementMap.get(p.id);
         return {
           ...p,
-          likesCount: eng?.likesCount ?? p.reactions?.summary?.total_count ?? p.likes?.summary?.total_count ?? 0,
-          commentsCount: eng?.commentsCount ?? p.comments?.summary?.total_count ?? 0,
+          likesCount: eng?.likesCount ?? 0,
+          commentsCount: eng?.commentsCount ?? 0,
           sharesCount: eng?.sharesCount ?? p.shares?.count ?? 0
         };
       });
 
       return NextResponse.json({
         success: true,
-        posts: formattedPosts,
-        engagementError: !anyEngagementSuccess ? firstEngagementError : null
+        posts: formattedPosts
       });
     }
 
