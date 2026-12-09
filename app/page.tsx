@@ -1970,6 +1970,9 @@ export default function Home() {
   const [selectedPost, setSelectedPost] = useState("");
   const [isPostMenuOpen, setIsPostMenuOpen] = useState(false);
   const [fetchingPosts, setFetchingPosts] = useState(false);
+  const [postsNextCursor, setPostsNextCursor] = useState<string | null>(null);
+  const [loadingMorePosts, setLoadingMorePosts] = useState(false);
+  const loadingMorePostsRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [isSuccessModal, setIsSuccessModal] = useState(false); // 🌟 បន្ថែម State សម្រាប់បង្ហាញផ្ទាំងជោគជ័យ និងប៊ូតុង OK
   
@@ -2876,6 +2879,7 @@ export default function Home() {
           .then(data => {
             if (data.success && data.posts && data.posts.length > 0) {
               setPosts(data.posts);
+              setPostsNextCursor(data.nextCursor || null);
               localStorage.setItem(`cached_posts_${pageInfo.id}`, JSON.stringify(data.posts));
               const savedPost = localStorage.getItem("selectedPost");
               if (savedPost && data.posts.find((p: any) => p.id === savedPost)) {
@@ -3624,6 +3628,7 @@ export default function Home() {
     localStorage.setItem("selectedPage", selectedPage);
     const pageInfo = pages.find(p => p.id === selectedPage);
     if (!pageInfo) return;
+    setPostsNextCursor(null);
 
     // ⚡ 1. FAST CACHE: បង្ហាញ Post ពី Cache ភ្លាមៗក្នុង 0 វិនាទី (បើកមកឃើញភ្លាម មិនបាច់រង់ចាំ Loading យូរពី Facebook)
     const cacheKey = `cached_posts_${selectedPage}`;
@@ -3667,6 +3672,7 @@ export default function Home() {
       
       if (data.success && data.posts && data.posts.length > 0) {
         setPosts(data.posts);
+        setPostsNextCursor(data.nextCursor || null);
         
         // 💾 រក្សាទុកចូលក្នុង localStorage (Cache) ទុកប្រើប្រាស់លើកក្រោយភ្លាមៗ
         localStorage.setItem(cacheKey, JSON.stringify(data.posts));
@@ -3686,7 +3692,7 @@ export default function Home() {
   }, [selectedPage, pages]);
 
   // 🔄 Refresh posts & live engagement counts whenever the Select Posts modal opens or user clicks Refresh
-  const refreshPostsEngagement = async () => {
+  const refreshPostsEngagement = async (resetPagination = false) => {
     if (!selectedPage) return;
     const pageInfo = pages.find(p => p.id === selectedPage);
     if (!pageInfo) return;
@@ -3703,17 +3709,75 @@ export default function Home() {
       });
       const data = await res.json();
       if (data.success && data.posts && data.posts.length > 0) {
-        setPosts(data.posts);
-        localStorage.setItem(`cached_posts_${selectedPage}`, JSON.stringify(data.posts));
+        if (resetPagination) {
+          setPosts(data.posts);
+          setPostsNextCursor(data.nextCursor || null);
+          localStorage.setItem(`cached_posts_${selectedPage}`, JSON.stringify(data.posts));
+        } else {
+          setPosts(prev => {
+            const freshIds = new Set(data.posts.map((p: any) => p.id));
+            const olderExtra = prev.filter((p: any) => p?.id && !freshIds.has(p.id));
+            const merged = [...data.posts, ...olderExtra];
+            try {
+              localStorage.setItem(`cached_posts_${selectedPage}`, JSON.stringify(merged.slice(0, 100)));
+            } catch {}
+            return merged;
+          });
+          setPostsNextCursor(prevCursor => prevCursor || data.nextCursor || null);
+        }
       }
     } catch (err) {
       console.error("Refresh Posts Engagement Error:", err);
     }
   };
 
+  // 📜 Infinite Scroll: ទាញយក Post បន្ថែមទៀតពេលអូស Mouse ចុះដល់បាតតារាង
+  const loadMorePosts = async () => {
+    if (!selectedPage || !postsNextCursor || loadingMorePostsRef.current || fetchingPosts) return;
+    const pageInfo = pages.find(p => p.id === selectedPage);
+    if (!pageInfo) return;
+
+    loadingMorePostsRef.current = true;
+    setLoadingMorePosts(true);
+    const userToken = localStorage.getItem('fb_user_token');
+
+    try {
+      const res = await authFetch('/api/posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pageId: pageInfo.id,
+          pageToken: pageInfo.access_token,
+          access_token: userToken,
+          after: postsNextCursor
+        })
+      });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.posts) && data.posts.length > 0) {
+        setPosts(prev => {
+          const existingIds = new Set(prev.map((p: any) => p.id));
+          const appended = data.posts.filter((p: any) => p?.id && !existingIds.has(p.id));
+          const combined = [...prev, ...appended];
+          try {
+            localStorage.setItem(`cached_posts_${selectedPage}`, JSON.stringify(combined.slice(0, 100)));
+          } catch {}
+          return combined;
+        });
+        setPostsNextCursor(data.nextCursor || null);
+      } else {
+        setPostsNextCursor(null);
+      }
+    } catch (err) {
+      console.error("Load More Posts Error:", err);
+    } finally {
+      loadingMorePostsRef.current = false;
+      setLoadingMorePosts(false);
+    }
+  };
+
   useEffect(() => {
     if (isPostMenuOpen) {
-      refreshPostsEngagement();
+      refreshPostsEngagement(false);
     }
   }, [isPostMenuOpen]);
 
@@ -8415,14 +8479,22 @@ const handleOpenDuplicateModal = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={refreshPostsEngagement}
+                      onClick={() => refreshPostsEngagement(true)}
                       className={`ml-auto px-3 py-1.5 rounded border text-[12px] font-semibold cursor-pointer transition-colors ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-slate-700' : 'bg-[#F0F2F5] border-[#CED0D4] text-[#050505] hover:bg-[#E4E6EB]'}`}
                     >
                       🔄 Refresh
                     </button>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto overflow-x-auto p-0 custom-scrollbar">
+                  <div
+                    className="flex-1 overflow-y-auto overflow-x-auto p-0 custom-scrollbar"
+                    onScroll={(e) => {
+                      const el = e.currentTarget;
+                      if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) {
+                        loadMorePosts();
+                      }
+                    }}
+                  >
                     <table className="w-full text-left border-collapse min-w-[950px]">
                       <thead className={`sticky top-0 z-10 text-[11px] uppercase font-bold border-b ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700 text-slate-400' : 'bg-[#F0F2F5] border-slate-200 text-slate-500'}`}>
                         <tr>
@@ -8532,6 +8604,29 @@ const handleOpenDuplicateModal = () => {
                             })
                           );
                         })()}
+                        {!fetchingPosts && loadingMorePosts && (
+                          <tr>
+                            <td colSpan={6} className="text-center py-4 text-slate-500 font-medium text-[12.5px]">
+                              <div className="inline-flex items-center gap-2">
+                                <div className="w-4 h-4 border-2 border-[#1877F2] border-t-transparent rounded-full animate-spin"></div>
+                                <span>កំពុងទាញយក Post បន្ថែមទៀត...</span>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        {!fetchingPosts && !loadingMorePosts && postsNextCursor && !postSearchQuery.trim() && (
+                          <tr>
+                            <td colSpan={6} className="text-center py-3">
+                              <button
+                                type="button"
+                                onClick={loadMorePosts}
+                                className="text-[12.5px] font-semibold text-[#1877F2] hover:underline cursor-pointer"
+                              >
+                                អូសចុះក្រោម ឬ ចុចទីនេះដើម្បីបង្ហាញ Post បន្ថែម...
+                              </button>
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>

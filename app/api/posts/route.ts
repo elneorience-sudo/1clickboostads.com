@@ -7,7 +7,8 @@ export async function POST(request: Request) {
     // 🌟 ករណីទី១៖ បើ Frontend ផ្ញើមកជា JSON (សម្រាប់ទាញយក Posts មកបង្ហាញក្នុង Table)
     if (contentType.includes("application/json")) {
       const body = await request.json();
-      const { pageId, pageToken, access_token } = body;
+      const { pageId, pageToken, access_token, after } = body;
+      const cleanAfter = typeof after === 'string' && after.trim() ? after.trim() : '';
       
       const cleanPageToken = (pageToken || '').replace(/['"]+/g, '').trim();
       const cleanUserToken = (access_token || process.env.FACEBOOK_ACCESS_TOKEN || '').replace(/['"]+/g, '').trim();
@@ -33,16 +34,17 @@ export async function POST(request: Request) {
       // ២. ទាញយកបញ្ជី Posts ជាមុន (ដាច់ដោយឡែកពី reactions/comments ដើម្បីកុំឱ្យ Facebook Error "Please reduce the amount of data")
       const fieldsBase = "id,message,story,created_time,full_picture,status_type,attachments,shares";
       const fieldsLight = "id,message,story,created_time,full_picture,status_type,shares";
+      const afterParam = cleanAfter ? `&after=${encodeURIComponent(cleanAfter)}` : "";
 
       let res = await fetch(
-        `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsBase}&limit=50&access_token=${validPageToken}`,
+        `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsBase}&limit=50${afterParam}&access_token=${validPageToken}`,
         { cache: 'no-store' }
       );
       let data = await res.json();
 
       if (data.error) {
         res = await fetch(
-          `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsLight}&limit=25&access_token=${validPageToken}`,
+          `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsLight}&limit=25${afterParam}&access_token=${validPageToken}`,
           { cache: 'no-store' }
         );
         data = await res.json();
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
 
       if (data.error && alternateToken) {
         res = await fetch(
-          `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsBase}&limit=25&access_token=${alternateToken}`,
+          `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsBase}&limit=25${afterParam}&access_token=${alternateToken}`,
           { cache: 'no-store' }
         );
         data = await res.json();
@@ -159,9 +161,12 @@ export async function POST(request: Request) {
         };
       });
 
+      const nextCursor = data?.paging?.next ? (data?.paging?.cursors?.after || null) : null;
+
       return NextResponse.json({
         success: true,
-        posts: formattedPosts
+        posts: formattedPosts,
+        nextCursor
       });
     }
 
