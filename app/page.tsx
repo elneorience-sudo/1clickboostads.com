@@ -5944,24 +5944,35 @@ const handleOpenDuplicateModal = () => {
                     return diffDays >= 0 && diffDays <= 7;
                   }).length;
                   const expiredClients = clients.filter(c => new Date(c.expiry_date) < new Date()).length;
-                  const totalRevenue = clients
-                    .filter(c => c.slip_status === 'approved')
-                    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
                   const now = new Date();
-                  const todayRevenue = clients
-                    .filter(c => {
-                      if (c.slip_status !== 'approved') return false;
+                  let totalRevenue = 0;
+                  let todayRevenue = 0;
+                  let monthRevenue = 0;
+
+                  clients.forEach(c => {
+                    const history = Array.isArray(c.payment_history) ? c.payment_history : [];
+                    if (history.length > 0) {
+                      history.forEach((h: any) => {
+                        if (h?.status === 'approved') {
+                          const amt = Number(h.amount) || 0;
+                          totalRevenue += amt;
+                          const d = new Date(h.verified_at || h.date || '');
+                          if (!isNaN(d.getTime())) {
+                            if (d.toDateString() === now.toDateString()) todayRevenue += amt;
+                            if (d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) monthRevenue += amt;
+                          }
+                        }
+                      });
+                    } else if (c.slip_status === 'approved') {
+                      const amt = Number(c.amount) || 0;
+                      totalRevenue += amt;
                       const d = new Date(c.start_date || c.created_at || '');
-                      return !isNaN(d.getTime()) && d.toDateString() === now.toDateString();
-                    })
-                    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
-                  const monthRevenue = clients
-                    .filter(c => {
-                      if (c.slip_status !== 'approved') return false;
-                      const d = new Date(c.start_date || c.created_at || '');
-                      return !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-                    })
-                    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+                      if (!isNaN(d.getTime())) {
+                        if (d.toDateString() === now.toDateString()) todayRevenue += amt;
+                        if (d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) monthRevenue += amt;
+                      }
+                    }
+                  });
                   const displayRevenue = Number(localStorage.getItem("admin_custom_revenue") || totalRevenue);
                   const pendingSlips = clients.filter(c => c.slip_status === 'pending').length || 0;
 
