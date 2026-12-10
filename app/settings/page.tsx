@@ -22,8 +22,30 @@ export default function SettingsPage() {
   // ឆែកមើលថាតើ User បាន Login ឬចូលតាម Email Recovery Link
   useEffect(() => {
     let isMounted = true;
-    if (typeof window !== "undefined" && window.location.hash.includes("type=recovery")) {
-      setIsRecoveryFlow(true);
+    if (typeof window !== "undefined") {
+      const searchParams = new URLSearchParams(window.location.search);
+      const tokenHash = searchParams.get("token_hash");
+      const typeParam = searchParams.get("type");
+      const codeParam = searchParams.get("code");
+
+      if (window.location.hash.includes("type=recovery") || typeParam === "recovery") {
+        setIsRecoveryFlow(true);
+      }
+
+      if (tokenHash && typeParam === "recovery") {
+        supabase.auth
+          .verifyOtp({ token_hash: tokenHash, type: "recovery" })
+          .then(({ error }) => {
+            if (error && isMounted) {
+              setMsg({
+                text: "❌ លិង្កប្ដូរលេខសម្ងាត់មិនត្រឹមត្រូវ ឬបានផុតកំណត់ហើយ! សូមស្នើសុំលិង្កថ្មីម្ដងទៀត។",
+                type: "error",
+              });
+            }
+          });
+      } else if (codeParam) {
+        supabase.auth.exchangeCodeForSession(codeParam).catch(() => {});
+      }
     }
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
@@ -31,7 +53,13 @@ export default function SettingsPage() {
       if (event === "PASSWORD_RECOVERY") {
         setIsRecoveryFlow(true);
       } else if (!s && event === "INITIAL_SESSION") {
-        router.push("/login");
+        const hasRecoveryInUrl =
+          typeof window !== "undefined" &&
+          (window.location.hash.includes("type=recovery") ||
+            window.location.search.includes("type=recovery"));
+        if (!hasRecoveryInUrl) {
+          router.push("/login");
+        }
       }
     });
 
@@ -67,11 +95,28 @@ export default function SettingsPage() {
     setLoading(true);
 
     try {
+      const localTelegramId =
+        typeof window !== "undefined"
+          ? localStorage.getItem("client_telegram_chat_id")
+          : null;
+
       if (isRecoveryFlow) {
-        const { error } = await supabase.auth.updateUser({
-          password: newPassword,
+        const res = await authFetch("/api/auth/complete-recovery", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            newPassword,
+            telegramChatId: localTelegramId || undefined,
+          }),
         });
-        if (error) throw error;
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setMsg({
+            text: "❌ " + (data.error || "បរាជ័យក្នុងការកំណត់លេខសម្ងាត់ថ្មី"),
+            type: "error",
+          });
+          return;
+        }
       } else {
         const res = await authFetch("/api/auth/change-password", {
           method: "POST",
@@ -79,6 +124,7 @@ export default function SettingsPage() {
           body: JSON.stringify({
             currentPassword,
             newPassword,
+            telegramChatId: localTelegramId || undefined,
           }),
         });
         const data = await res.json();
@@ -133,6 +179,12 @@ export default function SettingsPage() {
               <p className="text-xs text-slate-500">ផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដើម្បីសុវត្ថិភាពគណនីរបស់អ្នក</p>
             </div>
           </div>
+
+          {isRecoveryFlow && (
+            <div className="mb-5 p-3.5 rounded-xl text-xs font-semibold bg-blue-50 border border-blue-200 text-blue-700 leading-relaxed">
+              🔑 អ្នកកំពុងកំណត់លេខសម្ងាត់ថ្មីតាមរយៈ Email Reset Link (សុពលភាព ១៥ នាទី)។ សូមបញ្ចូលលេខសម្ងាត់ថ្មីខាងក្រោម។
+            </div>
+          )}
 
           {msg.text && (
             <div className={`mb-5 p-3.5 rounded-xl text-xs font-bold text-center border ${

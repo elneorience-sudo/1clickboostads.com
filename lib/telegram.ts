@@ -339,6 +339,35 @@ ${params.campaignName ? `🎯 <b>Campaign:</b> <code>${escapeHtml(params.campaig
   return sendTelegramMessage(text.trim(), { chatId: params.chatId });
 }
 
+/**
+ * 🔒 ផ្ញើសារ Alert សុវត្ថិភាពភ្លាមៗពេលលេខសម្ងាត់គណនីត្រូវបានផ្លាស់ប្ដូរ
+ * (ផ្ញើទៅកាន់ Telegram ផ្ទាល់ខ្លួនរបស់អតិថិជន ប្រសិនបើគាត់បានភ្ជាប់ Telegram Chat ID)
+ */
+export async function notifyPasswordChanged(params: {
+  email: string;
+  chatId?: string | null;
+  source?: string;
+}) {
+  const cleanChatId = String(params.chatId || '').trim();
+  if (!cleanChatId) {
+    return { success: false, error: 'No client Telegram Chat ID connected' };
+  }
+
+  const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
+  const text = `
+🔒 <b>[SECURITY ALERT] លេខសម្ងាត់គណនីរបស់អ្នកត្រូវបានផ្លាស់ប្ដូរ!</b>
+━━━━━━━━━━━━━━━━━━━━━
+💬 <b>សារជូនដំណឹង:</b> <b>លេខសម្ងាត់គណនីរបស់អ្នកត្រូវបានផ្លាស់ប្ដូរ</b>
+📧 <b>គណនី (Email):</b> <code>${escapeHtml(params.email)}</code>
+🛠️ <b>តាមរយៈ:</b> ${escapeHtml(params.source || 'ការកំណត់គណនី (Settings)')}
+⏰ <b>ពេលវេលា:</b> ${time}
+━━━━━━━━━━━━━━━━━━━━━
+⚠️ <i>ប្រសិនបើមិនមែនជាអ្នកធ្វើការផ្លាស់ប្ដូរនេះទេ សូមចូលទៅកាន់ទំព័រ Login រួចចុច "ភ្លេចលេខសម្ងាត់ (Forgot Password?)" ដើម្បីប្ដូរយកគណនីមកវិញជាបន្ទាន់!</i>
+👉 <a href="https://www.1clickboostads.com/login">1clickboostads.com/login</a>
+`;
+  return sendTelegramMessage(text.trim(), { chatId: cleanChatId });
+}
+
 function escapeHtml(text: string): string {
   if (!text) return '';
   return text

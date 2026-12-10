@@ -39,7 +39,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
   const [telegramStatusMsg, setTelegramStatusMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
-  // ទាញយកព័ត៌មាន Telegram ដែលបានកំណត់ពីមុន
+  // ទាញយកព័ត៌មាន Telegram ដែលបានកំណត់ពីមុន (ទាំងពី localStorage និង Supabase user_metadata)
   useEffect(() => {
     const loadTelegramSettings = async () => {
       const localId = localStorage.getItem('client_telegram_chat_id');
@@ -47,6 +47,19 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
         setTelegramChatId(localId);
         setSavedChatId(localId);
       }
+
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        const remoteId = String(user?.user_metadata?.telegram_chat_id || '').trim();
+        if (!localId && remoteId) {
+          setTelegramChatId(remoteId);
+          setSavedChatId(remoteId);
+          localStorage.setItem('client_telegram_chat_id', remoteId);
+        } else if (localId && localId !== remoteId && user) {
+          // Sync existing localStorage Telegram Chat ID to server user_metadata
+          await supabase.auth.updateUser({ data: { telegram_chat_id: localId } }).catch(() => {});
+        }
+      } catch {}
 
       const prefDis = localStorage.getItem('client_alert_disapproved');
       if (prefDis !== null) setAlertDisapproved(prefDis === 'true');
@@ -78,13 +91,15 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
     setTelegramStatusMsg(null);
 
     try {
-      // ១. រក្សាទុកក្នុង localStorage លើ Browser របស់អតិថិជន
+      // ១. រក្សាទុកក្នុង localStorage លើ Browser និងក្នុង Supabase user_metadata ដើម្បីឱ្យ Server អាចផ្ញើ Security Alert បានគ្រប់ឧបករណ៍
       localStorage.setItem('client_telegram_chat_id', cleanId);
       localStorage.setItem('client_alert_disapproved', String(alertDisapproved));
       localStorage.setItem('client_alert_billing', String(alertBilling));
       localStorage.setItem('client_alert_expiry', String(alertExpiry));
       localStorage.setItem('client_alert_boost', String(alertBoost));
       localStorage.setItem('client_alert_approved', String(alertApproved));
+
+      await supabase.auth.updateUser({ data: { telegram_chat_id: cleanId } }).catch(() => {});
 
       setSavedChatId(cleanId);
       setTelegramStatusMsg({
@@ -138,11 +153,12 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
   };
 
   // ✕ ផ្ដាច់ការតភ្ជាប់ Telegram
-  const handleDisconnectTelegram = () => {
+  const handleDisconnectTelegram = async () => {
     if (!confirm("តើអ្នកពិតជាចង់ផ្ដាច់ការទទួលសារ Alert តាម Telegram មែនទេ?")) return;
     localStorage.removeItem('client_telegram_chat_id');
     setTelegramChatId("");
     setSavedChatId(null);
+    await supabase.auth.updateUser({ data: { telegram_chat_id: null } }).catch(() => {});
     setTelegramStatusMsg({ text: "ℹ️ បានផ្ដាច់ការតភ្ជាប់ Telegram រួចរាល់។", type: 'success' });
   };
 
@@ -481,12 +497,14 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
 
           setIsChangingPassword(true);
           try {
+            const localTelegramId = typeof window !== 'undefined' ? localStorage.getItem('client_telegram_chat_id') : null;
             const res = await authFetch('/api/auth/change-password', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 currentPassword: currentPass,
                 newPassword: newPass,
+                telegramChatId: localTelegramId || savedChatId || undefined,
               }),
             });
             const data = await res.json();

@@ -1694,6 +1694,12 @@ export default function Home() {
   }, [isFbConnected]);
 
  useEffect(() => {
+    // 0. បើអតិថិជនចុច Email Reset Password Link ហើយធ្លាក់មកទំព័រដើម ត្រូវបញ្ជូនទៅទំព័រ /settings ភ្លាមៗ
+    if (typeof window !== "undefined" && window.location.hash.includes("type=recovery")) {
+      window.location.replace(`/settings${window.location.hash}`);
+      return;
+    }
+
     // 1. ចាប់យក Token ពី URL ពេលទើប Login មកវិញ
     const urlParams = new URLSearchParams(window.location.search);
     const tokenFromUrl = urlParams.get('token');
@@ -6302,11 +6308,14 @@ const handleOpenDuplicateModal = () => {
                                         onClick={async () => {
                                           if (!confirm(`តើបងចង់ផ្ញើលិង្កកំណត់លេខសម្ងាត់ថ្មីទៅកាន់អ៊ីមែល ${item.email} មែនទេ?`)) return;
                                           try {
-                                            const { error } = await supabase.auth.resetPasswordForEmail(item.email, {
-                                              redirectTo: `${window.location.origin}/settings`,
+                                            const res = await fetch('/api/auth/forgot-password', {
+                                              method: 'POST',
+                                              headers: { 'Content-Type': 'application/json' },
+                                              body: JSON.stringify({ email: item.email }),
                                             });
-                                            if (error) throw error;
-                                            showToast(`✅ បានផ្ញើលិង្កប្ដូរលេខសម្ងាត់ទៅកាន់ ${item.email} រួចរាល់!`, "success");
+                                            const data = await res.json();
+                                            if (!res.ok || !data.success) throw new Error(data.error || 'មិនអាចផ្ញើលិង្កបានទេ');
+                                            showToast(`✅ បានផ្ញើលិង្កប្ដូរលេខសម្ងាត់ (សុពលភាព ១៥ នាទី) ទៅកាន់ ${item.email} រួចរាល់!`, "success");
                                           } catch (err: any) {
                                             alert("❌ បរាជ័យ: " + err.message);
                                           }

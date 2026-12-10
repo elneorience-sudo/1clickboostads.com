@@ -5,6 +5,7 @@ import { supabaseAdmin, supabaseUrl } from '@/lib/supabase-admin';
 import { supabaseKey } from '@/lib/supabase';
 import { checkRateLimit } from '@/app/api/middleware/rateLimit';
 import { validateNewPasswordPolicy } from '@/lib/password-policy';
+import { notifyPasswordChanged } from '@/lib/telegram';
 
 const MAX_ATTEMPTS = 3;
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
@@ -141,18 +142,35 @@ export async function POST(request: Request) {
     }
 
     // ៤. បើលេខសម្ងាត់ចាស់ត្រឹមត្រូវ -> ប្ដូរទៅលេខសម្ងាត់ថ្មី និង Reset ចំនួនវាយខុសមក 0 វិញ
+    const userMeta = (user.user_metadata || {}) as Record<string, any>;
+    const bodyChatId = typeof body.telegramChatId === 'string' ? body.telegramChatId.trim() : '';
+    const targetChatId = String(userMeta.telegram_chat_id || bodyChatId || '').trim();
+
     const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
       password: newPassword,
+      ...(targetChatId && !userMeta.telegram_chat_id
+        ? { user_metadata: { ...userMeta, telegram_chat_id: targetChatId } }
+        : {}),
       app_metadata: {
         ...appMeta,
         pw_fail_count: 0,
         pw_fail_window_start: 0,
         pw_locked_until: 0,
+        pw_reset_expires_at: 0,
       },
     });
 
     if (updateError) {
       throw updateError;
+    }
+
+    // ៥. បើអតិថិជនមានភ្ជាប់ Telegram ផ្ញើសារ Alert ប្រាប់ភ្លាមៗ
+    if (targetChatId) {
+      await notifyPasswordChanged({
+        email: user.email,
+        chatId: targetChatId,
+        source: 'ការកំណត់គណនី (Settings)',
+      }).catch(() => {});
     }
 
     return NextResponse.json({

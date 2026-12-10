@@ -14,6 +14,48 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [autoLoggingIn, setAutoLoggingIn] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [isForgotMode, setIsForgotMode] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotMsg, setForgotMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setForgotMsg({ text: "សូមបញ្ចូលអ៊ីមែលរបស់អ្នកជាមុនសិន!", type: 'error' });
+      return;
+    }
+
+    setForgotLoading(true);
+    setForgotMsg(null);
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setForgotMsg({
+          text: data.error || "មិនអាចផ្ញើលិង្កបានទេ សូមព្យាយាមម្ដងទៀត!",
+          type: 'error',
+        });
+        return;
+      }
+      setForgotMsg({
+        text: data.message || "បានផ្ញើលិង្កកំណត់លេខសម្ងាត់ថ្មីទៅកាន់អ៊ីមែលរបស់អ្នករួចរាល់! សូមពិនិត្យ Inbox ឬ Spam (លិង្កមានសុពលភាព ១៥ នាទី)។",
+        type: 'success',
+      });
+    } catch (err: any) {
+      setForgotMsg({
+        text: err?.message || "មានបញ្ហាតភ្ជាប់ទៅ Server!",
+        type: 'error',
+      });
+    } finally {
+      setForgotLoading(false);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -148,12 +190,66 @@ export default function LoginPage() {
           </div>
         )}
 
-        {errorMessage && (
+        {errorMessage && !isForgotMode && (
           <div className="mb-4 p-3 bg-red-50 text-red-600 text-xs rounded-xl font-medium text-center">
             ❌ {errorMessage}
           </div>
         )}
 
+        {isForgotMode ? (
+          <div className="flex flex-col gap-3.5 animate-in fade-in duration-200">
+            <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl text-xs text-slate-700 leading-relaxed">
+              🔑 <strong>ភ្លេចលេខសម្ងាត់ (Forgot Password)</strong>
+              <p className="mt-1 text-slate-500">
+                បញ្ចូលអ៊ីមែលគណនីរបស់អ្នក យើងនឹងផ្ញើ <strong>Reset Link (សុពលភាពខ្លី ១៥ នាទី)</strong> ទៅកាន់អ៊ីមែលរបស់អ្នកដើម្បីកំណត់លេខសម្ងាត់ថ្មី។
+              </p>
+            </div>
+
+            {forgotMsg && (
+              <div className={`p-3 text-xs rounded-xl font-semibold text-center border ${
+                forgotMsg.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-red-50 border-red-200 text-red-600'
+              }`}>
+                {forgotMsg.type === 'success' ? '✅ ' : '❌ '}
+                {forgotMsg.text}
+              </div>
+            )}
+
+            <form onSubmit={handleForgotPassword} className="flex flex-col gap-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email គណនីរបស់អ្នក</label>
+                <input
+                  type="email"
+                  required
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="example@gmail.com"
+                  className="w-full border border-slate-300 rounded-xl p-3 text-sm bg-slate-50 text-slate-900 outline-none focus:border-blue-500 font-medium"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={forgotLoading}
+                className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition cursor-pointer disabled:opacity-50 shadow-md shadow-blue-500/20"
+              >
+                {forgotLoading ? "កំពុងផ្ញើលិង្ក..." : "📩 ផ្ញើ Reset Link ទៅកាន់ Email"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsForgotMode(false);
+                  setForgotMsg(null);
+                }}
+                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
+              >
+                ← ត្រឡប់ទៅផ្ទាំង Login វិញ
+              </button>
+            </form>
+          </div>
+        ) : (
         <form onSubmit={handleLogin} className="flex flex-col gap-3.5">
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
@@ -193,7 +289,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-slate-600 py-0.5">
+          <div className="flex items-center justify-between text-xs text-slate-600 py-0.5 flex-wrap gap-2">
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input 
                 type="checkbox"
@@ -203,9 +299,22 @@ export default function LoginPage() {
               />
               <span className="font-semibold text-slate-700">Remember me</span>
               <span className="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full font-medium border border-blue-200">
-                ជាប់ ១ ខែ (30 ថ្ងៃ)
+                30 ថ្ងៃ
               </span>
             </label>
+
+            <button
+              type="button"
+              onClick={() => {
+                setForgotEmail(email);
+                setErrorMessage("");
+                setForgotMsg(null);
+                setIsForgotMode(true);
+              }}
+              className="text-blue-600 hover:text-blue-700 hover:underline font-bold cursor-pointer"
+            >
+              ភ្លេចលេខសម្ងាត់? (Forgot Password?)
+            </button>
           </div>
 
           <button 
@@ -216,6 +325,7 @@ export default function LoginPage() {
             {loading ? "កំពុងចូល..." : "Login"}
           </button>
         </form>
+        )}
 
         {/* 🌟 ផ្នែកប៊ូតុង Sign Up រៀបចំគម្លាតស្អាត មិនធ្លាក់បាត */}
         <div className="mt-5 pt-5 border-t border-slate-100 flex flex-col items-center gap-2">
