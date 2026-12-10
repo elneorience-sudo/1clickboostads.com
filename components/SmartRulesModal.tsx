@@ -44,34 +44,53 @@ export default function SmartRulesModal({
   const [checkResult, setCheckResult] = useState<any | null>(null);
   const [recentLogs, setRecentLogs] = useState<any[]>([]);
 
-  // Load config & logs from localStorage
+  const cleanAdAccountId = (selectedAdAccount || '').replace(/^act_/, '').trim();
+  const configStorageKey = cleanAdAccountId ? `smart_ad_rules_config_${cleanAdAccountId}` : '';
+  const logsStorageKey = cleanAdAccountId ? `smart_ad_rules_logs_${cleanAdAccountId}` : '';
+
+  // Load config & logs scoped strictly to the currently selected Ad Account
   useEffect(() => {
     if (!isOpen) return;
 
+    setCheckResult(null);
+
     try {
-      const saved = localStorage.getItem('smart_ad_rules_config');
-      if (saved) {
-        setConfig(JSON.parse(saved));
+      if (configStorageKey) {
+        const saved = localStorage.getItem(configStorageKey);
+        if (saved) {
+          setConfig(JSON.parse(saved));
+        } else {
+          setConfig({ ...DEFAULT_SMART_RULES_CONFIG, enabled: false });
+        }
+      } else {
+        setConfig({ ...DEFAULT_SMART_RULES_CONFIG, enabled: false });
       }
+
       const savedChatId = localStorage.getItem('client_telegram_chat_id') || '';
       setTelegramChatId(savedChatId);
 
-      const logs = localStorage.getItem('smart_ad_rules_logs');
-      if (logs) {
-        setRecentLogs(JSON.parse(logs));
+      if (logsStorageKey) {
+        const logs = localStorage.getItem(logsStorageKey);
+        setRecentLogs(logs ? JSON.parse(logs) : []);
+      } else {
+        setRecentLogs([]);
       }
     } catch (e) {
       console.error("Failed to load smart rules config:", e);
     }
-  }, [isOpen]);
+  }, [isOpen, configStorageKey, logsStorageKey]);
 
   if (!isOpen) return null;
 
   const handleSave = () => {
     try {
-      localStorage.setItem('smart_ad_rules_config', JSON.stringify(config));
+      if (!configStorageKey) {
+        if (showToast) showToast("⚠️ សូមជ្រើសរើស Ad Account ជាមុនសិន!", "error");
+        return;
+      }
+      localStorage.setItem(configStorageKey, JSON.stringify(config));
       if (showToast) {
-        showToast("✅ បានរក្សាទុកការកំណត់ Smart Ad Rules ដោយជោគជ័យ!", "success");
+        showToast(`✅ បានរក្សាទុក Smart Ad Rules សម្រាប់ Ad Account (${cleanAdAccountId}) ដោយជោគជ័យ!`, "success");
       }
       onClose();
     } catch (err: any) {
@@ -113,7 +132,9 @@ export default function SmartRulesModal({
         if (data.triggeredCount > 0) {
           const updatedLogs = [...data.actions, ...recentLogs].slice(0, 20);
           setRecentLogs(updatedLogs);
-          localStorage.setItem('smart_ad_rules_logs', JSON.stringify(updatedLogs));
+          if (logsStorageKey) {
+            localStorage.setItem(logsStorageKey, JSON.stringify(updatedLogs));
+          }
 
           if (showToast) {
             showToast(`🎯 រកឃើញ និងបានការពារ ${data.triggeredCount} Ad(s) ដែលខាតលុយ!`, "info");
@@ -160,6 +181,11 @@ export default function SmartRulesModal({
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 ប្រព័ន្ធតាមដាន 24/7 បិទ Ad អូតូពេលស៊ីលុយអត់សារ ឬពេលថ្លៃសារ (CPA) ឡើងខ្ពស់
+                {cleanAdAccountId && (
+                  <span className="ml-2 inline-block px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-500 dark:text-indigo-300 font-mono text-[10px] font-bold">
+                    Account: act_{cleanAdAccountId}
+                  </span>
+                )}
               </p>
             </div>
           </div>

@@ -3273,14 +3273,20 @@ export default function Home() {
     syncCurrentClientFbToSupabase();
   }, [isFbConnected, fbPageName, selectedPage, selectedAdAccount, isAdmin]);
 
-  // 🎯 Smart Ad Rules: Auto-Guard Background Runner (ដំណើរការតាមដាន 24/7 ការពារខាតលុយ)
+  // 🎯 Smart Ad Rules: Auto-Guard Background Runner (ដំណើរការតាមដានដាច់ដោយឡែកតាម Ad Account នីមួយៗ មិនឆ្លងទៅ Account ផ្សេង)
   useEffect(() => {
-    if (!isFbConnected || !selectedAdAccount) return;
+    const cleanAdAccountId = (selectedAdAccount || '').replace(/^act_/, '').trim();
+    if (!isFbConnected || !cleanAdAccountId) return;
+
+    let cancelled = false;
+    const configKey = `smart_ad_rules_config_${cleanAdAccountId}`;
+    const logsKey = `smart_ad_rules_logs_${cleanAdAccountId}`;
 
     const checkSmartRulesAuto = async () => {
       try {
-        const savedConfig = localStorage.getItem('smart_ad_rules_config');
-        const config = savedConfig ? JSON.parse(savedConfig) : { enabled: true, pauseZeroMessage: true, zeroMessageSpendThreshold: 5, highCpaAction: 'pause', cpaThreshold: 1.20 };
+        const savedConfig = localStorage.getItem(configKey);
+        if (!savedConfig) return;
+        const config = JSON.parse(savedConfig);
         if (!config || !config.enabled) return;
 
         const token = localStorage.getItem('fb_user_token');
@@ -3293,7 +3299,7 @@ export default function Home() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             access_token: token,
-            ad_account_id: selectedAdAccount,
+            ad_account_id: cleanAdAccountId,
             config: {
               ...config,
               chatId
@@ -3301,13 +3307,15 @@ export default function Home() {
           })
         });
 
-        const data = await res.json();
-        if (data.success && data.triggeredCount > 0) {
-          const existingLogs = JSON.parse(localStorage.getItem('smart_ad_rules_logs') || '[]');
-          const updatedLogs = [...data.actions, ...existingLogs].slice(0, 25);
-          localStorage.setItem('smart_ad_rules_logs', JSON.stringify(updatedLogs));
+        if (cancelled) return;
 
-          showToast(`🎯 Smart Rules: បានផ្អាក ${data.triggeredCount} Ad(s) ដែលស៊ីលុយអត់សារ ឬ CPA ឡើងខ្ពស់!`, "info");
+        const data = await res.json();
+        if (!cancelled && data.success && data.triggeredCount > 0) {
+          const existingLogs = JSON.parse(localStorage.getItem(logsKey) || '[]');
+          const updatedLogs = [...data.actions, ...existingLogs].slice(0, 25);
+          localStorage.setItem(logsKey, JSON.stringify(updatedLogs));
+
+          showToast(`🎯 Smart Rules (act_${cleanAdAccountId}): បានផ្អាក ${data.triggeredCount} Ad(s) ដែលស៊ីលុយអត់សារ ឬ CPA ឡើងខ្ពស់!`, "info");
           if (typeof fetchAds === 'function') fetchAds();
           if (typeof fetchCampaigns === 'function') fetchCampaigns();
         }
@@ -3323,6 +3331,7 @@ export default function Home() {
     const intervalTimer = setInterval(checkSmartRulesAuto, 15 * 60 * 1000);
 
     return () => {
+      cancelled = true;
       clearTimeout(initialTimer);
       clearInterval(intervalTimer);
     };
