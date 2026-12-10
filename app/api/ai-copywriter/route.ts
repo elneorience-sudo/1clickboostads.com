@@ -24,13 +24,8 @@ export async function POST(req: Request) {
 
     const apiKeys = [
       process.env.GEMINI_API_KEY,
-      process.env.GEMINI_API_KEY_1,
-      process.env.GEMINI_API_KEY_2,
-      process.env.GEMINI_API_KEY_3,
-      process.env.GEMINI_API_KEY_4,
-      process.env.GEMINI_API_KEY_5,
-      process.env.GEMINI_API_KEY_6,
-    ].filter(key => typeof key === 'string' && key.length > 20);
+      ...Array.from({ length: 20 }, (_, i) => process.env[`GEMINI_API_KEY_${i + 1}`]),
+    ].filter((key): key is string => typeof key === 'string' && key.length > 20);
 
     let parts: any[] = [];
     if (file) {
