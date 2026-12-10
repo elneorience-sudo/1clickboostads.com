@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireAuthUser } from '@/lib/auth-guard';
+import { encryptToken } from '@/lib/crypto';
 
 // 🌟 ត្រូវដាក់ (request: Request) ដើម្បីកុំឲ្យ Error TS7006
 export async function POST(request: Request) {
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
         {
           user_id: user.id,
           facebook_user_id: facebookUserId,
-          access_token: accessToken,
+          access_token: encryptToken(accessToken),
           page_id: pageId,
           page_name: pageName,
           ad_account_id: adAccountId,

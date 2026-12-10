@@ -140,18 +140,10 @@ export default function PaymentsTab({
         });
         result = await res.json();
       } else {
-        // ២. បើអត់មានរូប Slip ផ្ញើ verify ស្វ័យប្រវត្តិតាម /api/payments/verify-khqr
-        const res = await authFetch('/api/payments/verify-khqr', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: user.email,
-            amount: selectedPlan.amount,
-            planName: selectedPlan.name,
-            transactionRef: `KHQR-${Date.now().toString().slice(-8)}`
-          })
-        });
-        result = await res.json();
+        // ២. ហាមឃាត់ការ Approve ស្វ័យប្រវត្តិដោយគ្មាន Slip
+        setIsSubmitting(false);
+        setToast({ message: "⚠️ សូមអាប់ឡូដរូបភាពវិក្កយបត្រ (Bank Slip) ជាមុនសិន!", type: 'error' });
+        return;
       }
 
       if (result.success) {
@@ -489,7 +481,7 @@ export default function PaymentsTab({
                   ) : slipFile ? (
                     <span>🚀 បញ្ជូន Slip ជូន Admin ពិនិត្យ &amp; Approve</span>
                   ) : (
-                    <span>⚡ ខ្ញុំបានស្កេនរួចរាល់ (បញ្ជាក់ &amp; Active ភ្លាមៗ)</span>
+                    <span>📤 ផ្ញើវិក្កយបត្រ (Submit Slip)</span>
                   )}
                 </span>
               </button>

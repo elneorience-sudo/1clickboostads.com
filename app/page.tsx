@@ -913,18 +913,17 @@ export default function Home() {
   };
 
   const [clientExpiryDaysLeft, setClientExpiryDaysLeft] = useState<number | null>(null);
+  const isExpiredClient = !isAdmin && clientExpiryDaysLeft !== null && clientExpiryDaysLeft < 0;
+  const [isExpiryBannerDismissed, setIsExpiryBannerDismissed] = useState<boolean>(false);
 
-  // 🌟 មុខងារ Auto-Redirect ទៅកាន់ផ្ទាំង Payments ភ្លាមៗបើគណនីផុតកំណត់
   useEffect(() => {
-    if (!isAdmin && clientExpiryDaysLeft !== null && clientExpiryDaysLeft < 0) {
-      if (activeTab !== "PAYMENTS" && activeTab !== "SETTINGS") {
-        setActiveTab("PAYMENTS");
-        if (typeof window !== "undefined") {
-          localStorage.setItem("activeTab", "PAYMENTS");
-        }
-      }
+    if (typeof window === 'undefined') return;
+    const dismissedAt = Number(localStorage.getItem('expiry_banner_dismissed_at') || 0);
+    const fiveHoursMs = 5 * 60 * 60 * 1000;
+    if (dismissedAt && Date.now() - dismissedAt < fiveHoursMs) {
+      setIsExpiryBannerDismissed(true);
     }
-  }, [clientExpiryDaysLeft, isAdmin]); // 👈 ដក activeTab ចចេញពីទីនេះ
+  }, []);
 
   // 🌟 កូដចាប់យក Token ពី URL មកផ្ទុកក្នុង LocalStorage ស្វ័យប្រវត្តិ (គាំទ្រទាំងកុំព្យូទ័រ និងទូរសព្ទដៃ)
   useEffect(() => {
@@ -1766,18 +1765,8 @@ export default function Home() {
   const [adsetsList, setAdsetsList] = useState<any[]>([]);
   const [loadingAdsets, setLoadingAdsets] = useState(false);
 
-  // 🌟 [មុខងារ handleTabChange ភ្ជាប់ប្រព័ន្ធ Lock ស្វ័យប្រវត្តិ]
+  // 🌟 [មុខងារ handleTabChange - អនុញ្ញាតឱ្យមើលប្រវត្តិ Read-Only ពេលផុតកំណត់]
   const handleTabChange = (tabName: string) => {
-    // 🔒 ប្រព័ន្ធទប់ស្កាត់អតិថិជនដែលផុតកំណត់ មិនឱ្យចូល Tab ផ្សេងក្រៅពី Payment និង Settings
-    if (!isAdmin && clientExpiryDaysLeft !== null && clientExpiryDaysLeft < 0) {
-      if (tabName !== "PAYMENTS" && tabName !== "SETTINGS") {
-         showToast("⚠️ គណនីផុតកំណត់! សូមធ្វើការទូទាត់ប្រាក់ដើម្បីបន្តប្រើប្រាស់។", "error");
-         setActiveTab("PAYMENTS");
-         if (typeof window !== "undefined") localStorage.setItem("activeTab", "PAYMENTS");
-         return; // បញ្ឈប់មិនឱ្យទៅ Tab ដែលគេចុច
-      }
-    }
-
     setActiveTab(tabName);
     if (typeof window !== "undefined") {
       localStorage.setItem("activeTab", tabName);
@@ -5365,6 +5354,50 @@ const handleOpenDuplicateModal = () => {
         </div>
       </header>
 
+      {/* 🌟 Banner ដាស់តឿន 7 ថ្ងៃមុនផុតកំណត់ (សម្រាប់ភ្ញៀវ - បិទបាន ហើយលោតម្តងទៀតរាល់ 5 ម៉ោង) */}
+      {!isAdmin && !isExpiryBannerDismissed && clientExpiryDaysLeft !== null && clientExpiryDaysLeft <= 7 && (
+        <div className={`w-full px-4 sm:px-6 py-2.5 border-b flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm font-bold transition-colors ${
+          clientExpiryDaysLeft <= 0
+            ? 'bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400'
+            : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+        }`}>
+          <div className="flex items-center gap-2 text-center sm:text-left">
+            <span className="text-base">{clientExpiryDaysLeft <= 0 ? '🚨' : '⚠️'}</span>
+            <span>
+              {clientExpiryDaysLeft < 0
+                ? `គណនីរបស់អ្នកបានផុតកំណត់សេវា (${Math.abs(clientExpiryDaysLeft)} ថ្ងៃមុន) ហើយ! សូមបន្តកញ្ចប់ដើម្បីប្រើប្រាស់មុខងារ Boost បន្តទៀត។`
+                : clientExpiryDaysLeft === 0
+                ? 'គណនីរបស់អ្នកនឹងផុតកំណត់នៅថ្ងៃនេះ! សូមបន្តកញ្ចប់ដើម្បីកុំឲ្យរអាក់រអួល។'
+                : `គណនីរបស់អ្នកនៅសល់ ${clientExpiryDaysLeft} ថ្ងៃទៀតផុតកំណត់ សូមបន្តកញ្ចប់ដើម្បីកុំឲ្យរអាក់រអួល។`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => handleTabChange('PAYMENTS')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold text-white shadow-sm transition-transform active:scale-95 cursor-pointer ${
+                clientExpiryDaysLeft <= 0
+                  ? 'bg-red-600 hover:bg-red-700'
+                  : 'bg-amber-600 hover:bg-amber-700'
+              }`}
+            >
+              បន្តកញ្ចប់ឥឡូវនេះ →
+            </button>
+            <button
+              onClick={() => {
+                setIsExpiryBannerDismissed(true);
+                if (typeof window !== 'undefined') {
+                  localStorage.setItem('expiry_banner_dismissed_at', String(Date.now()));
+                }
+              }}
+              className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              title="បិទសិន (លោតម្តងទៀតក្រោយ 5 ម៉ោង)"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 🌟 Layout Main + Left Sidebar (ប៊ូតុង Logout ជាប់នឹងបាត Sidebar ឃើញជានិច្ច) */}
       <div className="flex flex-1 w-full items-stretch">
 
@@ -5914,6 +5947,21 @@ const handleOpenDuplicateModal = () => {
                   const totalRevenue = clients
                     .filter(c => c.slip_status === 'approved')
                     .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+                  const now = new Date();
+                  const todayRevenue = clients
+                    .filter(c => {
+                      if (c.slip_status !== 'approved') return false;
+                      const d = new Date(c.start_date || c.created_at || '');
+                      return !isNaN(d.getTime()) && d.toDateString() === now.toDateString();
+                    })
+                    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+                  const monthRevenue = clients
+                    .filter(c => {
+                      if (c.slip_status !== 'approved') return false;
+                      const d = new Date(c.start_date || c.created_at || '');
+                      return !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                    })
+                    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
                   const displayRevenue = Number(localStorage.getItem("admin_custom_revenue") || totalRevenue);
                   const pendingSlips = clients.filter(c => c.slip_status === 'pending').length || 0;
 
@@ -5985,7 +6033,11 @@ const handleOpenDuplicateModal = () => {
                           <div className="text-2xl sm:text-3xl font-black text-amber-400 font-mono">
                             ${displayRevenue.toFixed(2)}
                           </div>
-                          <span className="text-[11px] text-slate-400 font-medium">ប្រាក់ចំណូល Subscription</span>
+                          <div className="text-[11px] text-slate-400 font-medium mt-0.5 flex items-center gap-1.5 flex-wrap">
+                            <span>ថ្ងៃនេះ: <strong className="text-emerald-400">${todayRevenue.toFixed(2)}</strong></span>
+                            <span>•</span>
+                            <span>ខែនេះ: <strong className="text-amber-300">${monthRevenue.toFixed(2)}</strong></span>
+                          </div>
                         </div>
                       </div>
 
@@ -6315,6 +6367,9 @@ const handleOpenDuplicateModal = () => {
                                       </div>
                                       <div className="text-emerald-500 font-mono font-black text-xs mt-0.5">
                                         ${Number(item.amount || 0).toFixed(2)}
+                                      </div>
+                                      <div className="text-[10.5px] text-slate-400 mt-1">
+                                        🤖 AI ខែនេះ: <strong className={Number(item.ai_usage_count || 0) >= 100 ? 'text-rose-500' : 'text-indigo-400'}>{item.ai_usage_count || 0} ដង</strong>
                                       </div>
                                     </td>
 
@@ -8325,27 +8380,40 @@ const handleOpenDuplicateModal = () => {
                         Close
                       </button>
                       
-                      <button 
-                        type="submit" 
-                        disabled={loading || !selectedPost || isBudgetError} 
-                        className={`px-8 py-3.5 rounded-xl font-black text-[14px] transition-all cursor-pointer relative ${
-                          loading || !selectedPost || isBudgetError 
-                            ? (theme === 'dark' ? 'bg-[#1C2128] text-slate-500 cursor-not-allowed border border-slate-700' : 'bg-[#E4E6EB] text-[#BCC0C4] cursor-not-allowed border border-slate-300') 
-                            : 'btn-futuristic btn-shimmer active:scale-[0.98]'
-                        }`}
-                      >
-                        {loading ? (
-                          <span className="relative z-10 flex items-center justify-center gap-2">
-                            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                            <span>កំពុងបោះពុម្ព...</span>
+                      {isExpiredClient ? (
+                        <button
+                          type="button"
+                          onClick={() => handleTabChange('PAYMENTS')}
+                          className="px-8 py-3.5 rounded-xl font-black text-[14px] transition-all cursor-pointer bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-500/25 active:scale-[0.98]"
+                        >
+                          <span className="flex items-center justify-center gap-2">
+                            <span>🔒</span>
+                            <span>បន្តកញ្ចប់ $5/ខែ ដើម្បី Boost</span>
                           </span>
-                        ) : (
-                          <span className="relative z-10 flex items-center justify-center gap-2">
-                            <span className="text-base">🚀</span>
-                            <span>Boost ឥឡូវនេះ (Publish)</span>
-                          </span>
-                        )}
-                      </button>
+                        </button>
+                      ) : (
+                        <button 
+                          type="submit" 
+                          disabled={loading || !selectedPost || isBudgetError} 
+                          className={`px-8 py-3.5 rounded-xl font-black text-[14px] transition-all cursor-pointer relative ${
+                            loading || !selectedPost || isBudgetError 
+                              ? (theme === 'dark' ? 'bg-[#1C2128] text-slate-500 cursor-not-allowed border border-slate-700' : 'bg-[#E4E6EB] text-[#BCC0C4] cursor-not-allowed border border-slate-300') 
+                              : 'btn-futuristic btn-shimmer active:scale-[0.98]'
+                          }`}
+                        >
+                          {loading ? (
+                            <span className="relative z-10 flex items-center justify-center gap-2">
+                              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                              <span>កំពុងបោះពុម្ព...</span>
+                            </span>
+                          ) : (
+                            <span className="relative z-10 flex items-center justify-center gap-2">
+                              <span className="text-base">🚀</span>
+                              <span>Boost ឥឡូវនេះ (Publish)</span>
+                            </span>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireAdminUser } from '@/lib/auth-guard';
+import { decryptToken } from '@/lib/crypto';
 
 // 🌟 បន្ទាត់នេះសំខាន់បំផុត៖ បិទការចងចាំ (Cache) របស់ Vercel ដាច់ខាត!
 export const dynamic = 'force-dynamic';
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       connected: true,
-      accessToken: account.access_token,
+      accessToken: decryptToken(account.access_token),
       pageId: account.page_id,
       pageName: account.page_name,
       adAccountId: account.ad_account_id

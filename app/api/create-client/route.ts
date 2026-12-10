@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireAdminUser } from '@/lib/auth-guard';
+import { logAdminAction } from '@/lib/admin-log';
 
 export async function POST(request: Request) {
   const { errorResponse } = await requireAdminUser(request);
@@ -36,19 +37,25 @@ export async function POST(request: Request) {
     // ៣. ពិនិត្យមើលសិនថាមាន Email នេះក្នុង Database customer_subscriptions ហើយឬยัง (លុប password ចออกទាំង Update និង Insert)
     const { data: existingUser } = await supabaseAdmin
       .from('customer_subscriptions')
-      .select('id')
+      .select('id, expiry_date')
       .eq('email', email.trim().toLowerCase())
       .single();
 
     let dbError;
     if (existingUser) {
+      // បើគណនីមានថ្ងៃប្រើប្រាស់នៅសល់ (មិនទាន់ផុតកំណត់) ត្រូវបូកបន្ថែមពីលើថ្ងៃផុតកំណត់ចាស់
+      const existingExpiry = existingUser.expiry_date ? new Date(existingUser.expiry_date) : null;
+      const baseDate = existingExpiry && existingExpiry > startDate ? existingExpiry : startDate;
+      const renewedExpiryDate = new Date(baseDate);
+      renewedExpiryDate.setDate(baseDate.getDate() + Number(durationDays || 30));
+
       // បើមានរួចហើយ ធ្វើការ Update ព័ត៌មានថ្មី (គ្មាន password ទេ)
       const { error } = await supabaseAdmin.from('customer_subscriptions').update({
         client_name: clientName || 'No Name',
         phone: phone || '',
         linked_fb_page: linkedFbPage || null,
         package_name: packageName || '១ ខែ (Standard)',
-        expiry_date: expiryDate.toISOString(),
+        expiry_date: renewedExpiryDate.toISOString(),
         amount: Number(amountPaid) || 0,
         status: 'active',
       }).eq('email', email.trim().toLowerCase());
@@ -73,6 +80,12 @@ export async function POST(request: Request) {
     if (dbError) {
       return NextResponse.json({ success: false, error: dbError.message });
     }
+
+    await logAdminAction({
+      action: existingUser ? 'RENEW_OR_UPDATE_CLIENT' : 'CREATE_CLIENT',
+      targetEmail: email,
+      details: `${packageName || '១ ខែ (Standard)'} (+${Number(durationDays || 30)} ថ្ងៃ, $${Number(amountPaid) || 0})`,
+    });
 
     return NextResponse.json({ success: true, message: 'គណនីត្រូវបានបង្កើតជោគជ័យ!' });
   } catch (error: any) {

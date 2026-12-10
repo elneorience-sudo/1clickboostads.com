@@ -100,3 +100,19 @@ BEGIN
     AND lower(coalesce(auth.jwt() ->> 'email', '')) = 'sengsoveasna93@gmail.com'
   );
 END $$;
+
+-- ៩. បន្ថែម Column សម្រាប់តាមដានការប្រើប្រាស់ AI (Usage Monitor)
+ALTER TABLE public.customer_subscriptions
+ADD COLUMN IF NOT EXISTS ai_usage_count integer DEFAULT 0,
+ADD COLUMN IF NOT EXISTS ai_usage_month text,
+ADD COLUMN IF NOT EXISTS ai_usage_date text;
+
+-- ១០. បង្កើត Table សម្រាប់កត់ត្រាប្រវត្តិ Admin (Admin Log)
+CREATE TABLE IF NOT EXISTS public.admin_logs (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  action text NOT NULL,
+  target_email text NOT NULL,
+  details text,
+  created_at timestamptz DEFAULT now()
+);
+ALTER TABLE public.admin_logs ENABLE ROW LEVEL SECURITY;
