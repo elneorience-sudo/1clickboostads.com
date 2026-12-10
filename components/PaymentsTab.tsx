@@ -141,8 +141,8 @@ export default function PaymentsTab({
         result = await res.json();
       } else {
         // ២. ហាមឃាត់ការ Approve ស្វ័យប្រវត្តិដោយគ្មាន Slip
-        setIsSubmitting(false);
-        setToast({ message: "⚠️ សូមអាប់ឡូដរូបភាពវិក្កយបត្រ (Bank Slip) ជាមុនសិន!", type: 'error' });
+        setIsVerifyingKHQR(false);
+        showToast("⚠️ សូមអាប់ឡូដរូបភាពវិក្កយបត្រ (Bank Slip) ជាមុនសិន!", "error");
         return;
       }
 
