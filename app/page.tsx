@@ -4417,7 +4417,7 @@ const handleExecuteDuplicate = async () => {
   }
 };
 
-  // 🌟 មុខងារ Duplicate Ads៖ បង្កើតចេញតែលើផ្ទាំង Ads មួយគត់ (មិនប៉ះពាល់ Campaign ឬ Ad Set ដាច់ខាត)
+  // 🌟 មុខងារ Duplicate Ads៖ បង្កើតចេញតែលើផ្ទាំង Ads មួយគត់ (គាំទ្រការបំពាក់ប៊ូតុង Send Message ស្វ័យប្រវត្តិលើ Server)
 const executeAdDuplicateWithPost = async () => {
   const finalPostId = duplicatePostId || selectedPost;
 
@@ -4435,157 +4435,53 @@ const executeAdDuplicateWithPost = async () => {
       throw new Error("រកមិនឃើញ Token ឬ Ad Account ID ទេ!");
     }
 
-    const cleanPost = String(finalPostId).trim();
-    const rawPostNumber = cleanPost.includes('_') ? cleanPost.split('_')[1] : cleanPost;
-    const selectedPostPageId = cleanPost.includes('_') ? cleanPost.split('_')[0] : selectedPage;
+    let payload: Record<string, any>;
 
-    let targetAdSetId = "";
-    let fullStoryId = "";
-
-    // =========================================================
-    // 🅰️ ករណីចុច Duplicate នៅក្នុងផ្ទាំង ADS (Clone តែ Ad សុទ្ធ ១០០% មិនប៉ះពាល់ Campaign និង Ad Set)
-    // =========================================================
-    if (activeManageTab === 'ADS') {
-      const targetAdItem = adsList.find(a => a.id === originalAdId) || adsList[0];
-      if (!targetAdItem) {
-        throw new Error("រកមិនឃើញទិន្នន័យ Ad ដើមទេ!");
-      }
-
-      // ១. ទាញយកតែ adset_id ដើមរបស់ Ad នោះមកប្រើ (មិនបង្កើត Ad Set ថ្មីទេ)
-      const adInfoRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdItem.id}?fields=adset_id,creative{effective_object_story_id,object_story_id}&access_token=${clientToken}`);
-      const adInfo = await adInfoRes.json();
-      if (adInfo.error) {
-        throw new Error(adInfo.error.error_user_msg || adInfo.error.message);
-      }
-
-      targetAdSetId = adInfo.adset_id || targetAdItem.adset_id;
-      if (!targetAdSetId) {
-        throw new Error("រកមិនឃើញ Ad Set ID របស់ Ad ដើមនេះទេ!");
-      }
-
-      // ២. ទាញយក Page ID របស់ Ad Set ដើម ដើម្បីផ្គុំជាមួយលេខ Post ថ្មីឱ្យត្រូវគ្នា ១០០%
-      const adsetRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdSetId}?fields=promoted_object&access_token=${clientToken}`);
-      const adsetData = await adsetRes.json();
-      
-      const origStoryId = adInfo.creative?.effective_object_story_id || adInfo.creative?.object_story_id || "";
-      const origPageId = adsetData?.promoted_object?.page_id || selectedPostPageId || (origStoryId.includes('_') ? origStoryId.split('_')[0] : selectedPage);
-
-      fullStoryId = `${origPageId}_${rawPostNumber}`;
-    } 
-    // =========================================================
-    // 🅱️ ករណីចុច Duplicate នៅក្នុងផ្ទាំង ADSETS (សម្រាប់ទុកប្រើពេលនៅផ្ទាំង Ad Sets)
-    // =========================================================
-    else if (activeManageTab === 'ADSETS') {
+    if (activeManageTab === 'ADSETS') {
       const targetAdSetItem = adsetsList.find(a => a.id === originalAdId) || adsetsList[0];
       if (!targetAdSetItem) {
         throw new Error("រកមិនឃើញទិន្នន័យ Ad Set ដើមទេ!");
       }
-
-      const adsetRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdSetItem.id}?fields=name,campaign_id,daily_budget,lifetime_budget,billing_event,optimization_goal,bid_strategy,targeting,destination_type,promoted_object&access_token=${clientToken}`);
-      const adsetData = await adsetRes.json();
-      if (adsetData.error) {
-        throw new Error(adsetData.error.error_user_msg || adsetData.error.message);
-      }
-
-      const pageIdForNewAdSet = selectedPostPageId || adsetData?.promoted_object?.page_id || selectedPage;
-      fullStoryId = `${pageIdForNewAdSet}_${rawPostNumber}`;
-
-      const newAdSetPayload: any = {
-        name: duplicateAdName || `${adsetData.name || 'Ad Set'} - Copy`,
-        campaign_id: adsetData.campaign_id || targetAdSetItem.campaign_id,
-        billing_event: adsetData.billing_event || 'IMPRESSIONS',
-        optimization_goal: adsetData.optimization_goal || 'CONVERSATIONS',
-        targeting: adsetData.targeting,
-        promoted_object: { page_id: pageIdForNewAdSet },
-        status: 'PAUSED',
-        access_token: clientToken
+      payload = {
+        type: 'ADSET',
+        originalAdSetId: targetAdSetItem.id,
+        newName: duplicateAdName || `${targetAdSetItem.name || 'Ad Set'} - Copy`,
+        newPostId: String(finalPostId).trim(),
+        pageId: selectedPage,
+        statusOption: 'ACTIVE',
+        access_token: clientToken,
+        adAccountId: adAccountIdClean,
       };
-      if (adsetData.daily_budget) newAdSetPayload.daily_budget = adsetData.daily_budget;
-      if (adsetData.lifetime_budget) newAdSetPayload.lifetime_budget = adsetData.lifetime_budget;
-      if (adsetData.bid_strategy) newAdSetPayload.bid_strategy = adsetData.bid_strategy;
-      if (adsetData.destination_type) newAdSetPayload.destination_type = adsetData.destination_type;
-
-      const createAdSetRes = await fetch(`https://graph.facebook.com/v18.0/act_${adAccountIdClean}/adsets`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newAdSetPayload)
-      });
-      const newAdSetData = await createAdSetRes.json();
-      if (!newAdSetData || !newAdSetData.id) {
-        throw new Error(newAdSetData?.error?.error_user_msg || newAdSetData?.error?.message || "បរាជ័យក្នុងការបង្កើត Ad Set ថ្មី");
+    } else {
+      const targetAdItem = adsList.find(a => a.id === originalAdId) || adsList[0];
+      if (!targetAdItem) {
+        throw new Error("រកមិនឃើញទិន្នន័យ Ad ដើមទេ!");
       }
-
-      targetAdSetId = newAdSetData.id;
+      payload = {
+        type: 'AD',
+        originalAdId: targetAdItem.id,
+        adsetId: targetAdItem.adset_id,
+        newName: duplicateAdName || `${targetAdItem.name || 'Ad'} - Copy`,
+        newPostId: String(finalPostId).trim(),
+        pageId: selectedPage,
+        statusOption: 'ACTIVE',
+        access_token: clientToken,
+        adAccountId: adAccountIdClean,
+      };
     }
 
-    // 🌟 មុខងារបង្កើត Ad Creative និងបង្កើត Ad ថ្មីចូលទៅក្នុង Tab Ads ផ្ទាល់ (បើក ACTIVE ស្វ័យប្រវត្តិ)
-    const tryCreateAdOnly = async (creativePayload: any) => {
-      const cRes = await fetch(`https://graph.facebook.com/v18.0/act_${adAccountIdClean}/adcreatives`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...creativePayload,
-          access_token: clientToken
-        })
-      });
-      const cData = await cRes.json();
-      if (!cData || !cData.id) {
-        return { ok: false, error: cData?.error };
-      }
-
-      // បាញ់ទៅបង្កើតតែ Ad ថ្មីប៉ុណ្ណោះ (/ads) ក្រោម targetAdSetId ចាស់ដដែល ដោយបើក ACTIVE ភ្លាមៗ
-      const aRes = await fetch(`https://graph.facebook.com/v18.0/act_${adAccountIdClean}/ads`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: duplicateAdName || 'Duplicated Ad',
-          adset_id: targetAdSetId,
-          creative: { creative_id: cData.id },
-          status: 'ACTIVE', // 👈 កែមកជា ACTIVE ដើម្បីឱ្យប៊ូតុង On បើកពណ៌ខៀវភ្លាមៗពេល Submit
-          access_token: clientToken
-        })
-      });
-      const aData = await aRes.json();
-      if (!aData || !aData.id) {
-        return { ok: false, error: aData?.error };
-      }
-
-      return { ok: true, adId: aData.id };
-    };
-
-    // 🌟 សាកល្បងបង្កើត Ad ជាមួយ Post ថ្មី (៣ ជម្រើសការពារ Error ពី Facebook)
-    let result = await tryCreateAdOnly({
-      name: `${duplicateAdName || 'Ad'} - Creative ${Date.now()}`,
-      object_story_id: fullStoryId,
-      call_to_action: {
-        type: 'SEND_MESSAGE',
-        value: { app_destination: 'MESSENGER' }
-      }
+    const res = await authFetch('/api/duplicate-advanced', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
+    const data = await res.json();
 
-    if (!result.ok) {
-      result = await tryCreateAdOnly({
-        name: `${duplicateAdName || 'Ad'} - Creative ${Date.now()}`,
-        object_story_id: fullStoryId,
-        call_to_action: {
-          type: 'SEND_MESSAGE'
-        }
-      });
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || "មិនអាចបង្កើត Ad ជាមួយ Post នេះបានទេ");
     }
 
-    if (!result.ok) {
-      result = await tryCreateAdOnly({
-        name: `${duplicateAdName || 'Ad'} - Creative ${Date.now()}`,
-        object_story_id: fullStoryId
-      });
-    }
-
-    if (!result.ok) {
-      const fbErr = result.error?.error_user_msg || result.error?.message || "មិនអាចបង្កើត Ad ជាមួយ Post នេះបានទេ";
-      throw new Error(fbErr);
-    }
-
-    // 🌟 បិទផ្ទាំង Pop-up និង Refresh តែតារាង Ads ប៉ុណ្ណោះ
+    // 🌟 បិទផ្ទាំង Pop-up និង Refresh តែតារាង Ads ឬ Ad Sets ប៉ុណ្ណោះ
     setIsSingleAdDuplicateModalOpen(false);
 
     if (activeManageTab === 'ADS') {

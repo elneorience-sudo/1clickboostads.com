@@ -41,6 +41,9 @@ export function translateFBError(error: any): string {
   }
 
   // 4. បញ្ហា Creative / ផុស (Ad Creative & Post Errors)
+  if (lower.includes("incompatible with the objective")) {
+    return "🖼️ ប្រភេទផុសមិនទាន់មានប៊ូតុងត្រូវតាមគោលដៅ Campaign (ឧ. Campaign ឆាតសារ តម្រូវឱ្យផុសមានប៊ូតុង Send Message ឬមិនអាចយកផុស Live/Share ខ្លះមកប្រើផ្ទាល់បានទេ)។";
+  }
   if (lower.includes("invalid creative") || lower.includes("creative is invalid")) {
     return "🖼️ ផុសមិនអាចផ្សាយបាន (Invalid Creative)៖ ផុសនេះអាចខ្វះប៊ូតុងផ្ញើសារ (Send Message) ឬមានទម្រង់រូបភាព/វីដេអូមិនត្រូវតាមស្តង់ដារ Meta។";
   }
