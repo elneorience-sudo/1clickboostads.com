@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     });
 
     const { error } = await implicitClient.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: `${origin}/settings`,
+      redirectTo: `${origin}/`,
     });
 
     if (error && error.status === 429) {

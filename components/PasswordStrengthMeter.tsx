@@ -15,6 +15,9 @@ export default function PasswordStrengthMeter({
   theme = 'light',
 }: PasswordStrengthMeterProps) {
   const evalResult = evaluatePasswordStrength(password);
+  if (!password) {
+    return null;
+  }
   const isSameAsCurrent = Boolean(
     password && currentPassword && password === currentPassword
   );

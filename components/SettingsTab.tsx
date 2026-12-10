@@ -25,6 +25,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [isPasswordSavedSuccess, setIsPasswordSavedSuccess] = useState(false);
   const [passwordStatusMsg, setPasswordStatusMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Client Telegram Notification states
@@ -457,6 +458,33 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           </div>
         </div>
 
+        {isPasswordSavedSuccess ? (
+          <div className={`p-6 rounded-2xl border text-center flex flex-col items-center animate-in zoom-in-95 duration-200 ${
+            theme === 'dark'
+              ? 'bg-emerald-950/30 border-emerald-800/60 text-emerald-300'
+              : 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
+          }`}>
+            <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center text-2xl mb-3 border border-emerald-500/30">
+              ✓
+            </div>
+            <p className="text-sm font-black mb-1">បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!</p>
+            <p className={`text-xs mb-4 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+              លេខសម្ងាត់គណនីរបស់អ្នកត្រូវបានរក្សាទុកដោយសុវត្ថិភាពរួចរាល់ហើយ។
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsPasswordSavedSuccess(false)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                theme === 'dark'
+                  ? 'bg-[#1C2128] border-slate-700 text-slate-200 hover:bg-slate-800'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              ប្ដូរលេខសម្ងាត់ម្ដងទៀត
+            </button>
+          </div>
+        ) : (
+        <>
         {passwordStatusMsg && (
           <div className={`mb-4 p-3 rounded-xl text-xs font-semibold border animate-in fade-in duration-200 ${
             passwordStatusMsg.type === 'success'
@@ -521,7 +549,8 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             }
 
             const okMsg = "✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!";
-            setPasswordStatusMsg({ text: okMsg, type: 'success' });
+            setPasswordStatusMsg(null);
+            setIsPasswordSavedSuccess(true);
             notify(okMsg, "success");
             setCurrentPassInput("");
             setNewPassInput("");
@@ -618,6 +647,8 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             {isChangingPassword ? "កំពុងផ្ទៀងផ្ទាត់ និងរក្សាទុក..." : "✓ រក្សាទុកលេខសម្ងាត់ថ្មី"}
           </button>
         </form>
+        </>
+        )}
       </div>
 
     </div>

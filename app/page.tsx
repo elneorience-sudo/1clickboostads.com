@@ -10,6 +10,7 @@ import TelegramTab from "@/components/TelegramTab";
 import SmartRulesModal from "@/components/SmartRulesModal";
 import DigitalInvoiceModal, { InvoiceData } from "@/components/DigitalInvoiceModal";
 import TradingViewAnalytics from "@/components/TradingViewAnalytics";
+import RecoveryPasswordModal from "@/components/RecoveryPasswordModal";
 
 
 const translations = {
@@ -1501,9 +1502,8 @@ export default function Home() {
             window.location.hash.includes("type=recovery") ||
             sessionStorage.getItem("sb_recovery_mode") === "1"
           ) {
-            // រង់ចាំបន្តិចឱ្យ Supabase ចាប់យក Session ពី Hash រួចបញ្ជូនទៅ /settings?mode=recovery
+            // រក្សាទុកនៅលើ https://www.1clickboostads.com/ ផ្ទាល់ ដើម្បីបើកផ្ទាំង RecoveryPasswordModal ស្វ័យប្រវត្តិ
             await supabase.auth.getSession();
-            window.location.replace(`/settings?mode=recovery${window.location.hash || ""}`);
             return;
           }
         }
@@ -1716,12 +1716,6 @@ export default function Home() {
   }, [isFbConnected]);
 
  useEffect(() => {
-    // 0. បើអតិថិជនចុច Email Reset Password Link ហើយធ្លាក់មកទំព័រដើម ត្រូវបញ្ជូនទៅទំព័រ /settings ភ្លាមៗ
-    if (typeof window !== "undefined" && window.location.hash.includes("type=recovery")) {
-      window.location.replace(`/settings${window.location.hash}`);
-      return;
-    }
-
     // 1. ចាប់យក Token ពី URL ពេលទើប Login មកវិញ
     const urlParams = new URLSearchParams(window.location.search);
     const tokenFromUrl = urlParams.get('token');
@@ -13873,6 +13867,8 @@ const handleOpenDuplicateModal = () => {
           </button>
         </div>
       </nav>
+
+      <RecoveryPasswordModal theme={theme} />
 
     </div>
   );
