@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase, authFetch } from '@/lib/supabase';
+import { validateNewPasswordPolicy } from '@/lib/password-policy';
+import PasswordStrengthMeter from '@/components/PasswordStrengthMeter';
 
 interface SettingsTabProps {
   theme: 'light' | 'dark';
@@ -17,6 +19,8 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
     else if (typeof window !== 'undefined') window.alert(msg);
   };
   // Password states
+  const [currentPassInput, setCurrentPassInput] = useState("");
+  const [newPassInput, setNewPassInput] = useState("");
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -467,14 +471,9 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             notify(errText, "error");
             return;
           }
-          if (newPass.length < 6) {
-            const errText = "❌ លេខសម្ងាត់ថ្មីត្រូវមានយ៉ាងហោចណាស់ ៦ តួអក្សរ!";
-            setPasswordStatusMsg({ text: errText, type: 'error' });
-            notify(errText, "error");
-            return;
-          }
-          if (currentPass === newPass) {
-            const errText = "❌ លេខសម្ងាត់ថ្មីមិនអាចដូចគ្នានឹងលេខសម្ងាត់ចាស់បានទេ!";
+          const policyErr = validateNewPasswordPolicy(newPass, currentPass);
+          if (policyErr) {
+            const errText = "❌ " + policyErr;
             setPasswordStatusMsg({ text: errText, type: 'error' });
             notify(errText, "error");
             return;
@@ -506,6 +505,8 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             const okMsg = "✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!";
             setPasswordStatusMsg({ text: okMsg, type: 'success' });
             notify(okMsg, "success");
+            setCurrentPassInput("");
+            setNewPassInput("");
             form.reset();
           } catch (err: any) {
             const errMsg = "❌ បរាជ័យ: " + (err.message || "មានបញ្ហាតភ្ជាប់ទៅ Server");
@@ -522,6 +523,8 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               <input
                 type={showCurrentPassword ? "text" : "password"}
                 name="currentPass"
+                value={currentPassInput}
+                onChange={(e) => setCurrentPassInput(e.target.value)}
                 autoComplete="current-password"
                 required
                 placeholder="វាយលេខសម្ងាត់ចាស់របស់អ្នក"
@@ -544,9 +547,11 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               <input
                 type={showNewPassword ? "text" : "password"}
                 name="newPass"
+                value={newPassInput}
+                onChange={(e) => setNewPassInput(e.target.value)}
                 autoComplete="new-password"
                 required
-                placeholder="••••••••"
+                placeholder="យ៉ាងតិច ៨ តួអក្សរ (អក្សរ + លេខ)"
                 className={`w-full px-3.5 py-2.5 pr-10 border rounded-xl text-sm outline-none focus:border-blue-500 font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
               />
               <button
@@ -558,6 +563,11 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 {showNewPassword ? "👁️‍🗨️" : "👁️"}
               </button>
             </div>
+            <PasswordStrengthMeter
+              password={newPassInput}
+              currentPassword={currentPassInput}
+              theme={theme}
+            />
           </div>
 
           <div>

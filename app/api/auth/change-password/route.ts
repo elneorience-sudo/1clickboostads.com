@@ -4,6 +4,7 @@ import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
 import { supabaseAdmin, supabaseUrl } from '@/lib/supabase-admin';
 import { supabaseKey } from '@/lib/supabase';
 import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { validateNewPasswordPolicy } from '@/lib/password-policy';
 
 const MAX_ATTEMPTS = 3;
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
@@ -59,16 +60,10 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!newPassword || newPassword.length < 6) {
+    const policyError = validateNewPasswordPolicy(newPassword, currentPassword);
+    if (policyError) {
       return NextResponse.json(
-        { success: false, error: 'លេខសម្ងាត់ថ្មីត្រូវមានយ៉ាងហោចណាស់ ៦ តួអក្សរ!' },
-        { status: 400 }
-      );
-    }
-
-    if (currentPassword === newPassword) {
-      return NextResponse.json(
-        { success: false, error: 'លេខសម្ងាត់ថ្មីមិនអាចដូចគ្នានឹងលេខសម្ងាត់ចាស់បានទេ!' },
+        { success: false, error: policyError },
         { status: 400 }
       );
     }

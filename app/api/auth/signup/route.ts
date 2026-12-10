@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { notifyNewUserRegistered } from '@/lib/telegram';
 import { getClientIp } from '@/lib/auth-guard';
 import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { evaluatePasswordStrength } from '@/lib/password-policy';
 
 export async function POST(request: Request) {
   try {
@@ -18,9 +19,10 @@ export async function POST(request: Request) {
     const { clientName, email, password, phone, packageName } = body;
 
     const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!clientName || !cleanEmail || !password || String(password).length < 6) {
+    const pwEval = evaluatePasswordStrength(String(password || ''));
+    if (!clientName || !cleanEmail || !pwEval.isValidPolicy) {
       return NextResponse.json(
-        { success: false, error: 'សូមបំពេញឈ្មោះ អ៊ីមែល និងលេខសម្ងាត់ (យ៉ាងតិច ៦ តួអក្សរ) ឱ្យបានត្រឹមត្រូវ!' },
+        { success: false, error: 'សូមបំពេញឈ្មោះ អ៊ីមែល និងលេខសម្ងាត់ (យ៉ាងតិច ៨ តួអក្សរ រួមបញ្ចូលទាំងអក្សរ និងលេខ) ឱ្យបានត្រឹមត្រូវ!' },
         { status: 400 }
       );
     }

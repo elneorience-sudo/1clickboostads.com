@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import { supabase, authFetch } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { validateNewPasswordPolicy } from "@/lib/password-policy";
+import PasswordStrengthMeter from "@/components/PasswordStrengthMeter";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -53,13 +55,12 @@ export default function SettingsPage() {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setMsg({ text: "❌ លេខសម្ងាត់ថ្មីត្រូវតែមានយ៉ាងហោចណាស់ ៦ តួអក្សរ!", type: "error" });
-      return;
-    }
-
-    if (!isRecoveryFlow && currentPassword === newPassword) {
-      setMsg({ text: "❌ លេខសម្ងាត់ថ្មីមិនអាចដូចគ្នានឹងលេខសម្ងាត់ចាស់បានទេ!", type: "error" });
+    const policyErr = validateNewPasswordPolicy(
+      newPassword,
+      isRecoveryFlow ? undefined : currentPassword
+    );
+    if (policyErr) {
+      setMsg({ text: "❌ " + policyErr, type: "error" });
       return;
     }
 
@@ -174,7 +175,7 @@ export default function SettingsPage() {
                   required
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="យ៉ាងហោចណាស់ ៦ តួអក្សរ"
+                  placeholder="យ៉ាងតិច ៨ តួអក្សរ (អក្សរ + លេខ)"
                   className="w-full px-3.5 py-3 pr-10 border border-slate-300 rounded-xl text-sm outline-none focus:border-blue-500 text-slate-900 font-medium bg-slate-50"
                 />
                 <button
@@ -185,6 +186,11 @@ export default function SettingsPage() {
                   {showPass ? "🙈" : "👁️"}
                 </button>
               </div>
+              <PasswordStrengthMeter
+                password={newPassword}
+                currentPassword={isRecoveryFlow ? undefined : currentPassword}
+                theme="light"
+              />
             </div>
 
             <div>

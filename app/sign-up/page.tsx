@@ -4,6 +4,8 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { validateNewPasswordPolicy } from "@/lib/password-policy";
+import PasswordStrengthMeter from "@/components/PasswordStrengthMeter";
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -18,8 +20,15 @@ export default function SignUpPage() {
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setErrorMsg("");
+
+    const policyErr = validateNewPasswordPolicy(password);
+    if (policyErr) {
+      setErrorMsg(policyErr);
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const res = await fetch('/api/auth/signup', {
@@ -112,7 +121,7 @@ export default function SignUpPage() {
                 value={password} 
                 onChange={(e) => setPassword(e.target.value)} 
                 className="w-full px-3.5 py-2.5 pr-10 border border-slate-300 rounded-xl text-sm outline-none focus:border-blue-500 text-slate-900 font-medium bg-slate-50"
-                placeholder="យ៉ាងហោចណាស់ ៦ តួអក្សរ" 
+                placeholder="យ៉ាងតិច ៨ តួអក្សរ (អក្សរ + លេខ)" 
               />
               <button
                 type="button"
@@ -122,6 +131,7 @@ export default function SignUpPage() {
                 {showPassword ? "🙈" : "👁️"}
               </button>
             </div>
+            <PasswordStrengthMeter password={password} theme="light" />
           </div>
 
           <button 
