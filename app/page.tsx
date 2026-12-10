@@ -4429,6 +4429,18 @@ const executeAdDuplicateWithPost = async () => {
       throw new Error("រកមិនឃើញ Token ឬ Ad Account ID ទេ!");
     }
 
+    const cleanPostIdStr = String(finalPostId).trim();
+    const matchedPostObj = posts.find(p => p.id === cleanPostIdStr);
+    const postSnapshot = matchedPostObj
+      ? {
+          message: matchedPostObj.message || '',
+          story: matchedPostObj.story || '',
+          full_picture: matchedPostObj.full_picture || '',
+          status_type: matchedPostObj.status_type || '',
+          attachments: matchedPostObj.attachments || null,
+        }
+      : undefined;
+
     let payload: Record<string, any>;
 
     if (activeManageTab === 'ADSETS') {
@@ -4440,7 +4452,8 @@ const executeAdDuplicateWithPost = async () => {
         type: 'ADSET',
         originalAdSetId: targetAdSetItem.id,
         newName: duplicateAdName || `${targetAdSetItem.name || 'Ad Set'} - Copy`,
-        newPostId: String(finalPostId).trim(),
+        newPostId: cleanPostIdStr,
+        postSnapshot,
         pageId: selectedPage,
         statusOption: 'ACTIVE',
         access_token: clientToken,
@@ -4456,7 +4469,8 @@ const executeAdDuplicateWithPost = async () => {
         originalAdId: targetAdItem.id,
         adsetId: targetAdItem.adset_id,
         newName: duplicateAdName || `${targetAdItem.name || 'Ad'} - Copy`,
-        newPostId: String(finalPostId).trim(),
+        newPostId: cleanPostIdStr,
+        postSnapshot,
         pageId: selectedPage,
         statusOption: 'ACTIVE',
         access_token: clientToken,

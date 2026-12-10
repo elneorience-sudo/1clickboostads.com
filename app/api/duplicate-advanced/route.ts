@@ -16,6 +16,7 @@ export async function POST(req: Request) {
       adsetId,
       newName,
       newPostId,
+      postSnapshot,
       pageId,
       statusOption,
       access_token,
@@ -39,13 +40,12 @@ export async function POST(req: Request) {
     const targetAdAccountId = `act_${cleanActId}`;
     const desiredAdStatus = statusOption === 'PAUSED' ? 'PAUSED' : 'ACTIVE';
 
-    // ==========================================
-    // ករណីទី ១៖ DUPLICATE AD ឬ ADSET ជាមួយ Post ថ្មី (គាំទ្រទាំង Messaging CTA, Photo, Album & Video)
-    // ==========================================
     if (type === 'AD' || type === 'ADSET' || (originalAdId && !campaignId && !adsetName)) {
       let targetAdSetId = String(adsetId || '').trim();
       let origStoryId = '';
       let originalCreativeId = '';
+      let originalCreativeSpec: any = null;
+      let originalCtaType = '';
       let origPageId = String(pageId || '').trim();
       let adBaseName = String(newName || 'Duplicated Ad').trim();
 
@@ -70,8 +70,8 @@ export async function POST(req: Request) {
         const cleanPostInput = String(newPostId || '').trim();
         const postPagePrefix = cleanPostInput.includes('_') ? cleanPostInput.split('_')[0] : '';
         origPageId =
-          postPagePrefix ||
           adsetData?.promoted_object?.page_id ||
+          postPagePrefix ||
           origPageId;
 
         const newAdSetPayload: Record<string, any> = {
@@ -119,7 +119,7 @@ export async function POST(req: Request) {
         }
 
         const adInfoRes = await fetch(
-          `https://graph.facebook.com/v18.0/${originalAdId}?fields=name,adset_id,creative{id,object_story_id,effective_object_story_id}&access_token=${accessToken}`,
+          `https://graph.facebook.com/v18.0/${originalAdId}?fields=name,adset_id,creative{id,object_story_id,effective_object_story_id,call_to_action_type,object_story_spec}&access_token=${accessToken}`,
           { cache: 'no-store' }
         );
         const adInfoData = await adInfoRes.json();
@@ -129,6 +129,8 @@ export async function POST(req: Request) {
 
         targetAdSetId = targetAdSetId || String(adInfoData.adset_id || '').trim();
         originalCreativeId = String(adInfoData.creative?.id || '').trim();
+        originalCreativeSpec = adInfoData.creative?.object_story_spec || null;
+        originalCtaType = String(adInfoData.creative?.call_to_action_type || '').trim();
         origStoryId = String(
           adInfoData.creative?.object_story_id ||
             adInfoData.creative?.effective_object_story_id ||
@@ -157,28 +159,46 @@ export async function POST(req: Request) {
       const postPageFromId = cleanPost.includes('_') ? cleanPost.split('_')[0] : '';
       const rawPostNumber = cleanPost.includes('_') ? cleanPost.split('_')[1] : cleanPost;
 
-      origPageId =
-        adsetMeta?.promoted_object?.page_id ||
-        postPageFromId ||
+      // Page ID របស់ Ad Set (សម្រាប់ចងជាមួយ Ad Creative ឱ្យត្រូវ Promoted Object)
+      const adSetPageId =
+        String(adsetMeta?.promoted_object?.page_id || '').trim() ||
+        String(originalCreativeSpec?.page_id || '').trim() ||
         (origStoryId.includes('_') ? origStoryId.split('_')[0] : '') ||
+        postPageFromId ||
         origPageId;
 
+      // Page ID ពិតប្រាកដដែលជាម្ចាស់ផុសដែល User បានជ្រើសរើស (សម្រាប់ទាញមាតិកាផុសកុំឱ្យ 404 បើខុស Page)
+      const postOwnerPageId = postPageFromId || adSetPageId || origPageId;
+
+      // Story ID ពិតសម្រាប់អានផុស និង Story ID សម្រាប់ដាក់ក្នុង Ad Set
+      const readablePostId =
+        rawPostNumber && postOwnerPageId
+          ? `${postOwnerPageId}_${rawPostNumber}`
+          : cleanPost || origStoryId;
+      const samePageAsAdSet = !postOwnerPageId || !adSetPageId || postOwnerPageId === adSetPageId;
       const fullStoryId =
-        rawPostNumber && origPageId ? `${origPageId}_${rawPostNumber}` : cleanPost || origStoryId;
+        rawPostNumber && adSetPageId ? `${adSetPageId}_${rawPostNumber}` : readablePostId;
 
       const optGoal = String(adsetMeta?.optimization_goal || '').toUpperCase();
       const destType = String(adsetMeta?.destination_type || '').toUpperCase();
       const campObjective = String(adsetMeta?.campaign?.objective || '').toUpperCase();
 
+      const origSpecCta =
+        originalCreativeSpec?.link_data?.call_to_action ||
+        originalCreativeSpec?.video_data?.call_to_action ||
+        null;
+
       const requiresMessagingCta =
         destType.includes('MESSENGER') ||
         destType.includes('WHATSAPP') ||
         destType.includes('INSTAGRAM_DIRECT') ||
+        destType.includes('MESSAGING') ||
         optGoal === 'REPLIES' ||
         optGoal === 'CONVERSATIONS' ||
-        campObjective === 'MESSAGES';
+        campObjective === 'MESSAGES' ||
+        originalCtaType === 'MESSAGE_PAGE' ||
+        originalCtaType === 'SEND_MESSAGE';
 
-      // Helper បង្កើត Ad ពី Creative ID
       const tryCreateAdFromCreativeId = async (creativeId: string) => {
         const res = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/ads`, {
           method: 'POST',
@@ -194,7 +214,6 @@ export async function POST(req: Request) {
         return await res.json();
       };
 
-      // Helper បង្កើត Creative ហើយបង្កើត Ad ភ្លាម
       const tryCreateCreativeAndAd = async (creativePayload: Record<string, any>) => {
         const cRes = await fetch(
           `https://graph.facebook.com/v18.0/${targetAdAccountId}/adcreatives`,
@@ -219,8 +238,8 @@ export async function POST(req: Request) {
         return { ok: true, adId: String(aData.id) };
       };
 
-      // ២. ករណីមិនបានប្ដូរ Post (ប្រើ Post ដដែលរបស់ Ad ដើម) -> សាកប្រើ Creative ID ដើមផ្ទាល់មុនគេ (ត្រូវ Objective 100%)
-      if (originalCreativeId && (!cleanPost || fullStoryId === origStoryId)) {
+      // ២. ករណីមិនបានប្ដូរ Post (ប្រើ Post ដដែលរបស់ Ad ដើម) -> ប្រើ Creative ID ដើមផ្ទាល់មុនគេ
+      if (originalCreativeId && (!cleanPost || readablePostId === origStoryId || fullStoryId === origStoryId)) {
         const directClone = await tryCreateAdFromCreativeId(originalCreativeId);
         if (directClone?.id) {
           return NextResponse.json({
@@ -231,30 +250,35 @@ export async function POST(req: Request) {
         }
       }
 
-      if (!fullStoryId || !origPageId) {
+      if (!readablePostId || !adSetPageId) {
         return NextResponse.json(
           { success: false, error: 'សូមជ្រើសរើស Post និង Facebook Page ឱ្យបានត្រឹមត្រូវ!' },
           { status: 400 }
         );
       }
 
-      // ៣. ទាញយក Page Access Token សម្រាប់កែ/អាន Post
-      let pageToken = accessToken;
-      try {
-        const pageRes = await fetch(
-          `https://graph.facebook.com/v18.0/${origPageId}?fields=access_token&access_token=${accessToken}`,
-          { cache: 'no-store' }
-        );
-        const pageData = await pageRes.json();
-        if (pageData?.access_token) {
-          pageToken = pageData.access_token;
-        }
-      } catch {}
+      // ៣. ទាញយក Page Access Token (ទាំងសម្រាប់ Page ម្ចាស់ផុស និង Page របស់ Ad Set)
+      const fetchPageToken = async (pid: string): Promise<string> => {
+        if (!pid) return accessToken;
+        try {
+          const pRes = await fetch(
+            `https://graph.facebook.com/v18.0/${pid}?fields=access_token&access_token=${accessToken}`,
+            { cache: 'no-store' }
+          );
+          const pData = await pRes.json();
+          if (pData?.access_token) return String(pData.access_token);
+        } catch {}
+        return accessToken;
+      };
+
+      const adSetPageToken = await fetchPageToken(adSetPageId);
+      const postOwnerPageToken =
+        postOwnerPageId === adSetPageId ? adSetPageToken : await fetchPageToken(postOwnerPageId);
 
       let lastError: any = null;
 
-      // ៤. បើ Campaign/AdSet មិនមែនជាប្រភេទ Messaging ទេ (ឧ. Post Engagement / Video Views) -> ប្រើ object_story_id ផ្ទាល់សិន
-      if (!requiresMessagingCta) {
+      // ៤. បើ Campaign/AdSet មិនមែនជាប្រភេទ Messaging ទេ និងផុសនៅលើ Page ដដែល -> សាកប្រើ object_story_id ផ្ទាល់សិន
+      if (!requiresMessagingCta && samePageAsAdSet) {
         const plainAttempt = await tryCreateCreativeAndAd({
           name: `Creative - ${adBaseName} ${Date.now()}`,
           object_story_id: fullStoryId,
@@ -269,56 +293,93 @@ export async function POST(req: Request) {
         lastError = plainAttempt.error;
       }
 
-      // ៥. បើជា Messaging Campaign/AdSet (REPLIES / CONVERSATIONS / MESSENGER) ត្រូវបំពាក់ប៊ូតុង MESSAGE_PAGE ឱ្យត្រូវ Objective!
-      // ៥.១ សាកបំពាក់ប៊ូតុង MESSAGE_PAGE ចូលលើផុសដើមផ្ទាល់តាម Page Access Token (ដូចមុខងារ Boost)
-      try {
-        const updateParams = new URLSearchParams();
-        updateParams.append(
-          'call_to_action',
-          JSON.stringify({ type: 'MESSAGE_PAGE', value: { page: origPageId } })
-        );
-        updateParams.append('access_token', pageToken);
+      // ៥.១ សាកបំពាក់ប៊ូតុង MESSAGE_PAGE លើផុសដើមផ្ទាល់ (តែករណីផុសស្ថិតលើ Page ដូចគ្នានឹង Ad Set)
+      if (samePageAsAdSet) {
+        try {
+          const ctaToInject =
+            originalCtaType === 'LEARN_MORE' || originalCtaType === 'SHOP_NOW'
+              ? originalCtaType
+              : 'MESSAGE_PAGE';
+          const updateParams = new URLSearchParams();
+          updateParams.append(
+            'call_to_action',
+            JSON.stringify({ type: ctaToInject, value: { page: adSetPageId } })
+          );
+          updateParams.append('access_token', adSetPageToken);
 
-        const updateRes = await fetch(`https://graph.facebook.com/v18.0/${fullStoryId}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: updateParams.toString(),
-        });
-        const updateJson = await updateRes.json();
-
-        if (!updateJson?.error) {
-          const postWithCtaAttempt = await tryCreateCreativeAndAd({
-            name: `Creative - ${adBaseName} ${Date.now()}`,
-            object_story_id: fullStoryId,
+          const updateRes = await fetch(`https://graph.facebook.com/v18.0/${fullStoryId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: updateParams.toString(),
           });
-          if (postWithCtaAttempt.ok) {
-            return NextResponse.json({
-              success: true,
-              adId: postWithCtaAttempt.adId,
-              message: 'Ad duplicated successfully!',
+          const updateJson = await updateRes.json();
+
+          if (!updateJson?.error) {
+            // រង់ចាំ 1.2 វិនាទីឱ្យ Facebook Graph sync ប៊ូតុងថ្មីមុននឹងយកទៅបង្កើត Ad (ដូចក្នុង /api/boost)
+            await new Promise((r) => setTimeout(r, 1200));
+            const postWithCtaAttempt = await tryCreateCreativeAndAd({
+              name: `Creative - ${adBaseName} ${Date.now()}`,
+              object_story_id: fullStoryId,
             });
+            if (postWithCtaAttempt.ok) {
+              return NextResponse.json({
+                success: true,
+                adId: postWithCtaAttempt.adId,
+                message: 'Ad duplicated successfully!',
+              });
+            }
+            lastError = postWithCtaAttempt.error;
           }
-          lastError = postWithCtaAttempt.error;
-        }
-      } catch {}
+        } catch {}
+      }
 
-      // ៥.២ បើផុសដើមមិនអនុញ្ញាតឱ្យថែមប៊ូតុងផ្ទាល់ (ឧ. Video, Live, Multi-Photo Album, ឬផុសចាស់)
-      // ទាញយកមាតិកាផុស (Video / រូបភាព / អត្ថបទ) មកបង្កើតជា Native Messaging Creative (object_story_spec)
-      const getPostRes = await fetch(
-        `https://graph.facebook.com/v18.0/${fullStoryId}?fields=message,story,full_picture,object_id,status_type,attachments{media,media_type,target,subattachments{media},type,url}&access_token=${pageToken}`,
-        { cache: 'no-store' }
-      );
-      const postContent = await getPostRes.json();
+      // ៥.២ ទាញមាតិកាផុសដោយប្រើតែ Fields ស្តង់ដារ v26.0+ (ហាមប្រើ object_id ដែល deprecated ដាច់ខាត!)
+      let postContent: any = null;
+      const safeFieldsPrimary =
+        'message,story,full_picture,status_type,attachments{media,subattachments{media},type,url,target}';
+      const safeFieldsFallback = 'message,story,full_picture,status_type';
 
-      const postMessage = String(postContent?.message || postContent?.story || '').trim();
+      for (const tok of [postOwnerPageToken, accessToken]) {
+        try {
+          const r1 = await fetch(
+            `https://graph.facebook.com/v18.0/${readablePostId}?fields=${safeFieldsPrimary}&access_token=${tok}`,
+            { cache: 'no-store' }
+          );
+          const j1 = await r1.json();
+          if (!j1?.error) {
+            postContent = j1;
+            break;
+          }
+          const r2 = await fetch(
+            `https://graph.facebook.com/v18.0/${readablePostId}?fields=${safeFieldsFallback}&access_token=${tok}`,
+            { cache: 'no-store' }
+          );
+          const j2 = await r2.json();
+          if (!j2?.error) {
+            postContent = j2;
+            break;
+          }
+        } catch {}
+      }
+
+      // បញ្ចូលទិន្នន័យ Backup ពី Frontend postSnapshot (ធានាថាមានរូបភាព និង Caption ជានិច្ច ១០០%)
+      const mergedPost = {
+        message: postContent?.message || postSnapshot?.message || '',
+        story: postContent?.story || postSnapshot?.story || '',
+        full_picture: postContent?.full_picture || postSnapshot?.full_picture || '',
+        status_type: postContent?.status_type || postSnapshot?.status_type || '',
+        attachments: postContent?.attachments || postSnapshot?.attachments || null,
+      };
+
+      const postMessage = String(mergedPost.message || mergedPost.story || '').trim();
       const headlineBase =
         (postMessage || adBaseName || 'ឆាតសួរព័ត៌មានឥឡូវនេះ')
           .split('\n')[0]
           .trim()
           .slice(0, 50) || 'Chat with us';
-      const pageUrl = `https://www.facebook.com/${origPageId}`;
+      const origLink =
+        originalCreativeSpec?.link_data?.link || `https://www.facebook.com/${adSetPageId}`;
 
-      // Helper upload image URL ទៅ /adimages ដើម្បីយក image_hash
       const uploadImageToHash = async (imgUrl: string, idx: number): Promise<string | null> => {
         try {
           const imgResp = await fetch(imgUrl);
@@ -350,28 +411,54 @@ export async function POST(req: Request) {
         return null;
       };
 
-      const mainAtt = postContent?.attachments?.data?.[0];
-      const attMediaType = String(mainAtt?.media_type || mainAtt?.type || '').toLowerCase();
+      // រៀបចំបញ្ជីទម្រង់ CTA ដែលស៊ីគ្នាជាមួយ Campaign Objective (សាក CTA ដើមរបស់ Ad មុនគេបង្អស់!)
+      const ctaCandidates: Array<Record<string, any>> = [];
+      if (origSpecCta && origSpecCta.type) {
+        ctaCandidates.push(origSpecCta);
+      }
+      if (destType.includes('WHATSAPP')) {
+        ctaCandidates.push({ type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP' } });
+      } else if (destType.includes('INSTAGRAM')) {
+        ctaCandidates.push({
+          type: 'INSTAGRAM_MESSAGE',
+          value: { app_destination: 'INSTAGRAM_DIRECT' },
+        });
+      }
+      ctaCandidates.push(
+        { type: 'MESSAGE_PAGE', value: { app_destination: 'MESSENGER' } },
+        { type: 'SEND_MESSAGE', value: { app_destination: 'MESSENGER' } },
+        { type: 'SEND_MESSAGE' }
+      );
+      if (!requiresMessagingCta && originalCtaType) {
+        ctaCandidates.push({ type: originalCtaType, value: { link: origLink } });
+      }
+
+      const igActorFields: Record<string, any> = {};
+      if (originalCreativeSpec?.instagram_user_id) {
+        igActorFields.instagram_user_id = originalCreativeSpec.instagram_user_id;
+      } else if (originalCreativeSpec?.instagram_actor_id) {
+        igActorFields.instagram_actor_id = originalCreativeSpec.instagram_actor_id;
+      }
+
+      const mainAtt = mergedPost.attachments?.data?.[0];
+      const attType = String(mainAtt?.type || '').toLowerCase();
       const isVideoPost =
-        attMediaType.includes('video') ||
-        String(postContent?.status_type || '').toLowerCase().includes('video');
-      const detectedVideoId = String(mainAtt?.target?.id || postContent?.object_id || '').trim();
+        attType.includes('video') ||
+        String(mergedPost.status_type || '').toLowerCase().includes('video');
+      const detectedVideoId = String(mainAtt?.target?.id || '').trim();
       const videoThumbUrl = String(
-        mainAtt?.media?.image?.src || postContent?.full_picture || ''
+        mainAtt?.media?.image?.src || mergedPost.full_picture || ''
       ).trim();
 
-      // ក) បើជាផុស Video -> សាកបង្កើតតាម video_data ជាមួយប៊ូតុង MESSAGE_PAGE / SEND_MESSAGE
-      if (isVideoPost && detectedVideoId) {
+      // ក) បើជាផុស Video (និងស្ថិតលើ Page ដូចគ្នា) -> សាកបង្កើតតាម video_data
+      if (isVideoPost && detectedVideoId && samePageAsAdSet) {
         const thumbHash = videoThumbUrl ? await uploadImageToHash(videoThumbUrl, 0) : null;
-        for (const ctaType of ['MESSAGE_PAGE', 'SEND_MESSAGE']) {
+        for (const ctaObj of ctaCandidates) {
           const videoData: Record<string, any> = {
             video_id: detectedVideoId,
             message: postMessage,
             title: headlineBase,
-            call_to_action: {
-              type: ctaType,
-              value: { app_destination: 'MESSENGER' },
-            },
+            call_to_action: ctaObj,
           };
           if (thumbHash) {
             videoData.image_hash = thumbHash;
@@ -382,7 +469,8 @@ export async function POST(req: Request) {
           const vidAttempt = await tryCreateCreativeAndAd({
             name: `Video Creative - ${adBaseName} ${Date.now()}`,
             object_story_spec: {
-              page_id: origPageId,
+              page_id: adSetPageId,
+              ...igActorFields,
               video_data: videoData,
             },
           });
@@ -397,7 +485,7 @@ export async function POST(req: Request) {
         }
       }
 
-      // ខ) បើជាផុសរូបភាព ១ សន្លឹក, Album ច្រើនសន្លឹក, ឬ Live Video ដែលមិនអាចយក video_id បាន -> Upload រូបភាពទៅ link_data / Carousel
+      // ខ) បើជាផុសរូបភាព ១ សន្លឹក, Album ច្រើនសន្លឹក, ឬ Video/Live ដែលប្រើ Thumbnail -> Upload រូបភាពទៅ link_data / Carousel
       const imageUrls: string[] = [];
       const subAtts = mainAtt?.subattachments?.data;
       if (Array.isArray(subAtts) && subAtts.length > 0) {
@@ -407,7 +495,7 @@ export async function POST(req: Request) {
         }
       }
       if (imageUrls.length === 0) {
-        const singleSrc = mainAtt?.media?.image?.src || postContent?.full_picture;
+        const singleSrc = mainAtt?.media?.image?.src || mergedPost.full_picture;
         if (singleSrc) imageUrls.push(singleSrc);
       }
 
@@ -418,20 +506,16 @@ export async function POST(req: Request) {
       }
 
       if (imageHashes.length > 0) {
-        for (const ctaType of ['MESSAGE_PAGE', 'SEND_MESSAGE']) {
-          const ctaObj = {
-            type: ctaType,
-            value: { app_destination: 'MESSENGER' },
-          };
+        for (const ctaObj of ctaCandidates) {
           const linkData: Record<string, any> = {
             message: postMessage,
-            link: pageUrl,
+            link: origLink,
             call_to_action: ctaObj,
           };
 
           if (imageHashes.length >= 2) {
             linkData.child_attachments = imageHashes.map((hash, idx) => ({
-              link: pageUrl,
+              link: origLink,
               name: headlineBase || `ផលិតផលទី ${idx + 1}`,
               image_hash: hash,
               call_to_action: ctaObj,
@@ -444,7 +528,8 @@ export async function POST(req: Request) {
           const imgAttempt = await tryCreateCreativeAndAd({
             name: `Native Creative - ${adBaseName} ${Date.now()}`,
             object_story_spec: {
-              page_id: origPageId,
+              page_id: adSetPageId,
+              ...igActorFields,
               link_data: linkData,
             },
           });
@@ -464,14 +549,14 @@ export async function POST(req: Request) {
         try {
           const darkParams = new URLSearchParams();
           darkParams.append('published', 'false');
-          darkParams.append('access_token', pageToken);
+          darkParams.append('access_token', adSetPageToken);
           darkParams.append(
             'call_to_action',
-            JSON.stringify({ type: 'MESSAGE_PAGE', value: { page: origPageId } })
+            JSON.stringify({ type: 'MESSAGE_PAGE', value: { page: adSetPageId } })
           );
           darkParams.append('message', postMessage);
 
-          const darkRes = await fetch(`https://graph.facebook.com/v18.0/${origPageId}/feed`, {
+          const darkRes = await fetch(`https://graph.facebook.com/v18.0/${adSetPageId}/feed`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: darkParams.toString(),
@@ -495,19 +580,23 @@ export async function POST(req: Request) {
         } catch {}
       }
 
-      // ឃ) Fallback ចុងក្រោយបំផុតតាម object_story_id ធម្មតា
-      const finalPlain = await tryCreateCreativeAndAd({
-        name: `Fallback Creative - ${adBaseName} ${Date.now()}`,
-        object_story_id: fullStoryId,
-      });
-      if (finalPlain.ok) {
-        return NextResponse.json({
-          success: true,
-          adId: finalPlain.adId,
-          message: 'Ad duplicated successfully!',
+      // ឃ) Fallback ចុងក្រោយតាម object_story_id ធម្មតា (ដោយមិនជាន់ពីលើ lastError ពិតរបស់ Native Creative ទេ)
+      if (samePageAsAdSet) {
+        const finalPlain = await tryCreateCreativeAndAd({
+          name: `Fallback Creative - ${adBaseName} ${Date.now()}`,
+          object_story_id: fullStoryId,
         });
+        if (finalPlain.ok) {
+          return NextResponse.json({
+            success: true,
+            adId: finalPlain.adId,
+            message: 'Ad duplicated successfully!',
+          });
+        }
+        if (!lastError) {
+          lastError = finalPlain.error;
+        }
       }
-      lastError = finalPlain.error || lastError;
 
       const rawErrMsg =
         lastError?.error_user_msg ||
