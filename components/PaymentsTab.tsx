@@ -459,16 +459,6 @@ export default function PaymentsTab({
                 </button>
               </div>
 
-              {/* 3. ប៊ូតុងចម្លងលេខគណនី ABA */}
-              <button
-                type="button"
-                onClick={handleCopyAba}
-                className="w-full py-2 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1.5 border border-blue-200 dark:border-blue-900 cursor-pointer"
-              >
-                <span>📋</span>
-                <span>{isCopiedAba ? "✅ បានចម្លងលេខ ABA 010 72 30 80 រួចរាល់!" : "ចម្លងលេខគណនី ABA (010 72 30 80)"}</span>
-              </button>
-
               <button
                 type="button"
                 disabled={isVerifyingKHQR}
