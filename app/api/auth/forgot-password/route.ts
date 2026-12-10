@@ -35,12 +35,17 @@ export async function POST(request: Request) {
     }
 
     const requestUrl = new URL(request.url);
-    const host = request.headers.get('host') || requestUrl.host;
+    const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host') || requestUrl.host;
     const proto =
       request.headers.get('x-forwarded-proto') ||
       requestUrl.protocol.replace(':', '') ||
       'https';
-    const origin = `${proto}://${host}`;
+    const detectedOrigin = `${proto}://${forwardedHost}`;
+    const origin =
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      (detectedOrigin.includes('localhost') || detectedOrigin.includes('127.0.0.1')
+        ? 'https://www.1clickboostads.com'
+        : detectedOrigin);
 
     // កំណត់សុពលភាពខ្លី ១៥ នាទីក្នុង app_metadata (ប្រសិនបើរកឃើញ User ក្នុងប្រព័ន្ធ)
     try {

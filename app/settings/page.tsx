@@ -26,9 +26,25 @@ export default function SettingsPage() {
       const searchParams = new URLSearchParams(window.location.search);
       const tokenHash = searchParams.get("token_hash");
       const typeParam = searchParams.get("type");
+      const modeParam = searchParams.get("mode");
       const codeParam = searchParams.get("code");
 
-      if (window.location.hash.includes("type=recovery") || typeParam === "recovery") {
+      if (
+        window.location.hash.includes("error_code=otp_expired") ||
+        sessionStorage.getItem("sb_recovery_expired") === "1"
+      ) {
+        sessionStorage.removeItem("sb_recovery_expired");
+        sessionStorage.removeItem("sb_recovery_mode");
+        router.replace("/login?reset_error=expired");
+        return;
+      }
+
+      if (
+        window.location.hash.includes("type=recovery") ||
+        typeParam === "recovery" ||
+        modeParam === "recovery" ||
+        sessionStorage.getItem("sb_recovery_mode") === "1"
+      ) {
         setIsRecoveryFlow(true);
       }
 
@@ -139,6 +155,9 @@ export default function SettingsPage() {
       }
 
       setMsg({ text: "✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!", type: "success" });
+      if (typeof window !== "undefined") {
+        sessionStorage.removeItem("sb_recovery_mode");
+      }
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");

@@ -1486,6 +1486,28 @@ export default function Home() {
 
     const verifyAndMaintainSession = async () => {
       try {
+        // ០. បើអតិថិជនចុច Email Reset Password Link ហើយធ្លាក់មកទំព័រដើម ត្រូវបញ្ជូនទៅ /settings ឬ /login ភ្លាមៗ
+        if (typeof window !== "undefined") {
+          if (
+            window.location.hash.includes("error_code=otp_expired") ||
+            sessionStorage.getItem("sb_recovery_expired") === "1"
+          ) {
+            sessionStorage.removeItem("sb_recovery_expired");
+            sessionStorage.removeItem("sb_recovery_mode");
+            window.location.replace("/login?reset_error=expired");
+            return;
+          }
+          if (
+            window.location.hash.includes("type=recovery") ||
+            sessionStorage.getItem("sb_recovery_mode") === "1"
+          ) {
+            // រង់ចាំបន្តិចឱ្យ Supabase ចាប់យក Session ពី Hash រួចបញ្ជូនទៅ /settings?mode=recovery
+            await supabase.auth.getSession();
+            window.location.replace(`/settings?mode=recovery${window.location.hash || ""}`);
+            return;
+          }
+        }
+
         // ១. ឆែកមើល Session ដំបូងតាមរយៈ Supabase Auth
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {

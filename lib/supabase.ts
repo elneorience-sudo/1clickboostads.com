@@ -3,6 +3,23 @@ import { createClient } from '@supabase/supabase-js';
 export const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ktffbvofphhstlnjgjjo.supabase.co';
 export const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_cWumcarcxCV4weKVJdHQ3w_0WwLj6sd';
 
+// ចាប់យកសញ្ញា Email Password Recovery មុនពេល Supabase លុប URL Hash (#access_token=...&type=recovery)
+if (typeof window !== 'undefined' && window.location.hash) {
+  if (window.location.hash.includes('type=recovery')) {
+    try {
+      sessionStorage.setItem('sb_recovery_mode', '1');
+    } catch {}
+  }
+  if (
+    window.location.hash.includes('error_code=otp_expired') ||
+    window.location.hash.includes('error=access_denied')
+  ) {
+    try {
+      sessionStorage.setItem('sb_recovery_expired', '1');
+    } catch {}
+  }
+}
+
 // Client-safe Supabase client with persistent 30-day session storage & automatic background token refresh
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {

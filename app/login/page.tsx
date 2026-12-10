@@ -61,6 +61,22 @@ export default function LoginPage() {
     let isMounted = true;
 
     const checkAndRestoreSession = async () => {
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        if (
+          params.get("reset_error") === "expired" ||
+          window.location.hash.includes("error_code=otp_expired")
+        ) {
+          sessionStorage.removeItem("sb_recovery_expired");
+          setIsForgotMode(true);
+          setForgotMsg({
+            text: "លិង្កប្ដូរលេខសម្ងាត់នេះបានផុតកំណត់ ឬត្រូវបានចុចម្ដងរួចហើយ! សូមបញ្ចូលអ៊ីមែលដើម្បីស្នើសុំលិង្កថ្មីម្ដងទៀត។",
+            type: "error",
+          });
+          return;
+        }
+      }
+
       try {
         // ១. ពិនិត្យមើលថាតើមាន Session ស្រាប់ក្នុង Supabase Auth ឬទេ
         const { data: { session } } = await supabase.auth.getSession();
