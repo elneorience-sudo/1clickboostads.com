@@ -380,8 +380,12 @@ export default function PaymentsTab({
                 <strong className="text-slate-900 dark:text-white">SENG SOVEASNA</strong>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-500">ABA Account:</span>
+                <span className="text-slate-500">ABA (USD $):</span>
                 <strong className="text-blue-600 dark:text-blue-400 font-mono">010 72 30 80</strong>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">ABA (KHR ៛):</span>
+                <strong className="text-emerald-600 dark:text-emerald-400 font-mono">004 500 394</strong>
               </div>
               <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700">
                 <span className="text-slate-500">ចំនួនទឹកប្រាក់:</span>
