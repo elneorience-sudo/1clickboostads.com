@@ -17,8 +17,11 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
     else if (typeof window !== 'undefined') window.alert(msg);
   };
   // Password states
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordStatusMsg, setPasswordStatusMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Client Telegram Notification states
   const [telegramChatId, setTelegramChatId] = useState("");
@@ -434,42 +437,114 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           </div>
         </div>
 
+        {passwordStatusMsg && (
+          <div className={`mb-4 p-3 rounded-xl text-xs font-semibold border animate-in fade-in duration-200 ${
+            passwordStatusMsg.type === 'success'
+              ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+              : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800 text-red-800 dark:text-red-300'
+          }`}>
+            {passwordStatusMsg.text}
+          </div>
+        )}
+
         <form onSubmit={async (e) => {
           e.preventDefault();
+          setPasswordStatusMsg(null);
           const form = e.currentTarget;
+          const currentPass = (form.elements.namedItem('currentPass') as HTMLInputElement).value;
           const newPass = (form.elements.namedItem('newPass') as HTMLInputElement).value;
           const confirmPass = (form.elements.namedItem('confirmPass') as HTMLInputElement).value;
 
+          if (!currentPass) {
+            const errText = "❌ សូមបញ្ចូលលេខសម្ងាត់បច្ចុប្បន្នរបស់អ្នកជាមុនសិន!";
+            setPasswordStatusMsg({ text: errText, type: 'error' });
+            notify(errText, "error");
+            return;
+          }
           if (newPass !== confirmPass) {
-            notify("❌ លេខសម្ងាត់ថ្មី និងការបញ្ជាក់មិនដូចគ្នាទេ!", "error");
+            const errText = "❌ លេខសម្ងាត់ថ្មី និងការបញ្ជាក់មិនដូចគ្នាទេ!";
+            setPasswordStatusMsg({ text: errText, type: 'error' });
+            notify(errText, "error");
             return;
           }
           if (newPass.length < 6) {
-            notify("❌ លេខសម្ងាត់ថ្មីត្រូវមានយ៉ាងហោចណាស់ ៦ តួអក្សរ!", "error");
+            const errText = "❌ លេខសម្ងាត់ថ្មីត្រូវមានយ៉ាងហោចណាស់ ៦ តួអក្សរ!";
+            setPasswordStatusMsg({ text: errText, type: 'error' });
+            notify(errText, "error");
+            return;
+          }
+          if (currentPass === newPass) {
+            const errText = "❌ លេខសម្ងាត់ថ្មីមិនអាចដូចគ្នានឹងលេខសម្ងាត់ចាស់បានទេ!";
+            setPasswordStatusMsg({ text: errText, type: 'error' });
+            notify(errText, "error");
             return;
           }
 
+          setIsChangingPassword(true);
           try {
-            const { error } = await supabase.auth.updateUser({ password: newPass });
-            if (error) throw error;
+            const res = await authFetch('/api/auth/change-password', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                currentPassword: currentPass,
+                newPassword: newPass,
+              }),
+            });
+            const data = await res.json();
+
+            if (!res.ok || !data.success) {
+              const errMsg = "❌ " + (data.error || "បរាជ័យក្នុងការប្ដូរលេខសម្ងាត់!");
+              setPasswordStatusMsg({ text: errMsg, type: 'error' });
+              notify(errMsg, "error");
+              return;
+            }
 
             if (typeof window !== "undefined" && localStorage.getItem("remembered_password")) {
               localStorage.setItem("remembered_password", newPass);
             }
 
-            notify("✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!", "success");
+            const okMsg = "✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!";
+            setPasswordStatusMsg({ text: okMsg, type: 'success' });
+            notify(okMsg, "success");
             form.reset();
           } catch (err: any) {
-            notify("❌ បរាជ័យ: " + err.message, "error");
+            const errMsg = "❌ បរាជ័យ: " + (err.message || "មានបញ្ហាតភ្ជាប់ទៅ Server");
+            setPasswordStatusMsg({ text: errMsg, type: 'error' });
+            notify(errMsg, "error");
+          } finally {
+            setIsChangingPassword(false);
           }
         }} className="space-y-4 text-xs">
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">លេខសម្ងាត់ថ្មី</label>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">លេខសម្ងាត់បច្ចុប្បន្ន (Current Password)</label>
+            <div className="relative">
+              <input
+                type={showCurrentPassword ? "text" : "password"}
+                name="currentPass"
+                autoComplete="current-password"
+                required
+                placeholder="វាយលេខសម្ងាត់ចាស់របស់អ្នក"
+                className={`w-full px-3.5 py-2.5 pr-10 border rounded-xl text-sm outline-none focus:border-blue-500 font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-base cursor-pointer select-none"
+                title={showCurrentPassword ? "លាក់លេខសម្ងាត់" : "បង្ហាញលេខសម្ងាត់"}
+              >
+                {showCurrentPassword ? "👁️‍🗨️" : "👁️"}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">លេខសម្ងាត់ថ្មី (New Password)</label>
             <div className="relative">
               <input
                 type={showNewPassword ? "text" : "password"}
                 name="newPass"
+                autoComplete="new-password"
                 required
                 placeholder="••••••••"
                 className={`w-full px-3.5 py-2.5 pr-10 border rounded-xl text-sm outline-none focus:border-blue-500 font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
@@ -486,11 +561,12 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">បញ្ជាក់លេខសម្ងាត់ថ្មី</label>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">បញ្ជាក់លេខសម្ងាត់ថ្មី (Confirm New Password)</label>
             <div className="relative">
               <input
                 type={showConfirmPassword ? "text" : "password"}
                 name="confirmPass"
+                autoComplete="new-password"
                 required
                 placeholder="••••••••"
                 className={`w-full px-3.5 py-2.5 pr-10 border rounded-xl text-sm outline-none focus:border-blue-500 font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
@@ -508,9 +584,10 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
 
           <button
             type="submit"
-            className="w-full py-3 bg-[#1877F2] hover:bg-blue-600 text-white font-bold rounded-xl text-sm transition shadow-md cursor-pointer"
+            disabled={isChangingPassword}
+            className="w-full py-3 bg-[#1877F2] hover:bg-blue-600 text-white font-bold rounded-xl text-sm transition shadow-md cursor-pointer disabled:opacity-50"
           >
-            ✓ រក្សាទុកលេខសម្ងាត់ថ្មី
+            {isChangingPassword ? "កំពុងផ្ទៀងផ្ទាត់ និងរក្សាទុក..." : "✓ រក្សាទុកលេខសម្ងាត់ថ្មី"}
           </button>
         </form>
       </div>

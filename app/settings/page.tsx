@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, authFetch } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -13,25 +13,29 @@ export default function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPass, setShowCurrentPass] = useState(false);
   const [showPass, setShowPass] = useState(false);
+  const [isRecoveryFlow, setIsRecoveryFlow] = useState(false);
 
-  // ឆែកមើលថាតើ User បាន Login ឬยัง (គាំទ្រ Remember Me 30 ថ្ងៃ)
+  // ឆែកមើលថាតើ User បាន Login ឬចូលតាម Email Recovery Link
   useEffect(() => {
     let isMounted = true;
-    const checkUser = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-          if (!s && event === 'INITIAL_SESSION' && isMounted) {
-            router.push("/login");
-          }
-        });
-        return () => subscription.unsubscribe();
+    if (typeof window !== "undefined" && window.location.hash.includes("type=recovery")) {
+      setIsRecoveryFlow(true);
+    }
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+      if (!isMounted) return;
+      if (event === "PASSWORD_RECOVERY") {
+        setIsRecoveryFlow(true);
+      } else if (!s && event === "INITIAL_SESSION") {
+        router.push("/login");
       }
-    };
-    checkUser();
+    });
+
     return () => {
       isMounted = false;
+      subscription.unsubscribe();
     };
   }, [router]);
 
@@ -39,8 +43,13 @@ export default function SettingsPage() {
     e.preventDefault();
     setMsg({ text: "", type: "" });
 
+    if (!isRecoveryFlow && !currentPassword) {
+      setMsg({ text: "❌ សូមបញ្ចូលលេខសម្ងាត់បច្ចុប្បន្នរបស់អ្នកជាមុនសិន!", type: "error" });
+      return;
+    }
+
     if (newPassword !== confirmPassword) {
-      setMsg({ text: "❌ លേខសម្ងាត់ថ្មី និងការបញ្ជាក់លេខសម្ងាត់មិនដូចគ្នាទេ!", type: "error" });
+      setMsg({ text: "❌ លេខសម្ងាត់ថ្មី និងការបញ្ជាក់លេខសម្ងាត់មិនដូចគ្នាទេ!", type: "error" });
       return;
     }
 
@@ -49,17 +58,35 @@ export default function SettingsPage() {
       return;
     }
 
+    if (!isRecoveryFlow && currentPassword === newPassword) {
+      setMsg({ text: "❌ លេខសម្ងាត់ថ្មីមិនអាចដូចគ្នានឹងលេខសម្ងាត់ចាស់បានទេ!", type: "error" });
+      return;
+    }
+
     setLoading(true);
 
     try {
-      // ធ្វើការប្ដូរ Password តាមរយៈ Supabase Auth
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword
-      });
+      if (isRecoveryFlow) {
+        const { error } = await supabase.auth.updateUser({
+          password: newPassword,
+        });
+        if (error) throw error;
+      } else {
+        const res = await authFetch("/api/auth/change-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            currentPassword,
+            newPassword,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setMsg({ text: "❌ " + (data.error || "បរាជ័យក្នុងការប្ដូរលេខសម្ងាត់"), type: "error" });
+          return;
+        }
+      }
 
-      if (error) throw error;
-
-      // រក្សាទុកពាក្យសម្ងាត់ថ្មីក្នុង Remember Me (ប្រសិនបើមាន) — មិនរក្សាទុក Plaintext Password ក្នុង Database ទេ
       if (typeof window !== "undefined" && localStorage.getItem("remembered_password")) {
         localStorage.setItem("remembered_password", newPassword);
       }
@@ -68,7 +95,7 @@ export default function SettingsPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-
+      setIsRecoveryFlow(false);
     } catch (err: any) {
       setMsg({ text: "❌ បរាជ័យក្នុងការប្ដូរលេខសម្ងាត់: " + (err.message || "សូមព្យាយាមម្ដងទៀត"), type: "error" });
     } finally {
@@ -115,6 +142,30 @@ export default function SettingsPage() {
           )}
 
           <form onSubmit={handleChangePassword} className="space-y-4">
+            {!isRecoveryFlow && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1 uppercase">លេខសម្ងាត់បច្ចុប្បន្ន (Current Password)</label>
+                <div className="relative">
+                  <input
+                    type={showCurrentPass ? "text" : "password"}
+                    required
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="វាយលេខសម្ងាត់ចាស់របស់អ្នក"
+                    className="w-full px-3.5 py-3 pr-10 border border-slate-300 rounded-xl text-sm outline-none focus:border-blue-500 text-slate-900 font-medium bg-slate-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPass(!showCurrentPass)}
+                    className="absolute right-3 top-3.5 text-slate-500 hover:text-slate-700 text-sm font-bold cursor-pointer"
+                  >
+                    {showCurrentPass ? "🙈" : "👁️"}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1 uppercase">លេខសម្ងាត់ថ្មី (New Password)</label>
               <div className="relative">
