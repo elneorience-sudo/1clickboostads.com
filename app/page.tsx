@@ -13804,6 +13804,7 @@ const handleOpenDuplicateModal = () => {
 
       {/* 🎯 Smart Ad Rules Modal (ច្បាប់បិទ Ad ស្វ័យប្រវត្តិកុំឱ្យខាតលុយ) */}
       <SmartRulesModal
+        lang={lang}
         isOpen={isSmartRulesModalOpen}
         onClose={() => setIsSmartRulesModalOpen(false)}
         theme={theme}

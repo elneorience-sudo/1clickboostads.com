@@ -19,6 +19,7 @@ interface SmartRulesModalProps {
   selectedAdAccount: string;
   showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
   onRulesTriggered?: () => void;
+  lang?: 'kh' | 'en';
 }
 
 export const DEFAULT_SMART_RULES_CONFIG: SmartRuleConfig = {
@@ -173,7 +174,7 @@ export default function SmartRulesModal({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg sm:text-xl font-black tracking-tight">
-                  Smart Ad Rules (ច្បាប់ការពារខាតលុយ)
+                  {lang === 'kh' ? 'ច្បាប់ការពារខាតលុយ' : 'Smart Ad Rules'}
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
                   Killer Feature
@@ -211,7 +212,7 @@ export default function SmartRulesModal({
               <span className="text-2xl">{config.enabled ? '🛡️' : '⚪'}</span>
               <div>
                 <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                  ដំណើរការប្រព័ន្ធការពារខាតលុយស្វ័យប្រវត្តិ (Master Guard)
+                  {lang === 'kh' ? 'ដំណើរការប្រព័ន្ធការពារខាតលុយស្វ័យប្រវត្តិ' : 'Enable Auto-Protection (Master Guard)'}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {config.enabled ? 'ប្រព័ន្ធកំពុងដំណើរការតាមដានរៀងរាល់ ១៥ នាទី និងផ្ញើសារប្រាប់តាម Telegram' : 'ប្រព័ន្ធការពារកំពុងបិទផ្អាក'}
@@ -239,7 +240,7 @@ export default function SmartRulesModal({
                 <span className="text-lg">🛑</span>
                 <div>
                   <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                    ច្បាប់ទី ១: បិទ Ad ពេលស៊ីលុយអត់សារ (Zero-Message Guard)
+                    {lang === 'kh' ? 'ច្បាប់ទី ១៖ បិទ Ad ពេលស៊ីលុយអត់សារ' : 'Rule 1: Zero-Message Guard'}
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     ការពារកុំឱ្យស៊ីលុយឥតប្រយោជន៍ពេលគេងយប់។ ប្រសិនបើ Ad ចំណាយដល់កំណត់ហើយគ្មានអ្នកឆាតទាល់តែសោះ (0 Messages) ➡️ ផ្អាក (Pause) ភ្លាម!
@@ -303,7 +304,7 @@ export default function SmartRulesModal({
               <span className="text-lg">📈</span>
               <div className="flex-1">
                 <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                  ច្បាប់ទី ២: គ្រប់គ្រងថ្លៃដើមសារឡើងខ្ពស់ (High CPA Guard)
+                  {lang === 'kh' ? 'ច្បាប់ទី ២៖ គ្រប់គ្រងថ្លៃដើមសារឡើងខ្ពស់' : 'Rule 2: High CPA Guard'}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   ប្រសិនបើថ្លៃក្នុងមួយសារ (CPA) ឡើងលើសពីកម្រិតកំណត់ ➡️ អនុវត្តសកម្មភាពដែលអ្នកបានជ្រើសរើសដើម្បីកាត់បន្ថយការខាតបង់។
@@ -423,7 +424,7 @@ export default function SmartRulesModal({
                 </>
               ) : (
                 <>
-                  <span>⚡ ត្រួតពិនិត្យ Ad ឥឡូវនេះ</span>
+                  <span>⚡ {lang === 'kh' ? 'ត្រួតពិនិត្យ Ad ឥឡូវនេះ' : 'Scan Ads Now'}</span>
                 </>
               )}
             </button>
@@ -499,7 +500,7 @@ export default function SmartRulesModal({
               theme === 'dark' ? 'border-slate-800 text-slate-400 hover:bg-[#161B22]' : 'border-slate-300 text-slate-600 hover:bg-slate-100'
             }`}
           >
-            បោះបង់
+            {lang === 'kh' ? 'បោះបង់' : 'Cancel'}
           </button>
           
           <button
@@ -507,7 +508,7 @@ export default function SmartRulesModal({
             onClick={handleSave}
             className="btn-futuristic btn-shimmer px-6 py-2.5 rounded-xl font-black text-xs cursor-pointer shadow-lg"
           >
-            💾 រក្សាទុកការកំណត់ Smart Rules
+            💾 {lang === 'kh' ? 'រក្សាទុកការកំណត់' : 'Save Smart Rules'}
           </button>
         </div>
 
