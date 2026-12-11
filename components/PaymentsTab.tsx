@@ -13,6 +13,7 @@ interface PaymentsTabProps {
   fetchClients: () => void;
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
   onPaymentSuccess?: () => void;
+  lang?: 'kh' | 'en';
 }
 
 export default function PaymentsTab({
@@ -23,6 +24,7 @@ export default function PaymentsTab({
   clients,
   fetchClients,
   showToast,
+  lang = 'kh',
   onPaymentSuccess,
 }: PaymentsTabProps) {
   const [payMethod, setPayMethod] = useState<'khqr' | 'slip'>('khqr');
