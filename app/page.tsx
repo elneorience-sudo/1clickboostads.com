@@ -8011,14 +8011,14 @@ const handleOpenDuplicateModal = () => {
                     </div>
                   </div>
 
-                  {/* --- ៣. Ad Setup & Conversations Card (រួមបញ្ចូលគ្នា) --- */}
+                  {/* --- {lang === 'kh' ? '៣. ការរៀបចំការផ្សាយ' : '3. Ad Setup & Conversations'} Card (រួមបញ្ចូលគ្នា) --- */}
                   <div className={`p-6 rounded-2xl shadow-sm border flex flex-col gap-5 w-full min-w-0 transition-colors ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
                     <h3 className={`font-bold border-b pb-3 flex items-center gap-2 text-[15px] ${theme === 'dark' ? 'border-slate-700 text-white' : 'border-slate-200 text-slate-800'}`}>
-                      <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🖼️</span> ៣. Ad Setup & Conversations
+                      <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🖼️</span> {lang === 'kh' ? '៣. ការរៀបចំការផ្សាយ' : '3. Ad Setup & Conversations'}
                     </h3>
 
                     <div>
-                      <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Ad name (ឈ្មោះការផ្សាយ)</label>
+                      <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>{lang === 'kh' ? 'ឈ្មោះការផ្សាយ' : 'Ad Name'}</label>
                       <input type="text" value={adName} onChange={(e) => saveParam("adName", e.target.value, setAdName)} className={`w-full border rounded-xl p-3 outline-none focus:border-blue-500 font-semibold ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} placeholder="New Engagement Ad" />
                     </div>
 
@@ -8129,7 +8129,7 @@ const handleOpenDuplicateModal = () => {
                           <div className="flex flex-wrap items-center gap-3 mb-2">
                             <button type="button" onClick={() => { setPostSelectionContext('create'); setIsPostMenuOpen(true); }} className="flex-1 btn-futuristic btn-shimmer rounded-xl py-3 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-md">
                               <span className="relative z-10 flex items-center gap-2">
-                                <span className="text-lg leading-none mb-0.5">📄</span> <span>ជ្រើសរើស Post (Select post)</span>
+                                <span className="text-lg leading-none mb-0.5">📄</span> <span>{lang === 'kh' ? 'ជ្រើសរើសផុស' : 'Select Post'}</span>
                               </span>
                             </button>
                             <button type="button" onClick={() => setIsCreatePostOpen(true)} className={`flex-1 border rounded-xl py-3 text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-all hover:-translate-y-0.5 active:translate-y-0 cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-[#4E4F50]' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
@@ -11339,7 +11339,7 @@ const handleOpenDuplicateModal = () => {
             {/* Body Content */}
             <div className="p-6 flex flex-col gap-6">
               <div>
-                <label className="block text-[14px] font-bold mb-2">Ad name (ឈ្មោះការផ្សាយ)</label>
+                <label className="block text-[14px] font-bold mb-2">{lang === 'kh' ? 'ឈ្មោះការផ្សាយ' : 'Ad Name'}</label>
                 <input type="text" value={duplicateAdName} onChange={(e) => setDuplicateAdName(e.target.value)} className={`w-full border rounded-xl p-3 outline-none focus:border-blue-500 font-semibold ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`} />
               </div>
 
@@ -12681,14 +12681,14 @@ const handleOpenDuplicateModal = () => {
 
               </div>
 
-              {/* --- ៣. Ad Setup & Conversations Card (រួមបញ្ចូលគ្នា) --- */}
+              {/* --- {lang === 'kh' ? '៣. ការរៀបចំការផ្សាយ' : '3. Ad Setup & Conversations'} Card (រួមបញ្ចូលគ្នា) --- */}
               <div className={`p-6 rounded-2xl shadow-sm border flex flex-col gap-5 w-full min-w-0 transition-colors ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
                 <h3 className={`font-bold border-b pb-3 flex items-center gap-2 text-[15px] ${theme === 'dark' ? 'border-slate-700 text-white' : 'border-slate-200 text-slate-800'}`}>
-                  <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🖼️</span> ៣. Ad Setup & Conversations
+                  <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🖼️</span> {lang === 'kh' ? '៣. ការរៀបចំការផ្សាយ' : '3. Ad Setup & Conversations'}
                 </h3>
 
                 <div>
-                  <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Ad name (ឈ្មោះការផ្សាយ)</label>
+                  <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>{lang === 'kh' ? 'ឈ្មោះការផ្សាយ' : 'Ad Name'}</label>
                   <input 
                     type="text" 
                     value={adName} 
@@ -12990,7 +12990,7 @@ const handleOpenDuplicateModal = () => {
               {/* 1. Ad Name (ឈ្មោះការផ្សាយ) */}
               <div>
                 <label className={`block font-bold mb-1.5 text-xs sm:text-[13px] ${theme === 'dark' ? 'text-slate-200' : 'text-slate-700'}`}>
-                  Ad name (ឈ្មោះការផ្សាយ)
+                  {lang === 'kh' ? 'ឈ្មោះការផ្សាយ' : 'Ad Name'}
                 </label>
                 <input 
                   type="text" 
@@ -13678,14 +13678,14 @@ const handleOpenDuplicateModal = () => {
 
               </div>
 
-              {/* --- ៣. Ad Setup & Conversations Card --- */}
+              {/* --- {lang === 'kh' ? '៣. ការរៀបចំការផ្សាយ' : '3. Ad Setup & Conversations'} Card --- */}
               <div className={`p-6 rounded-2xl shadow-sm border flex flex-col gap-5 w-full min-w-0 transition-colors ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
                 <h3 className={`font-bold border-b pb-3 flex items-center gap-2 text-[15px] ${theme === 'dark' ? 'border-slate-700 text-white' : 'border-slate-200 text-slate-800'}`}>
-                  <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🖼️</span> ៣. Ad Setup & Conversations
+                  <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🖼️</span> {lang === 'kh' ? '៣. ការរៀបចំការផ្សាយ' : '3. Ad Setup & Conversations'}
                 </h3>
 
                 <div>
-                  <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Ad name (ឈ្មោះការផ្សាយ)</label>
+                  <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>{lang === 'kh' ? 'ឈ្មោះការផ្សាយ' : 'Ad Name'}</label>
                   <input 
                     type="text" 
                     value={adName} 
