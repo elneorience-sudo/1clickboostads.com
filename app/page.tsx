@@ -15,20 +15,42 @@ import RecoveryPasswordModal from "@/components/RecoveryPasswordModal";
 
 const translations = {
   kh: {
+    mainMenu: "MAIN MENU",
+    toolsSuite: "TOOLS & SUITE",
     createCampaign: "បង្កើតយុទ្ធនាការ",
     manageCampaign: "គ្រប់គ្រងយុទ្ធនាការ",
     aiCopywriter: "AI Copywriter",
     subscriptions: "គ្រប់គ្រងអតិថិជន",
-    settings: "ការកំណត់ (Settings)",
+    telegramBot: "ភ្ជាប់ Telegram Bot",
+    smartRulesDesc: "ការពារខាតលុយ 24/7",
+    settings: "កំណត់ Setting",
+    payments: "ការទូទាត់ Payment",
+    changePassword: "ប្ដូរលេខសម្ងាត់",
     logout: "Logout ចេញពីប្រព័ន្ធ",
+    syncNow: "Sync Data ភ្លាមៗ",
+    renewNow: "បន្តកញ្ចប់ឥឡូវនេះ →",
+    createShort: "បង្កើត",
+    manageShort: "គ្រប់គ្រង",
+    languageLabel: "ភាសា (Language)",
   },
   en: {
+    mainMenu: "MAIN MENU",
+    toolsSuite: "TOOLS & SUITE",
     createCampaign: "Create Campaign",
     manageCampaign: "Manage Campaigns",
     aiCopywriter: "AI Copywriter",
     subscriptions: "Manage Subscriptions",
+    telegramBot: "Connect Telegram Bot",
+    smartRulesDesc: "24/7 Loss Protection",
     settings: "Settings",
+    payments: "Payments",
+    changePassword: "Change Password",
     logout: "Logout",
+    syncNow: "Sync Data",
+    renewNow: "Renew Now →",
+    createShort: "Create",
+    manageShort: "Manage",
+    languageLabel: "Language",
   }
 };
 
@@ -1822,6 +1844,21 @@ export default function Home() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [lang, setLang] = useState<'kh' | 'en'>('kh');
   const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const savedLang = localStorage.getItem('app_lang');
+    if (savedLang === 'en' || savedLang === 'kh') {
+      setLang(savedLang);
+    }
+  }, []);
+
+  const handleChangeLang = (newLang: 'kh' | 'en') => {
+    setLang(newLang);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('app_lang', newLang);
+    }
+  };
 
   
 
@@ -5345,8 +5382,23 @@ const handleOpenDuplicateModal = () => {
             className="btn-futuristic-indigo btn-shimmer px-3 sm:px-4 h-[44px] rounded-xl text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 shadow-md shrink-0 transition-all hover:scale-105 active:scale-95 disabled:opacity-70"
           >
             <span className={`text-base inline-block ${isSyncingData ? 'animate-spin' : ''}`}>🔄</span>
-            <span className="hidden sm:inline font-black">Sync Data ភ្លាមៗ</span>
+            <span className="hidden sm:inline font-black">{t.syncNow}</span>
             <span className="inline sm:hidden font-black">Sync</span>
+          </button>
+
+          {/* 🌐 ប៊ូតុងប្តូរភាសា (ខ្មែរ / English) */}
+          <button
+            type="button"
+            onClick={() => handleChangeLang(lang === 'kh' ? 'en' : 'kh')}
+            title={lang === 'kh' ? 'ប្តូរទៅភាសាអង់គ្លេស (Switch to English)' : 'Switch to Khmer (ប្តូរទៅភាសាខ្មែរ)'}
+            className={`h-[44px] px-2.5 sm:px-3 rounded-xl border text-xs font-black flex items-center gap-1.5 cursor-pointer shrink-0 transition-all hover:scale-105 active:scale-95 ${
+              theme === 'dark'
+                ? 'bg-[#161B22]/80 border-slate-700 text-slate-100 hover:border-indigo-500/60'
+                : 'bg-white/80 border-slate-200 text-slate-800 hover:border-indigo-400/60 shadow-xs'
+            }`}
+          >
+            <span>{lang === 'kh' ? '🇰🇭' : '🇺🇸'}</span>
+            <span className="hidden sm:inline">{lang === 'kh' ? 'ខ្មែរ' : 'EN'}</span>
           </button>
 
 
@@ -5364,11 +5416,17 @@ const handleOpenDuplicateModal = () => {
           <div className="flex items-center gap-2 text-center sm:text-left">
             <span className="text-base">{clientExpiryDaysLeft <= 0 ? '🚨' : '⚠️'}</span>
             <span>
-              {clientExpiryDaysLeft < 0
-                ? `គណនីរបស់អ្នកបានផុតកំណត់សេវា (${Math.abs(clientExpiryDaysLeft)} ថ្ងៃមុន) ហើយ! សូមបន្តកញ្ចប់ដើម្បីប្រើប្រាស់មុខងារ Boost បន្តទៀត។`
-                : clientExpiryDaysLeft === 0
-                ? 'គណនីរបស់អ្នកនឹងផុតកំណត់នៅថ្ងៃនេះ! សូមបន្តកញ្ចប់ដើម្បីកុំឲ្យរអាក់រអួល។'
-                : `គណនីរបស់អ្នកនៅសល់ ${clientExpiryDaysLeft} ថ្ងៃទៀតផុតកំណត់ សូមបន្តកញ្ចប់ដើម្បីកុំឲ្យរអាក់រអួល។`}
+              {lang === 'kh'
+                ? clientExpiryDaysLeft < 0
+                  ? `គណនីរបស់អ្នកបានផុតកំណត់សេវា (${Math.abs(clientExpiryDaysLeft)} ថ្ងៃមុន) ហើយ! សូមបន្តកញ្ចប់ដើម្បីប្រើប្រាស់មុខងារ Boost បន្តទៀត។`
+                  : clientExpiryDaysLeft === 0
+                  ? 'គណនីរបស់អ្នកនឹងផុតកំណត់នៅថ្ងៃនេះ! សូមបន្តកញ្ចប់ដើម្បីកុំឲ្យរអាក់រអួល។'
+                  : `គណនីរបស់អ្នកនៅសល់ ${clientExpiryDaysLeft} ថ្ងៃទៀតផុតកំណត់ សូមបន្តកញ្ចប់ដើម្បីកុំឲ្យរអាក់រអួល។`
+                : clientExpiryDaysLeft < 0
+                  ? `Your subscription expired ${Math.abs(clientExpiryDaysLeft)} day(s) ago! Please renew to continue boosting.`
+                  : clientExpiryDaysLeft === 0
+                  ? 'Your subscription expires today! Please renew to avoid interruption.'
+                  : `Your subscription expires in ${clientExpiryDaysLeft} day(s). Please renew to avoid interruption.`}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -5380,7 +5438,7 @@ const handleOpenDuplicateModal = () => {
                   : 'bg-amber-600 hover:bg-amber-700'
               }`}
             >
-              បន្តកញ្ចប់ឥឡូវនេះ →
+              {t.renewNow}
             </button>
             <button
               onClick={() => {
@@ -5591,7 +5649,7 @@ const handleOpenDuplicateModal = () => {
               </div>
 
               <span className={`text-[13.5px] truncate ${activeTab === "TELEGRAM" ? "font-black" : "font-semibold"}`}>
-                ភ្ជាប់ Telegram Bot
+                {t.telegramBot}
               </span>
             </button>
 
@@ -5614,7 +5672,7 @@ const handleOpenDuplicateModal = () => {
                   </span>
                   <span className="text-[9.5px] text-emerald-500 font-bold flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    ការពារខាតលុយ 24/7
+                    {t.smartRulesDesc}
                   </span>
                 </div>
               </div>
@@ -5656,7 +5714,7 @@ const handleOpenDuplicateModal = () => {
                     </svg>
                   </div>
                   <span className={`text-[13.5px] truncate ${activeTab === "PAYMENTS" || activeTab === "SETTINGS" ? "font-black" : "font-semibold"}`}>
-                    កំណត់ Setting
+                    {t.settings}
                   </span>
                 </div>
                 <span className={`text-xs transform transition-transform duration-200 text-slate-400 ${showSettingSubTabs ? 'rotate-180' : ''}`}>
@@ -5681,7 +5739,7 @@ const handleOpenDuplicateModal = () => {
                       <rect x="2" y="5" width="20" height="14" rx="2"/>
                       <line x1="2" y1="10" x2="22" y2="10"/>
                     </svg>
-                    <span>ការទូទាត់ Payment</span>
+                    <span>{t.payments}</span>
                   </button>
 
                   {/* ទី២៖ ភ្ជាប់ Telegram */}
@@ -11495,7 +11553,7 @@ const handleOpenDuplicateModal = () => {
                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
                </svg>
             </div>
-            <span className={`text-[10px] tracking-tight font-bold ${activeTab === "CREATE" ? (theme === 'dark' ? 'text-white' : 'text-indigo-600') : 'opacity-70'}`}>បង្កើត</span>
+            <span className={`text-[10px] tracking-tight font-bold ${activeTab === "CREATE" ? (theme === 'dark' ? 'text-white' : 'text-indigo-600') : 'opacity-70'}`}>{t.createShort}</span>
          </button>
 
          {/* Tab 2: Manage */}
@@ -11515,7 +11573,7 @@ const handleOpenDuplicateModal = () => {
                  <line x1="6" y1="20" x2="6" y2="14"/>
                </svg>
             </div>
-            <span className={`text-[10px] tracking-tight font-bold ${activeTab === "MANAGE" ? (theme === 'dark' ? 'text-white' : 'text-indigo-600') : 'opacity-70'}`}>គ្រប់គ្រង</span>
+            <span className={`text-[10px] tracking-tight font-bold ${activeTab === "MANAGE" ? (theme === 'dark' ? 'text-white' : 'text-indigo-600') : 'opacity-70'}`}>{t.manageShort}</span>
          </button>
 
          {/* Tab 3: AI Copy */}
@@ -11593,7 +11651,7 @@ const handleOpenDuplicateModal = () => {
                               : (theme === 'dark' ? 'bg-[#0D1117] text-slate-200 hover:bg-[#1C2128] border border-slate-700' : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200')
                         }`}
                      >
-                        <span className="text-lg leading-none">💳</span> <span className="flex-1">ការទូទាត់ Payment</span>
+                        <span className="text-lg leading-none">💳</span> <span className="flex-1">{t.payments}</span>
                      </button>
                      
                      {/* 🌟 ៣. Change Password */}
@@ -11606,7 +11664,7 @@ const handleOpenDuplicateModal = () => {
                               : (theme === 'dark' ? 'bg-[#0D1117] text-slate-200 hover:bg-[#1C2128] border border-slate-700' : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200')
                         }`}
                      >
-                        <span className="text-lg leading-none">🔒</span> <span className="flex-1">Change Password</span>
+                        <span className="text-lg leading-none">🔒</span> <span className="flex-1">{t.changePassword}</span>
                      </button>
 
                      {/* 🌟 ៥. ភ្ជាប់ Telegram Bot */}
@@ -11619,8 +11677,40 @@ const handleOpenDuplicateModal = () => {
                               : (theme === 'dark' ? 'bg-[#0D1117] text-slate-200 hover:bg-[#1C2128] border border-slate-700' : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200')
                         }`}
                      >
-                        <span className="text-lg leading-none">🤖</span> <span className="flex-1">ភ្ជាប់ Telegram Bot</span>
+                        <span className="text-lg leading-none">🤖</span> <span className="flex-1">{t.telegramBot}</span>
                      </button>
+
+                     {/* 🌐 ប្តូរភាសា (ខ្មែរ / English) */}
+                     <div className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                        <span className="text-xs font-bold flex items-center gap-1.5">
+                           <span>🌐</span>
+                           <span>{lang === 'kh' ? 'ភាសា' : 'Language'}</span>
+                        </span>
+                        <div className="flex items-center gap-1">
+                           <button
+                              type="button"
+                              onClick={() => handleChangeLang('kh')}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                                 lang === 'kh'
+                                    ? 'bg-blue-600 text-white shadow-xs'
+                                    : (theme === 'dark' ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-200')
+                              }`}
+                           >
+                              🇰🇭 ខ្មែរ
+                           </button>
+                           <button
+                              type="button"
+                              onClick={() => handleChangeLang('en')}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                                 lang === 'en'
+                                    ? 'bg-blue-600 text-white shadow-xs'
+                                    : (theme === 'dark' ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-200')
+                              }`}
+                           >
+                              🇺🇸 EN
+                           </button>
+                        </div>
+                     </div>
 
                      <div className={`my-0.5 border-t ${theme === 'dark' ? 'border-slate-800' : 'border-slate-100'}`}></div>
                      
@@ -11634,7 +11724,7 @@ const handleOpenDuplicateModal = () => {
                               : 'bg-red-50 text-red-600 hover:bg-red-100 border-red-200'
                         }`}
                      >
-                        <span className="text-lg leading-none">🚪</span> <span className="flex-1">Log out ចេញពីប្រព័ន្ធ</span>
+                        <span className="text-lg leading-none">🚪</span> <span className="flex-1">{t.logout}</span>
                      </button>
 
                   </div>
