@@ -5392,21 +5392,6 @@ const handleOpenDuplicateModal = () => {
             <span className="inline sm:hidden font-black">Sync</span>
           </button>
 
-          {/* 🌐 ប៊ូតុងប្តូរភាសា (ខ្មែរ / English) */}
-          <button
-            type="button"
-            onClick={() => handleChangeLang(lang === 'kh' ? 'en' : 'kh')}
-            title={lang === 'kh' ? 'ប្តូរទៅភាសាអង់គ្លេស (Switch to English)' : 'Switch to Khmer (ប្តូរទៅភាសាខ្មែរ)'}
-            className={`h-[44px] px-2.5 sm:px-3 rounded-xl border text-xs font-black flex items-center gap-1.5 cursor-pointer shrink-0 transition-all hover:scale-105 active:scale-95 ${
-              theme === 'dark'
-                ? 'bg-[#161B22]/80 border-slate-700 text-slate-100 hover:border-indigo-500/60'
-                : 'bg-white/80 border-slate-200 text-slate-800 hover:border-indigo-400/60 shadow-xs'
-            }`}
-          >
-            <span>{lang === 'kh' ? '🇰🇭' : '🇺🇸'}</span>
-            <span className="hidden sm:inline">{lang === 'kh' ? 'ខ្មែរ' : 'EN'}</span>
-          </button>
-
 
 
         </div>
@@ -5782,6 +5767,40 @@ const handleOpenDuplicateModal = () => {
                   
                 </div>
               )}
+            </div>
+
+            {/* 🌐 ប្តូរភាសា (ខ្មែរ / English) */}
+            <div className={`w-full px-3 py-2 rounded-2xl border flex items-center justify-between gap-2 ${
+              theme === 'dark' ? 'bg-[#161B22]/80 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'
+            }`}>
+              <span className="text-xs font-bold flex items-center gap-1.5">
+                <span>🌐</span>
+                <span>{lang === 'kh' ? 'ភាសា' : 'Language'}</span>
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleChangeLang('kh')}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                    lang === 'kh'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : (theme === 'dark' ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-200')
+                  }`}
+                >
+                  🇰🇭 ខ្មែរ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeLang('en')}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                    lang === 'en'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : (theme === 'dark' ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-200')
+                  }`}
+                >
+                  🇺🇸 EN
+                </button>
+              </div>
             </div>
 
             {/* ប៊ូតុង Logout */}
