@@ -5564,37 +5564,6 @@ const handleOpenDuplicateModal = () => {
               </button>
             )}
 
-            {/* 5. Help Center */}
-            <button 
-              onClick={() => handleTabChange("HELP")}
-              className={`w-full text-left px-3.5 py-3 rounded-2xl transition-all flex items-center gap-3 cursor-pointer group relative overflow-hidden ${
-                activeTab === "HELP" 
-                  ? (theme === 'dark' 
-                      ? "bg-gradient-to-r from-blue-950/60 via-indigo-950/50 to-purple-950/40 border border-blue-500/40 text-white shadow-sm" 
-                      : "bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-purple-50/60 border border-blue-200 text-blue-950 shadow-xs") 
-                  : (theme === 'dark' ? "border border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-100" : "border border-transparent text-slate-600 hover:bg-slate-100/80 hover:text-slate-900")
-              }`}
-            >
-              {activeTab === "HELP" && (
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-6 rounded-r-full bg-gradient-to-b from-blue-500 via-indigo-500 to-purple-600 shadow-[0_0_10px_#3B82F6]"></span>
-              )}
-
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 ${
-                activeTab === "HELP"
-                  ? "bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-600 text-white shadow-md shadow-blue-500/25"
-                  : "bg-sky-500/10 text-sky-600 dark:bg-sky-500/20 dark:text-sky-400 group-hover:scale-110"
-              }`}>
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10"/>
-                  <polygon points="10 8 16 12 10 16 10 8"/>
-                </svg>
-              </div>
-
-              <span className={`text-[13.5px] truncate ${activeTab === "HELP" ? "font-black" : "font-semibold"}`}>
-                ជំនួយ & វីដេអូបង្រៀន
-              </span>
-            </button>
-
             {/* 6. Telegram Bot */}
             <button 
               onClick={() => handleTabChange("TELEGRAM")}
@@ -11638,19 +11607,6 @@ const handleOpenDuplicateModal = () => {
                         }`}
                      >
                         <span className="text-lg leading-none">🔒</span> <span className="flex-1">Change Password</span>
-                     </button>
-
-                     {/* 🌟 ៤. ជំនួយ & វីដេអូបង្រៀន */}
-                     <button
-                        type="button"
-                        onClick={() => { handleTabChange("HELP"); setIsMobileSettingsOpen(false); }}
-                        className={`flex items-center gap-3 px-4 py-3.5 rounded-xl text-[13.5px] font-bold transition-all text-left ${
-                           activeTab === 'HELP' 
-                              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md' 
-                              : (theme === 'dark' ? 'bg-[#0D1117] text-slate-200 hover:bg-[#1C2128] border border-slate-700' : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200')
-                        }`}
-                     >
-                        <span className="text-lg leading-none">🎓</span> <span className="flex-1">ជំនួយ & វីដេអូបង្រៀន</span>
                      </button>
 
                      {/* 🌟 ៥. ភ្ជាប់ Telegram Bot */}
