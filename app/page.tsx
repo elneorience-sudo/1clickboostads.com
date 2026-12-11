@@ -5859,7 +5859,7 @@ const handleOpenDuplicateModal = () => {
             {/* 🌟 ផ្ទាំងភ្ជាប់ Telegram Bot ទទួលការជូនដំណឹង (Telegram Tab) */}
             {/* ========================================================= */}
             {activeTab === "TELEGRAM" && (
-              <TelegramTab theme={theme} showToast={showToast} />
+              <TelegramTab theme={theme} showToast={showToast} lang={lang} />
             )}
 
             {/* ពេលចុចលើ tab ការទូទាត់ payment */}

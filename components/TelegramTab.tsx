@@ -6,9 +6,10 @@ import { authFetch } from '@/lib/supabase';
 interface TelegramTabProps {
   theme: 'light' | 'dark';
   showToast?: (msg: string, type: 'success' | 'error' | 'info') => void;
+  lang?: 'kh' | 'en';
 }
 
-export default function TelegramTab({ theme, showToast }: TelegramTabProps) {
+export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramTabProps) {
   const [telegramChatId, setTelegramChatId] = useState("");
   const [savedChatId, setSavedChatId] = useState<string | null>(null);
   const [alertDisapproved, setAlertDisapproved] = useState(true);
@@ -93,7 +94,7 @@ export default function TelegramTab({ theme, showToast }: TelegramTabProps) {
 
       setSavedChatId(cleanId);
       setStatusMsg({
-        text: "✅ បានរក្សាទុក Chat ID ជោគជ័យ! សូមចុចប៊ូតុង 'តេស្តផ្ញើសារ' ខាងក្រោមដើម្បីបញ្ជាក់ការតភ្ជាប់។",
+        text: "✅ បាន{lang === 'kh' ? 'រក្សាទុក Chat ID' : 'Save Chat ID'} ជោគជ័យ! សូមចុចប៊ូតុង 'តេស្តផ្ញើសារ' ខាងក្រោមដើម្បីបញ្ជាក់ការតភ្ជាប់។",
         type: 'success'
       });
       if (showToast) showToast("✅ បានរក្សាទុក Telegram Chat ID!", "success");
@@ -171,7 +172,7 @@ export default function TelegramTab({ theme, showToast }: TelegramTabProps) {
           </div>
           <div>
             <h1 className={`text-xl sm:text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
-              ភ្ជាប់ Telegram Bot ទទួលការជូនដំណឹងផ្ទាល់ខ្លួន
+              {lang === 'kh' ? 'ភ្ជាប់តេឡេក្រាម ទទួលការជូនដំណឹងផ្ទាល់ខ្លួន' : 'Connect Telegram Bot for Personal Alerts'}
             </h1>
             <p className={`text-xs sm:text-sm mt-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
               Bot ផ្លូវការ: <strong className="text-sky-600 dark:text-sky-400">@oneclickboostads_bot</strong> (1Click Boost Ads Bot)
@@ -194,7 +195,7 @@ export default function TelegramTab({ theme, showToast }: TelegramTabProps) {
       {/* Guide Box (ជំហានងាយៗ ២ ជំហាន) */}
       <div className={`p-5 rounded-2xl border mb-6 text-xs leading-relaxed space-y-3 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700 text-slate-300' : 'bg-gradient-to-r from-sky-50 to-blue-50 border-sky-200 text-slate-800'}`}>
         <h3 className="font-bold text-sm text-sky-800 dark:text-sky-400 flex items-center gap-2">
-          <span>💡</span> <span>ជំហានងាយៗ ២ ជំហាន ដើម្បីទទួលបានសារ Alert លើទូរស័ព្ទ៖</span>
+          <span>💡</span> <span>{lang === 'kh' ? 'ជំហានងាយៗ ២ ជំហាន ដើម្បីទទួលបានសារជូនដំណឹងលើទូរស័ព្ទ៖' : '2 simple steps to receive alerts on your phone:'}</span>
         </h3>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
@@ -265,7 +266,7 @@ export default function TelegramTab({ theme, showToast }: TelegramTabProps) {
               className="btn-futuristic btn-shimmer px-6 py-3 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
               <span className="relative z-10">
-                {isSaving ? "កំពុងរក្សាទុក..." : "💾 រក្សាទុក Chat ID"}
+                {isSaving ? "កំពុងរក្សាទុក..." : "💾 {lang === 'kh' ? 'រក្សាទុក Chat ID' : 'Save Chat ID'}"}
               </span>
             </button>
           </div>
@@ -353,7 +354,7 @@ export default function TelegramTab({ theme, showToast }: TelegramTabProps) {
           >
             <span className="relative z-10 flex items-center gap-2">
               <span className="text-sm">📲</span>
-              <span>{isTesting ? "កំពុងផ្ញើសារតេស្ត..." : "សាកល្បងតេស្តផ្ញើសារ (Test Alert)"}</span>
+              <span>{isTesting ? "កំពុងផ្ញើសារតេស្ត..." : "{lang === 'kh' ? 'សាកល្បងផ្ញើសារ' : 'Test Alert'}"}</span>
             </span>
           </button>
 
