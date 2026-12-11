@@ -5764,38 +5764,6 @@ const handleOpenDuplicateModal = () => {
                     </svg>
                     <span>{t.changePassword}</span>
                   </button>
-
-                  {/* ទី៤៖ ប្តូរភាសា (Modern Segmented Pill - ខ្មែរ / English) */}
-                  <div className={`w-full p-1.5 rounded-2xl border mt-1.5 ${
-                    theme === 'dark' ? 'bg-[#0B0F17]/90 border-slate-800' : 'bg-slate-100/80 border-slate-200/80'
-                  }`}>
-                    <div className="grid grid-cols-2 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleChangeLang('kh')}
-                        className={`py-2 px-2.5 rounded-xl text-[11.5px] font-black transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
-                          lang === 'kh'
-                            ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 scale-[1.02]'
-                            : (theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-white/70')
-                        }`}
-                      >
-                        <span className="text-sm leading-none">🇰🇭</span>
-                        <span>ខ្មែរ</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleChangeLang('en')}
-                        className={`py-2 px-2.5 rounded-xl text-[11.5px] font-black transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
-                          lang === 'en'
-                            ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 scale-[1.02]'
-                            : (theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-white/70')
-                        }`}
-                      >
-                        <span className="text-sm leading-none">🇺🇸</span>
-                        <span>English</span>
-                      </button>
-                    </div>
-                  </div>
                   
                 </div>
               )}
@@ -11703,36 +11671,6 @@ const handleOpenDuplicateModal = () => {
                      >
                         <span className="text-lg leading-none">🤖</span> <span className="flex-1">{t.telegramBot}</span>
                      </button>
-
-                     {/* 🌐 ប្តូរភាសា (Modern Segmented Pill - ខ្មែរ / English) */}
-                     <div className={`w-full p-1.5 rounded-2xl border ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700/80' : 'bg-slate-100/90 border-slate-200'}`}>
-                        <div className="grid grid-cols-2 gap-1.5">
-                           <button
-                              type="button"
-                              onClick={() => handleChangeLang('kh')}
-                              className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
-                                 lang === 'kh'
-                                    ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
-                                    : (theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-slate-800/70' : 'text-slate-600 hover:text-slate-900 hover:bg-white/80')
-                              }`}
-                           >
-                              <span className="text-sm leading-none">🇰🇭</span>
-                              <span>ខ្មែរ</span>
-                           </button>
-                           <button
-                              type="button"
-                              onClick={() => handleChangeLang('en')}
-                              className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
-                                 lang === 'en'
-                                    ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
-                                    : (theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-slate-800/70' : 'text-slate-600 hover:text-slate-900 hover:bg-white/80')
-                              }`}
-                           >
-                              <span className="text-sm leading-none">🇺🇸</span>
-                              <span>English</span>
-                           </button>
-                        </div>
-                     </div>
 
                      <div className={`my-0.5 border-t ${theme === 'dark' ? 'border-slate-800' : 'border-slate-100'}`}></div>
                      
