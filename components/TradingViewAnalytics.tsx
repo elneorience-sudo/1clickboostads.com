@@ -44,6 +44,7 @@ interface TradingViewAnalyticsProps {
   isFbConnected: boolean;
   campaignsList?: any[];
   onSelectCampaign?: (campaignId: string, campaignName: string) => void;
+  lang?: 'kh' | 'en';
 }
 
 type ChartType = "area" | "bars" | "candles";
@@ -479,6 +480,7 @@ interface AdsSpendDistributionPaneProps {
   loading: boolean;
   campaignsList?: any[];
   onSelectCampaign?: (campaignId: string, campaignName: string) => void;
+  lang?: 'kh' | 'en';
 }
 
 const INACTIVE_STATUSES = new Set([
@@ -767,6 +769,7 @@ export default function TradingViewAnalytics({
   isFbConnected,
   campaignsList = [],
   onSelectCampaign,
+  lang = 'kh',
 }: TradingViewAnalyticsProps) {
   const [isExpanded, setIsExpanded] = useState(true);
   const [granularity, setGranularity] = useState<Granularity>(() => {
