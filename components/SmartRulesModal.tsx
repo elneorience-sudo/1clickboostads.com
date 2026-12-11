@@ -37,7 +37,8 @@ export default function SmartRulesModal({
   theme,
   selectedAdAccount,
   showToast,
-  onRulesTriggered
+  onRulesTriggered,
+  lang = 'kh'
 }: SmartRulesModalProps) {
   const [config, setConfig] = useState<SmartRuleConfig>(DEFAULT_SMART_RULES_CONFIG);
   const [telegramChatId, setTelegramChatId] = useState<string>('');
