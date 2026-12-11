@@ -205,7 +205,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 }`}
               >
                 <span>☀️</span>
-                <span>ពន្លឺថ្ងៃ</span>
+                <span>{lang === 'kh' ? 'ពន្លឺថ្ងៃ' : 'Light'}</span>
               </button>
 
               <button
@@ -222,7 +222,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 }`}
               >
                 <span>🌙</span>
-                <span>យប់ងងឹត</span>
+                <span>{lang === 'kh' ? 'យប់ងងឹត' : 'Dark'}</span>
               </button>
             </div>
           </div>
@@ -644,7 +644,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             disabled={isChangingPassword}
             className="w-full py-3 bg-[#1877F2] hover:bg-blue-600 text-white font-bold rounded-xl text-sm transition shadow-md cursor-pointer disabled:opacity-50"
           >
-            {isChangingPassword ? "កំពុងផ្ទៀងផ្ទាត់ និងរក្សាទុក..." : "✓ រក្សាទុកលេខសម្ងាត់ថ្មី"}
+            {isChangingPassword ? "កំពុងផ្ទៀងផ្ទាត់ និងរក្សាទុក..." : "✓ {lang === 'kh' ? 'រក្សាទុកលេខសម្ងាត់ថ្មី' : 'Save New Password'}"}
           </button>
         </form>
         </>
