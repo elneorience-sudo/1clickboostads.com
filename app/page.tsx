@@ -7186,6 +7186,7 @@ const handleOpenDuplicateModal = () => {
             {/* ========================================================= */}
             {activeTab === "PAYMENTS" && (
               <PaymentsTab
+                lang={lang}
                 theme={theme}
                 isAdmin={isAdmin}
                 adminQrUrl={adminQrUrl}

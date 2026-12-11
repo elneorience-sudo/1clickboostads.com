@@ -475,7 +475,7 @@ export default function PaymentsTab({
                   ) : slipFile ? (
                     <span>🚀 បញ្ជូន Slip ជូន Admin ពិនិត្យ &amp; Approve</span>
                   ) : (
-                    <span>📤 ផ្ញើវិក្កយបត្រ (Submit Slip)</span>
+                    <span>{lang === 'kh' ? '📤 ផ្ញើវិក្កយបត្រ' : '📤 Submit Slip'}</span>
                   )}
                 </span>
               </button>
@@ -494,7 +494,7 @@ export default function PaymentsTab({
           {/* Plan Selection and Instructions */}
           <div className="md:col-span-6 space-y-4">
             <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-              ជ្រើសរើសកញ្ចប់សេវាកម្ម (Choose Subscription Plan)
+              {lang === 'kh' ? 'ជ្រើសរើសកញ្ចប់សេវាកម្ម' : 'Choose Subscription Plan'}
             </h3>
 
             {/* Plans List */}
@@ -670,7 +670,7 @@ export default function PaymentsTab({
       {/* 🌟 ផ្នែកប្រវត្តិបង់ប្រាក់ (Payment History Table) */}
       <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-700">
         <h3 className="font-bold text-sm mb-4 flex items-center gap-2 text-slate-900 dark:text-white">
-          <span>📜</span> ប្រវត្តិការទូទាត់ប្រាក់របស់អ្នក (Payment History)
+          <span>📜</span> {lang === 'kh' ? 'ប្រវត្តិការទូទាត់ប្រាក់របស់អ្នក' : 'Payment History'}
         </h3>
 
         <div className={`rounded-xl border overflow-hidden ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-white border-slate-200'}`}>
