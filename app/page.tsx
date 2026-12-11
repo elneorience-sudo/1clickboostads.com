@@ -8921,6 +8921,7 @@ const handleOpenDuplicateModal = () => {
 
                 {/* 📊 {lang === 'kh' ? 'ក្រាហ្វវិភាគទិន្នន័យ' : 'Analytics Chart'} Messages & ការបែងចែកចំណាយរបស់ Ads ទាំងអស់ */}
                 <TradingViewAnalytics
+                  lang={lang}
                   theme={theme}
                   selectedAdAccount={selectedAdAccount}
                   isFbConnected={isFbConnected}

@@ -587,7 +587,7 @@ function AdsSpendDistributionPane({ theme, items, loading, campaignsList = [], o
           </div>
           <div className="min-w-0">
             <h4 className={`text-xs sm:text-sm font-black tracking-tight truncate ${theme === "dark" ? "text-white" : "text-slate-900"}`}>
-              ការបែងចែកចំណាយតាម Ads (ADS SPEND DISTRIBUTION)
+              {lang === 'kh' ? 'ការបែងចែកចំណាយតាម Ads' : 'Ads Spend Distribution'}
             </h4>
             <p className="text-[11px] text-slate-400 truncate">
               សមាមាត្រចំណាយរបស់ Ads ទាំងអស់
@@ -680,7 +680,7 @@ function AdsSpendDistributionPane({ theme, items, loading, campaignsList = [], o
                 }`}
               >
                 <span>🍩</span>
-                <span>សមាមាត្រចំណាយសរុប</span>
+                <span>{lang === 'kh' ? 'សមាមាត្រចំណាយសរុប' : 'Total Spend Ratio'}</span>
               </div>
             </div>
 
