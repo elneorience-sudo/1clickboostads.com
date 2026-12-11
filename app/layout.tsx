@@ -4,9 +4,18 @@ import './globals.css';
 export const metadata: Metadata = {
   title: "1Click Boost Ads - Ads Manager Pro",
   description: "Manage and optimize your advertising campaigns easily with 1Click Boost Ads",
+  applicationName: "1Click Boost",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "1Click Boost",
+  },
   icons: {
-    icon: "/logo.png?v=2",
-    apple: "/apple-touch-icon.png?v=2",
+    icon: [
+      { url: "/icon-192x192.png?v=3", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512x512.png?v=3", sizes: "512x512", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png?v=3",
   },
 };
 

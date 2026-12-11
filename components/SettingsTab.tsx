@@ -83,7 +83,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
   // 💾 រក្សាទុក Telegram Settings របស់អតិថិជន
   const handleSaveTelegram = async () => {
     if (!telegramChatId.trim()) {
-      notify(lang === 'kh' ? "⚠️ សូមបញ្ចូលលេខ Telegram Chat ID របស់អ្នក!" : "⚠️ Please enter your Telegram Chat ID!", "error");
+      notify("⚠️ សូមបញ្ចូលលេខ Telegram Chat ID របស់អ្នក!", "error");
       return;
     }
 
@@ -104,16 +104,11 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
 
       setSavedChatId(cleanId);
       setTelegramStatusMsg({
-        text: lang === 'kh'
-          ? "✅ បានរក្សាទុកការកំណត់ Telegram ដោយជោគជ័យ! សូមចុចប៊ូតុង 'តេស្តផ្ញើសារ' ខាងក្រោមដើម្បីបញ្ជាក់ការតភ្ជាប់។"
-          : "✅ Telegram settings saved successfully! Click 'Test Alert' below to verify the connection.",
+        text: "✅ បានរក្សាទុកការកំណត់ Telegram ដោយជោគជ័យ! សូមចុចប៊ូតុង 'តេស្តផ្ញើសារ' ខាងក្រោមដើម្បីបញ្ជាក់ការតភ្ជាប់។",
         type: 'success'
       });
     } catch (err: any) {
-      setTelegramStatusMsg({
-        text: (lang === 'kh' ? "❌ បរាជ័យ: " : "❌ Failed: ") + err.message,
-        type: 'error'
-      });
+      setTelegramStatusMsg({ text: "❌ បរាជ័យ: " + err.message, type: 'error' });
     } finally {
       setIsSavingTelegram(false);
     }
@@ -123,7 +118,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
   const handleTestClientTelegram = async () => {
     const targetId = telegramChatId.trim() || savedChatId;
     if (!targetId) {
-      notify(lang === 'kh' ? "⚠️ សូមបញ្ចូល និងរក្សាទុក Telegram Chat ID ជាមុនសិន!" : "⚠️ Please enter and save your Telegram Chat ID first!", "error");
+      notify("⚠️ សូមបញ្ចូល និងរក្សាទុក Telegram Chat ID ជាមុនសិន!", "error");
       return;
     }
 
@@ -142,16 +137,12 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
       const data = await res.json();
       if (data.success) {
         setTelegramStatusMsg({
-          text: lang === 'kh'
-            ? `🎉 សារតេស្តបានផ្ញើទៅកាន់ Telegram (ID: ${targetId}) របស់អ្នកជោគជ័យ! សូមបើក Telegram ដើម្បីពិនិត្យ។`
-            : `🎉 Test message sent to your Telegram (ID: ${targetId}) successfully! Please check Telegram.`,
+          text: `🎉 សារតេស្តបានផ្ញើទៅកាន់ Telegram (ID: ${targetId}) របស់អ្នកជោគជ័យ! សូមបើក Telegram ដើម្បីពិនិត្យ។`,
           type: 'success'
         });
       } else {
         setTelegramStatusMsg({
-          text: lang === 'kh'
-            ? `⚠️ មិនអាចផ្ញើសារបាន: ${data.error || "សូមប្រាកដថាអ្នកបានចុច Start ជាមួយ Bot ឬ Chat ID ត្រឹមត្រូវ"}`
-            : `⚠️ Could not send message: ${data.error || "Please make sure you clicked Start on the Bot and your Chat ID is correct"}`,
+          text: `⚠️ មិនអាចផ្ញើសារបាន: ${data.error || "សូមប្រាកដថាអ្នកបានចុច Start ជាមួយ Bot ឬ Chat ID ត្រឹមត្រូវ"}`,
           type: 'error'
         });
       }
@@ -164,15 +155,12 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
 
   // ✕ ផ្ដាច់ការតភ្ជាប់ Telegram
   const handleDisconnectTelegram = async () => {
-    if (!confirm(lang === 'kh' ? "តើអ្នកពិតជាចង់ផ្ដាច់ការទទួលសារ Alert តាម Telegram មែនទេ?" : "Are you sure you want to disconnect Telegram alerts?")) return;
+    if (!confirm("តើអ្នកពិតជាចង់ផ្ដាច់ការទទួលសារ Alert តាម Telegram មែនទេ?")) return;
     localStorage.removeItem('client_telegram_chat_id');
     setTelegramChatId("");
     setSavedChatId(null);
     await supabase.auth.updateUser({ data: { telegram_chat_id: null } }).catch(() => {});
-    setTelegramStatusMsg({
-      text: lang === 'kh' ? "ℹ️ បានផ្ដាច់ការតភ្ជាប់ Telegram រួចរាល់។" : "ℹ️ Telegram disconnected.",
-      type: 'success'
-    });
+    setTelegramStatusMsg({ text: "ℹ️ បានផ្ដាច់ការតភ្ជាប់ Telegram រួចរាល់។", type: 'success' });
   };
 
   return (
@@ -188,12 +176,10 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           </div>
           <div>
             <h2 className={`text-base font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
-              {lang === 'kh' ? 'រូបរាង & ភាសា' : 'Theme & Language'}
+              រូបរាង &amp; ភាសា (Theme &amp; Language)
             </h2>
             <p className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-              {lang === 'kh'
-                ? 'ប្ដូរទម្រង់ពន្លឺ/ងងឹត និងជ្រើសរើសភាសាប្រើប្រាស់ក្នុងប្រព័ន្ធ'
-                : 'Switch between Light / Dark mode and choose your system language'}
+              ប្ដូរទម្រង់ពន្លឺ/ងងឹត (Light / Dark Mode) និងជ្រើសរើសភាសាប្រើប្រាស់ក្នុងប្រព័ន្ធ
             </p>
           </div>
         </div>
@@ -202,7 +188,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           {/* ១. Theme Switcher */}
           <div className={`p-4 rounded-xl border ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
             <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
-              {lang === 'kh' ? 'ទម្រង់ពណ៌' : 'Appearance Mode'}
+              ទម្រង់ពណ៌ (Appearance Mode)
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -210,7 +196,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onClick={() => {
                   if (setTheme) setTheme('light');
                   if (typeof window !== 'undefined') localStorage.setItem('theme', 'light');
-                  notify(lang === 'kh' ? "☀️ បានប្ដូរទៅជា ពន្លឺថ្ងៃ" : "☀️ Switched to Light Mode", "success");
+                  notify("☀️ បានប្ដូរទៅជា Light Mode", "success");
                 }}
                 className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer border ${
                   theme === 'light'
@@ -227,7 +213,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onClick={() => {
                   if (setTheme) setTheme('dark');
                   if (typeof window !== 'undefined') localStorage.setItem('theme', 'dark');
-                  notify(lang === 'kh' ? "🌙 បានប្ដូរទៅជា យប់ងងឹត" : "🌙 Switched to Dark Mode", "success");
+                  notify("🌙 បានប្ដូរទៅជា Dark Mode", "success");
                 }}
                 className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer border ${
                   theme === 'dark'
@@ -244,7 +230,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           {/* ២. Language Switcher */}
           <div className={`p-4 rounded-xl border ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
             <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
-              {lang === 'kh' ? 'ភាសាប្រព័ន្ធ' : 'Language'}
+              ភាសាប្រព័ន្ធ (Language)
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -296,12 +282,10 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             </div>
             <div>
               <h2 className={`text-base font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
-                {lang === 'kh' ? 'ភ្ជាប់ Telegram ទទួលការជូនដំណឹងផ្ទាល់ខ្លួន' : 'Connect Telegram Personal Alerts'}
+                ភ្ជាប់ Telegram ទទួលការជូនដំណឹងផ្ទាល់ខ្លួន
               </h2>
               <p className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                {lang === 'kh'
-                  ? 'ទទួលសារ Alert ភ្លាមៗលើទូរស័ព្ទរបស់អ្នកពេល Facebook Ad មានបញ្ហា ឬគាំងលុយ'
-                  : 'Receive instant alerts on your phone when a Facebook Ad has issues or billing fails'}
+                ទទួលសារ Alert ភ្លាមៗលើទូរស័ព្ទរបស់អ្នកពេល Facebook Ad មានបញ្ហា ឬគាំងលុយ
               </p>
             </div>
           </div>
@@ -309,11 +293,11 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           {savedChatId ? (
             <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-full text-[11px] font-bold flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              {lang === 'kh' ? `ភ្ជាប់រួចរាល់ (ID: ${savedChatId})` : `Connected (ID: ${savedChatId})`}
+              ភ្ជាប់រួចរាល់ (ID: {savedChatId})
             </span>
           ) : (
             <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded-full text-[11px] font-bold">
-              {lang === 'kh' ? 'មិនទាន់ភ្ជាប់' : 'Not Connected'}
+              មិនទាន់ភ្ជាប់
             </span>
           )}
         </div>
@@ -321,60 +305,37 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
         {/* ការណែនាំរបៀបយក Chat ID (How-to Guide) */}
         <div className={`p-4 rounded-xl border text-xs space-y-2 mb-4 leading-relaxed ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700 text-slate-300' : 'bg-sky-50/60 border-sky-200 text-slate-700'}`}>
           <h4 className="font-bold text-sky-700 dark:text-sky-400 flex items-center gap-1.5">
-            <span>💡</span>{" "}
-            <span>
-              {lang === 'kh'
-                ? 'របៀបយក Telegram Chat ID របស់អ្នក ងាយៗ ៣ ជំហាន៖'
-                : 'How to get your Telegram Chat ID in 3 easy steps:'}
-            </span>
+            <span>💡</span> <span>របៀបយក Telegram Chat ID របស់អ្នក ងាយៗ ៣ ជំហាន៖</span>
           </h4>
-          {lang === 'kh' ? (
-            <ol className="list-decimal list-inside space-y-1 text-[11px]">
-              <li>
-                បើក Telegram រួចចុចលើ Bot នេះ៖{" "}
-                <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" className="font-bold text-sky-600 hover:underline">
-                  @userinfobot ↗
-                </a>{" "}
-                (ឬ{" "}
-                <a href="https://t.me/RawDataBot" target="_blank" rel="noopener noreferrer" className="font-bold text-sky-600 hover:underline">
-                  @RawDataBot ↗
-                </a>
-                )
-              </li>
-              <li>ចុចប៊ូតុង <strong>Start</strong> នោះវានឹងបង្ហាញលេខសម្គាល់របស់អ្នកត្រង់ពាក្យ <code>Id: 123456789</code></li>
-              <li>ចម្លង (Copy) លេខនោះមកបិទភ្ជាប់ (Paste) ក្នុងប្រអប់ខាងក្រោម រួចចុច <strong>"រក្សាទុក"</strong>។</li>
-            </ol>
-          ) : (
-            <ol className="list-decimal list-inside space-y-1 text-[11px]">
-              <li>
-                Open Telegram and start this Bot:{" "}
-                <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" className="font-bold text-sky-600 hover:underline">
-                  @userinfobot ↗
-                </a>{" "}
-                (or{" "}
-                <a href="https://t.me/RawDataBot" target="_blank" rel="noopener noreferrer" className="font-bold text-sky-600 hover:underline">
-                  @RawDataBot ↗
-                </a>
-                )
-              </li>
-              <li>Tap <strong>Start</strong> and it will show your ID next to <code>Id: 123456789</code></li>
-              <li>Copy that number, paste it into the box below, and click <strong>"Save"</strong>.</li>
-            </ol>
-          )}
+          <ol className="list-decimal list-inside space-y-1 text-[11px]">
+            <li>
+              បើក Telegram រួចចុចលើ Bot នេះ៖{" "}
+              <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" className="font-bold text-sky-600 hover:underline">
+                @userinfobot ↗
+              </a>{" "}
+              (ឬ{" "}
+              <a href="https://t.me/RawDataBot" target="_blank" rel="noopener noreferrer" className="font-bold text-sky-600 hover:underline">
+                @RawDataBot ↗
+              </a>
+              )
+            </li>
+            <li>ចុចប៊ូតុង <strong>Start</strong> នោះវានឹងបង្ហាញលេខសម្គាល់របស់អ្នកត្រង់ពាក្យ <code>Id: 123456789</code></li>
+            <li>ចម្លង (Copy) លេខនោះមកបិទភ្ជាប់ (Paste) ក្នុងប្រអប់ខាងក្រោម រួចចុច <strong>"រក្សាទុក Telegram ID"</strong>។</li>
+          </ol>
         </div>
 
         {/* Input Form & Preferences */}
         <div className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
-              {lang === 'kh' ? 'Telegram Chat ID របស់អ្នក' : 'Your Telegram Chat ID'}
+              Telegram Chat ID របស់អ្នក
             </label>
             <div className="flex gap-2">
               <input
                 type="text"
                 value={telegramChatId}
                 onChange={(e) => setTelegramChatId(e.target.value)}
-                placeholder={lang === 'kh' ? "ឧ. 123456789" : "e.g. 123456789"}
+                placeholder="ឧ. 123456789"
                 className={`flex-1 px-3.5 py-2.5 border rounded-xl text-sm outline-none focus:border-sky-500 font-mono font-bold ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
               />
               <button
@@ -383,18 +344,14 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onClick={handleSaveTelegram}
                 className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
               >
-                {isSavingTelegram
-                  ? (lang === 'kh' ? "កំពុងរក្សាទុក..." : "Saving...")
-                  : (lang === 'kh' ? "💾 រក្សាទុក" : "💾 Save")}
+                {isSavingTelegram ? "កំពុងរក្សាទុក..." : "💾 រក្សាទុក"}
               </button>
             </div>
           </div>
 
           {/* Alert Options Checkboxes */}
           <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-            <span className="font-bold block text-slate-500 uppercase text-[10px]">
-              {lang === 'kh' ? 'ជ្រើសរើសប្រភេទសារដែលចង់ទទួលបាន៖' : 'Select alert types you want to receive:'}
-            </span>
+            <span className="font-bold block text-slate-500 uppercase text-[10px]">ជ្រើសរើសប្រភេទសារដែលចង់ទទួលបាន៖</span>
             
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input
@@ -403,11 +360,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onChange={(e) => setAlertBoost(e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
-              <span className="font-medium">
-                {lang === 'kh'
-                  ? '🚀 ជូនដំណឹងពេលបានបង្កើត & BOOST Ad ជោគជ័យ'
-                  : '🚀 Notify when an Ad is created & boosted successfully'}
-              </span>
+              <span className="font-medium">🚀 ជូនដំណឹងពេលបានបង្កើត &amp; BOOST Ad ជោគជ័យ</span>
             </label>
 
             <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -417,11 +370,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onChange={(e) => setAlertApproved(e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
-              <span className="font-medium">
-                {lang === 'kh'
-                  ? '🎉 ជូនដំណឹងពេល Facebook បានយល់ព្រម (Ad Approved / Active)'
-                  : '🎉 Notify when Facebook approves an Ad (Approved / Active)'}
-              </span>
+              <span className="font-medium">🎉 ជូនដំណឹងពេល Facebook បានយល់ព្រម (Ad Approved / Active)</span>
             </label>
 
             <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -431,11 +380,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onChange={(e) => setAlertDisapproved(e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
-              <span className="font-medium">
-                {lang === 'kh'
-                  ? '🚨 ជូនដំណឹងពេល Facebook Ad ត្រូវបដិសេធ'
-                  : '🚨 Notify when a Facebook Ad is Disapproved / Rejected'}
-              </span>
+              <span className="font-medium">🚨 ជូនដំណឹងពេល Facebook Ad ត្រូវបដិសេធ (Disapproved/Rejected)</span>
             </label>
 
             <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -445,11 +390,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onChange={(e) => setAlertBilling(e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
-              <span className="font-medium">
-                {lang === 'kh'
-                  ? '💳 ជូនដំណឹងពេល Ad Account គាំងលុយ / កាតកាត់មិនបាន'
-                  : '💳 Notify on Ad Account billing / Payment Failed'}
-              </span>
+              <span className="font-medium">💳 ជូនដំណឹងពេល Ad Account គាំងលុយ / កាតកាត់មិនបាន (Payment Failed)</span>
             </label>
 
             <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -459,11 +400,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onChange={(e) => setAlertExpiry(e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
-              <span className="font-medium">
-                {lang === 'kh'
-                  ? '⏳ ជូនដំណឹងរំលឹកពេលគណនីជិតផុតកំណត់សេវា (៣ ថ្ងៃមុន)'
-                  : '⏳ Remind before account subscription expires (3 days prior)'}
-              </span>
+              <span className="font-medium">⏳ ជូនដំណឹងរំលឹកពេលគណនីជិតផុតកំណត់សេវា (៣ ថ្ងៃមុន)</span>
             </label>
           </div>
 
@@ -476,11 +413,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               className="px-4 py-2 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <span>📲</span>
-              <span>
-                {isTestingTelegram
-                  ? (lang === 'kh' ? "កំពុងផ្ញើ..." : "Sending...")
-                  : (lang === 'kh' ? "សាកល្បងតេស្តផ្ញើសារ" : "Test Alert")}
-              </span>
+              <span>{isTestingTelegram ? "កំពុងផ្ញើ..." : "សាកល្បងតេស្តផ្ញើសារ (Test Alert)"}</span>
             </button>
 
             {savedChatId && (
@@ -489,7 +422,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onClick={handleDisconnectTelegram}
                 className="px-3 py-2 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40 font-bold text-xs rounded-xl transition cursor-pointer"
               >
-                {lang === 'kh' ? '✕ ផ្ដាច់ការតភ្ជាប់' : '✕ Disconnect'}
+                ✕ ផ្ដាច់ការតភ្ជាប់
               </button>
             )}
           </div>
@@ -517,12 +450,10 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           </div>
           <div>
             <h2 className={`text-base font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
-              {lang === 'kh' ? 'ផ្លាស់ប្ដូរលេខសម្ងាត់' : 'Change Password'}
+              ផ្លាស់ប្ដូរលេខសម្ងាត់ (Change Password)
             </h2>
             <p className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-              {lang === 'kh'
-                ? 'ផ្លាស់ប្ដូរលេខសម្ងាត់សម្រាប់ Login ចូលប្រើប្រាស់គណនីរបស់អ្នក'
-                : 'Update the password used to log in to your account'}
+              ផ្លាស់ប្ដូរលេខសម្ងាត់សម្រាប់ Login ចូលប្រើប្រាស់គណនីរបស់អ្នក
             </p>
           </div>
         </div>
@@ -536,13 +467,9 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center text-2xl mb-3 border border-emerald-500/30">
               ✓
             </div>
-            <p className="text-sm font-black mb-1">
-              {lang === 'kh' ? 'បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!' : 'Password changed successfully!'}
-            </p>
+            <p className="text-sm font-black mb-1">បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!</p>
             <p className={`text-xs mb-4 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-              {lang === 'kh'
-                ? 'លេខសម្ងាត់គណនីរបស់អ្នកត្រូវបានរក្សាទុកដោយសុវត្ថិភាពរួចរាល់ហើយ។'
-                : 'Your account password has been securely updated.'}
+              លេខសម្ងាត់គណនីរបស់អ្នកត្រូវបានរក្សាទុកដោយសុវត្ថិភាពរួចរាល់ហើយ។
             </p>
             <button
               type="button"
@@ -553,7 +480,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {lang === 'kh' ? 'ប្ដូរលេខសម្ងាត់ម្ដងទៀត' : 'Change Password Again'}
+              ប្ដូរលេខសម្ងាត់ម្ដងទៀត
             </button>
           </div>
         ) : (
@@ -577,13 +504,13 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           const confirmPass = (form.elements.namedItem('confirmPass') as HTMLInputElement).value;
 
           if (!currentPass) {
-            const errText = lang === 'kh' ? "❌ សូមបញ្ចូលលេខសម្ងាត់បច្ចុប្បន្នរបស់អ្នកជាមុនសិន!" : "❌ Please enter your current password first!";
+            const errText = "❌ សូមបញ្ចូលលេខសម្ងាត់បច្ចុប្បន្នរបស់អ្នកជាមុនសិន!";
             setPasswordStatusMsg({ text: errText, type: 'error' });
             notify(errText, "error");
             return;
           }
           if (newPass !== confirmPass) {
-            const errText = lang === 'kh' ? "❌ លេខសម្ងាត់ថ្មី និងការបញ្ជាក់មិនដូចគ្នាទេ!" : "❌ New password and confirmation do not match!";
+            const errText = "❌ លេខសម្ងាត់ថ្មី និងការបញ្ជាក់មិនដូចគ្នាទេ!";
             setPasswordStatusMsg({ text: errText, type: 'error' });
             notify(errText, "error");
             return;
@@ -611,7 +538,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             const data = await res.json();
 
             if (!res.ok || !data.success) {
-              const errMsg = "❌ " + (data.error || (lang === 'kh' ? "បរាជ័យក្នុងការប្ដូរលេខសម្ងាត់!" : "Failed to change password!"));
+              const errMsg = "❌ " + (data.error || "បរាជ័យក្នុងការប្ដូរលេខសម្ងាត់!");
               setPasswordStatusMsg({ text: errMsg, type: 'error' });
               notify(errMsg, "error");
               return;
@@ -621,7 +548,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               localStorage.setItem("remembered_password", newPass);
             }
 
-            const okMsg = lang === 'kh' ? "✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!" : "✅ Password changed successfully!";
+            const okMsg = "✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!";
             setPasswordStatusMsg(null);
             setIsPasswordSavedSuccess(true);
             notify(okMsg, "success");
@@ -629,7 +556,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             setNewPassInput("");
             form.reset();
           } catch (err: any) {
-            const errMsg = (lang === 'kh' ? "❌ បរាជ័យ: " : "❌ Failed: ") + (err.message || (lang === 'kh' ? "មានបញ្ហាតភ្ជាប់ទៅ Server" : "Server connection error"));
+            const errMsg = "❌ បរាជ័យ: " + (err.message || "មានបញ្ហាតភ្ជាប់ទៅ Server");
             setPasswordStatusMsg({ text: errMsg, type: 'error' });
             notify(errMsg, "error");
           } finally {
@@ -638,9 +565,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
         }} className="space-y-4 text-xs">
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
-              {lang === 'kh' ? 'លេខសម្ងាត់បច្ចុប្បន្ន' : 'Current Password'}
-            </label>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">លេខសម្ងាត់បច្ចុប្បន្ន (Current Password)</label>
             <div className="relative">
               <input
                 type={showCurrentPassword ? "text" : "password"}
@@ -649,14 +574,14 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onChange={(e) => setCurrentPassInput(e.target.value)}
                 autoComplete="current-password"
                 required
-                placeholder={lang === 'kh' ? "វាយលេខសម្ងាត់ចាស់របស់អ្នក" : "Enter your current password"}
+                placeholder="វាយលេខសម្ងាត់ចាស់របស់អ្នក"
                 className={`w-full px-3.5 py-2.5 pr-10 border rounded-xl text-sm outline-none focus:border-blue-500 font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
               />
               <button
                 type="button"
                 onClick={() => setShowCurrentPassword(!showCurrentPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-base cursor-pointer select-none"
-                title={showCurrentPassword ? (lang === 'kh' ? "លាក់លេខសម្ងាត់" : "Hide password") : (lang === 'kh' ? "បង្ហាញលេខសម្ងាត់" : "Show password")}
+                title={showCurrentPassword ? "លាក់លេខសម្ងាត់" : "បង្ហាញលេខសម្ងាត់"}
               >
                 {showCurrentPassword ? "👁️‍🗨️" : "👁️"}
               </button>
@@ -664,9 +589,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
-              {lang === 'kh' ? 'លេខសម្ងាត់ថ្មី' : 'New Password'}
-            </label>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">លេខសម្ងាត់ថ្មី (New Password)</label>
             <div className="relative">
               <input
                 type={showNewPassword ? "text" : "password"}
@@ -675,14 +598,14 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onChange={(e) => setNewPassInput(e.target.value)}
                 autoComplete="new-password"
                 required
-                placeholder={lang === 'kh' ? "យ៉ាងតិច ៨ តួអក្សរ (អក្សរ + លេខ)" : "At least 8 characters (letters + numbers)"}
+                placeholder="យ៉ាងតិច ៨ តួអក្សរ (អក្សរ + លេខ)"
                 className={`w-full px-3.5 py-2.5 pr-10 border rounded-xl text-sm outline-none focus:border-blue-500 font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
               />
               <button
                 type="button"
                 onClick={() => setShowNewPassword(!showNewPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-base cursor-pointer select-none"
-                title={showNewPassword ? (lang === 'kh' ? "លាក់លេខសម្ងាត់" : "Hide password") : (lang === 'kh' ? "បង្ហាញលេខសម្ងាត់" : "Show password")}
+                title={showNewPassword ? "លាក់លេខសម្ងាត់" : "បង្ហាញលេខសម្ងាត់"}
               >
                 {showNewPassword ? "👁️‍🗨️" : "👁️"}
               </button>
@@ -695,9 +618,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
-              {lang === 'kh' ? 'បញ្ជាក់លេខសម្ងាត់ថ្មី' : 'Confirm New Password'}
-            </label>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">បញ្ជាក់លេខសម្ងាត់ថ្មី (Confirm New Password)</label>
             <div className="relative">
               <input
                 type={showConfirmPassword ? "text" : "password"}
@@ -711,7 +632,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-base cursor-pointer select-none"
-                title={showConfirmPassword ? (lang === 'kh' ? "លាក់លេខសម្ងាត់" : "Hide password") : (lang === 'kh' ? "បង្ហាញលេខសម្ងាត់" : "Show password")}
+                title={showConfirmPassword ? "លាក់លេខសម្ងាត់" : "បង្ហាញលេខសម្ងាត់"}
               >
                 {showConfirmPassword ? "👁️‍🗨️" : "👁️"}
               </button>
@@ -723,9 +644,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             disabled={isChangingPassword}
             className="w-full py-3 bg-[#1877F2] hover:bg-blue-600 text-white font-bold rounded-xl text-sm transition shadow-md cursor-pointer disabled:opacity-50"
           >
-            {isChangingPassword
-              ? (lang === 'kh' ? "កំពុងផ្ទៀងផ្ទាត់ និងរក្សាទុក..." : "Verifying & Saving...")
-              : (lang === 'kh' ? "✓ រក្សាទុកលេខសម្ងាត់ថ្មី" : "✓ Save New Password")}
+            {isChangingPassword ? "កំពុងផ្ទៀងផ្ទាត់ និងរក្សាទុក..." : "✓ {lang === 'kh' ? 'រក្សាទុកលេខសម្ងាត់ថ្មី' : 'Save New Password'}"}
           </button>
         </form>
         </>
