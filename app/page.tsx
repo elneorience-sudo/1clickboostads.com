@@ -5260,11 +5260,17 @@ const handleOpenDuplicateModal = () => {
             }`}>
               <span className="text-sm">⏳</span>
               <span className="whitespace-nowrap">
-                {clientExpiryDaysLeft < 0 
-                  ? `ផុតកំណត់សេវា (${Math.abs(clientExpiryDaysLeft)} ថ្ងៃមុន)` 
-                  : clientExpiryDaysLeft === 0 
-                  ? 'ផុតកំណត់ថ្ងៃនេះ!' 
-                  : `សេវាកម្មនៅសល់៖ ${clientExpiryDaysLeft} ថ្ងៃ`}
+                {lang === 'kh'
+                  ? clientExpiryDaysLeft < 0 
+                    ? `ផុតកំណត់សេវា (${Math.abs(clientExpiryDaysLeft)} ថ្ងៃមុន)` 
+                    : clientExpiryDaysLeft === 0 
+                    ? 'ផុតកំណត់ថ្ងៃនេះ!' 
+                    : `សេវាកម្មនៅសល់៖ ${clientExpiryDaysLeft} ថ្ងៃ`
+                  : clientExpiryDaysLeft < 0
+                    ? `Expired (${Math.abs(clientExpiryDaysLeft)}d ago)`
+                    : clientExpiryDaysLeft === 0
+                    ? 'Expires today!'
+                    : `${clientExpiryDaysLeft} days left`}
               </span>
             </div>
           )}
@@ -5755,7 +5761,7 @@ const handleOpenDuplicateModal = () => {
                       <path d="m22 2-7 20-4-9-9-4Z"/>
                       <path d="M22 2 11 13"/>
                     </svg>
-                    <span>ភ្ជាប់ Telegram Bot</span>
+                    <span>{t.telegramBot}</span>
                   </button>
 
                   {/* ទី៣៖ Change Password */}
@@ -5771,7 +5777,7 @@ const handleOpenDuplicateModal = () => {
                       <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
                       <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                     </svg>
-                    <span>Change Password</span>
+                    <span>{t.changePassword}</span>
                   </button>
                   
                 </div>
@@ -8426,7 +8432,7 @@ const handleOpenDuplicateModal = () => {
                         >
                           <span className="flex items-center justify-center gap-2">
                             <span>🔒</span>
-                            <span>បន្តកញ្ចប់ $5/ខែ ដើម្បី Boost</span>
+                            <span>{lang === 'kh' ? 'បន្តកញ្ចប់ $5/ខែ ដើម្បី Boost' : 'Renew $5/mo to Boost'}</span>
                           </span>
                         </button>
                       ) : (
@@ -8442,12 +8448,12 @@ const handleOpenDuplicateModal = () => {
                           {loading ? (
                             <span className="relative z-10 flex items-center justify-center gap-2">
                               <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                              <span>កំពុងបោះពុម្ព...</span>
+                              <span>{lang === 'kh' ? 'កំពុងបោះពុម្ព...' : 'Publishing...'}</span>
                             </span>
                           ) : (
                             <span className="relative z-10 flex items-center justify-center gap-2">
                               <span className="text-base">🚀</span>
-                              <span>Boost ឥឡូវនេះ (Publish)</span>
+                              <span>{lang === 'kh' ? 'Boost ឥឡូវនេះ (Publish)' : 'Boost Now (Publish)'}</span>
                             </span>
                           )}
                         </button>
