@@ -5765,36 +5765,34 @@ const handleOpenDuplicateModal = () => {
                     <span>{t.changePassword}</span>
                   </button>
 
-                  {/* ទី៤៖ ប្តូរភាសា (ខ្មែរ / English) */}
-                  <div className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-1.5 mt-1 ${
-                    theme === 'dark' ? 'bg-[#161B22]/80 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'
+                  {/* ទី៤៖ ប្តូរភាសា (Modern Segmented Pill - ខ្មែរ / English) */}
+                  <div className={`w-full p-1.5 rounded-2xl border mt-1.5 ${
+                    theme === 'dark' ? 'bg-[#0B0F17]/90 border-slate-800' : 'bg-slate-100/80 border-slate-200/80'
                   }`}>
-                    <span className="text-[11.5px] font-bold flex items-center gap-1">
-                      <span>🌐</span>
-                      <span>{t.languageLabel}</span>
-                    </span>
-                    <div className="flex items-center gap-1">
+                    <div className="grid grid-cols-2 gap-1">
                       <button
                         type="button"
                         onClick={() => handleChangeLang('kh')}
-                        className={`px-2 py-1 rounded-lg text-[10.5px] font-black transition-all cursor-pointer ${
+                        className={`py-2 px-2.5 rounded-xl text-[11.5px] font-black transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
                           lang === 'kh'
-                            ? 'bg-blue-600 text-white shadow-xs'
-                            : (theme === 'dark' ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-200')
+                            ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 scale-[1.02]'
+                            : (theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-white/70')
                         }`}
                       >
-                        🇰🇭 ខ្មែរ
+                        <span className="text-sm leading-none">🇰🇭</span>
+                        <span>ខ្មែរ</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleChangeLang('en')}
-                        className={`px-2 py-1 rounded-lg text-[10.5px] font-black transition-all cursor-pointer ${
+                        className={`py-2 px-2.5 rounded-xl text-[11.5px] font-black transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
                           lang === 'en'
-                            ? 'bg-blue-600 text-white shadow-xs'
-                            : (theme === 'dark' ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-200')
+                            ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 scale-[1.02]'
+                            : (theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-slate-800/60' : 'text-slate-600 hover:text-slate-900 hover:bg-white/70')
                         }`}
                       >
-                        🇺🇸 EN
+                        <span className="text-sm leading-none">🇺🇸</span>
+                        <span>English</span>
                       </button>
                     </div>
                   </div>
@@ -11705,34 +11703,32 @@ const handleOpenDuplicateModal = () => {
                         <span className="text-lg leading-none">🤖</span> <span className="flex-1">{t.telegramBot}</span>
                      </button>
 
-                     {/* 🌐 ប្តូរភាសា (ខ្មែរ / English) */}
-                     <div className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                        <span className="text-xs font-bold flex items-center gap-1.5">
-                           <span>🌐</span>
-                           <span>{lang === 'kh' ? 'ភាសា' : 'Language'}</span>
-                        </span>
-                        <div className="flex items-center gap-1">
+                     {/* 🌐 ប្តូរភាសា (Modern Segmented Pill - ខ្មែរ / English) */}
+                     <div className={`w-full p-1.5 rounded-2xl border ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700/80' : 'bg-slate-100/90 border-slate-200'}`}>
+                        <div className="grid grid-cols-2 gap-1.5">
                            <button
                               type="button"
                               onClick={() => handleChangeLang('kh')}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                              className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
                                  lang === 'kh'
-                                    ? 'bg-blue-600 text-white shadow-xs'
-                                    : (theme === 'dark' ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-200')
+                                    ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
+                                    : (theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-slate-800/70' : 'text-slate-600 hover:text-slate-900 hover:bg-white/80')
                               }`}
                            >
-                              🇰🇭 ខ្មែរ
+                              <span className="text-sm leading-none">🇰🇭</span>
+                              <span>ខ្មែរ</span>
                            </button>
                            <button
                               type="button"
                               onClick={() => handleChangeLang('en')}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                              className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer ${
                                  lang === 'en'
-                                    ? 'bg-blue-600 text-white shadow-xs'
-                                    : (theme === 'dark' ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-600 hover:bg-slate-200')
+                                    ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
+                                    : (theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-slate-800/70' : 'text-slate-600 hover:text-slate-900 hover:bg-white/80')
                               }`}
                            >
-                              🇺🇸 EN
+                              <span className="text-sm leading-none">🇺🇸</span>
+                              <span>English</span>
                            </button>
                         </div>
                      </div>
