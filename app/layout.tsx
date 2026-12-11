@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   description: "Manage and optimize your advertising campaigns easily with 1Click Boost Ads",
   icons: {
     icon: "/logo.png",
+    apple: "/apple-touch-icon.png",
   },
 };
 
