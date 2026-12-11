@@ -8771,7 +8771,7 @@ const handleOpenDuplicateModal = () => {
                         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-400 via-teal-500 to-blue-500"></div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
-                            លទ្ធផលសរុប (RESULTS)
+                            {lang === 'kh' ? 'លទ្ធផលសរុប' : 'Results'}
                           </span>
                           <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
                             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -8820,7 +8820,7 @@ const handleOpenDuplicateModal = () => {
                         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-500 via-orange-500 to-amber-400"></div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
-                            ចំណាយ / BUDGET ថ្ងៃ
+                            {lang === 'kh' ? 'ចំណាយ / ថវិកាប្រចាំថ្ងៃ' : 'Spend / Daily Budget'}
                           </span>
                           <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
                             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -8865,7 +8865,7 @@ const handleOpenDuplicateModal = () => {
                     <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-indigo-600"></div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
-                        ចំនួនបង្ហាញ (IMPR.)
+                        {lang === 'kh' ? 'ចំនួនបង្ហាញ' : 'Impressions'}
                       </span>
                       <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 dark:bg-purple-500/20 dark:text-purple-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
                         <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -8894,7 +8894,7 @@ const handleOpenDuplicateModal = () => {
                     <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-teal-400 to-cyan-600"></div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
-                        អ្នកបានឃើញ (REACH)
+                        {lang === 'kh' ? 'អ្នកបានឃើញ' : 'Reach'}
                       </span>
                       <div className="w-8 h-8 rounded-xl bg-teal-500/10 text-teal-600 dark:bg-teal-500/20 dark:text-teal-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
                         <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -8919,7 +8919,7 @@ const handleOpenDuplicateModal = () => {
 
                 </div>
 
-                {/* 📊 ក្រាហ្វវិភាគទិន្នន័យ Messages & ការបែងចែកចំណាយរបស់ Ads ទាំងអស់ */}
+                {/* 📊 {lang === 'kh' ? 'ក្រាហ្វវិភាគទិន្នន័យ' : 'Analytics Chart'} Messages & ការបែងចែកចំណាយរបស់ Ads ទាំងអស់ */}
                 <TradingViewAnalytics
                   theme={theme}
                   selectedAdAccount={selectedAdAccount}
