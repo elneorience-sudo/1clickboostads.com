@@ -15,23 +15,23 @@ import RecoveryPasswordModal from "@/components/RecoveryPasswordModal";
 
 const translations = {
   kh: {
-    mainMenu: "MAIN MENU",
-    toolsSuite: "TOOLS & SUITE",
+    mainMenu: "ម៉ឺនុយមេ",
+    toolsSuite: "ឧបករណ៍ជំនួយ",
     createCampaign: "បង្កើតយុទ្ធនាការ",
     manageCampaign: "គ្រប់គ្រងយុទ្ធនាការ",
-    aiCopywriter: "AI Copywriter",
+    aiCopywriter: "ជំនួយការ AI",
     subscriptions: "គ្រប់គ្រងអតិថិជន",
-    telegramBot: "ភ្ជាប់ Telegram Bot",
-    smartRulesDesc: "ការពារខាតលុយ 24/7",
-    settings: "កំណត់ Setting",
-    payments: "ការទូទាត់ Payment",
+    telegramBot: "ភ្ជាប់តេឡេក្រាម",
+    smartRulesDesc: "ការពារខាតលុយ ២៤/៧",
+    settings: "ការកំណត់",
+    payments: "ការទូទាត់",
     changePassword: "ប្ដូរលេខសម្ងាត់",
-    logout: "Logout ចេញពីប្រព័ន្ធ",
-    syncNow: "Sync Data ភ្លាមៗ",
+    logout: "ចេញពីប្រព័ន្ធ",
+    syncNow: "ទាញទិន្នន័យ",
     renewNow: "បន្តកញ្ចប់ឥឡូវនេះ →",
     createShort: "បង្កើត",
     manageShort: "គ្រប់គ្រង",
-    languageLabel: "ភាសា (Language)",
+    languageLabel: "ភាសា",
   },
   en: {
     mainMenu: "MAIN MENU",
@@ -40,7 +40,7 @@ const translations = {
     manageCampaign: "Manage Campaigns",
     aiCopywriter: "AI Copywriter",
     subscriptions: "Manage Subscriptions",
-    telegramBot: "Connect Telegram Bot",
+    telegramBot: "Telegram Bot",
     smartRulesDesc: "24/7 Loss Protection",
     settings: "Settings",
     payments: "Payments",
@@ -7245,7 +7245,7 @@ const handleOpenDuplicateModal = () => {
                 {/* ========================================== */}
                 <div className="xl:col-span-7 flex flex-col gap-6 w-full min-w-0">
                   
-                  {/* --- ១. Campaign Details Card --- */}
+                  {/* --- {lang === 'kh' ? '១. ព័ត៌មានយុទ្ធនាការ' : '1. Campaign Details'} Card --- */}
                   <div className={`p-6 rounded-2xl shadow-sm border flex flex-col gap-5 w-full transition-colors ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
                     
                     {/* ============================================== */}
@@ -7288,7 +7288,7 @@ const handleOpenDuplicateModal = () => {
                     
                     <div className="flex justify-between items-center border-b pb-3">
                       <h3 className={`font-bold flex items-center gap-2 text-[15px] ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
-                        <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>📁</span> ១. Campaign Details
+                        <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>📁</span> {lang === 'kh' ? '១. ព័ត៌មានយុទ្ធនាការ' : '1. Campaign Details'}
                       </h3>
                       <button
                         type="button"
@@ -7300,7 +7300,7 @@ const handleOpenDuplicateModal = () => {
                     </div>
 
                     <div>
-                      <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Campaign name (ឈ្មោះយុទ្ធនាការ)</label>
+                      <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>{lang === 'kh' ? 'ឈ្មោះយុទ្ធនាការ' : 'Campaign Name'}</label>
                       <input type="text" value={campaignName} onChange={(e) => saveParam("campaignName", e.target.value, setCampaignName)} className={`w-full border rounded-xl p-3 outline-none focus:border-blue-500 font-semibold ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} />
                     </div>
                     
@@ -7336,7 +7336,7 @@ const handleOpenDuplicateModal = () => {
                     )}
                     
                     <div className={`p-4 rounded-xl border mt-1 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                      <label className={`block text-sm font-bold mb-2 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>Budget strategy (ទឹកលុយចំណាយ)</label>
+                      <label className={`block text-sm font-bold mb-2 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>{lang === 'kh' ? 'ទឹកលុយចំណាយ' : 'Budget Strategy'}</label>
                       <div className="flex flex-col sm:flex-row gap-3">
                         <div className="flex-1 min-w-0">
                           <select value={budgetType} onChange={(e) => saveParam("budgetType", e.target.value, setBudgetType)} className={`w-full border rounded-xl p-3 text-sm outline-none font-medium cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}>
@@ -7656,7 +7656,7 @@ const handleOpenDuplicateModal = () => {
                   {/* --- ២. Ad Set Details --- */}
                   <div className={`p-6 rounded-2xl shadow-sm border flex flex-col gap-5 w-full min-w-0 transition-colors ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
                     <h3 className={`font-bold border-b pb-3 flex items-center gap-2 text-[15px] ${theme === 'dark' ? 'border-slate-700 text-white' : 'border-slate-200 text-slate-800'}`}>
-                      <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🎯</span> ២. Ad Set (Targeting & Placements)
+                      <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🎯</span> {lang === 'kh' ? '២. ការកំណត់គោលដៅ' : '2. Ad Set (Targeting & Placements)'}
                     </h3>
 
                     <div>
@@ -12296,7 +12296,7 @@ const handleOpenDuplicateModal = () => {
                   <span>📁</span> 1. Campaign Details
                 </div>
                 <div>
-                  <label className="block text-slate-400 font-bold mb-1.5">Campaign name (ឈ្មោះយុទ្ធនាការ)</label>
+                  <label className="block text-slate-400 font-bold mb-1.5">{lang === 'kh' ? 'ឈ្មោះយុទ្ធនាការ' : 'Campaign Name'}</label>
                   <input 
                     type="text" 
                     value={campaignName}
@@ -12306,7 +12306,7 @@ const handleOpenDuplicateModal = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-slate-400 font-bold mb-1.5">Budget strategy (ទឹកលុយចំណាយ)</label>
+                    <label className="block text-slate-400 font-bold mb-1.5">{lang === 'kh' ? 'ទឹកលុយចំណាយ' : 'Budget Strategy'}</label>
                     <select 
                       value={budgetType} 
                       onChange={(e) => saveParam("budgetType", e.target.value, setBudgetType)} 
@@ -13306,7 +13306,7 @@ const handleOpenDuplicateModal = () => {
                   <span>📁</span> 1. Campaign Details
                 </div>
                 <div>
-                  <label className="block text-slate-400 font-bold mb-1.5">Campaign name (ឈ្មោះយុទ្ធនាការ)</label>
+                  <label className="block text-slate-400 font-bold mb-1.5">{lang === 'kh' ? 'ឈ្មោះយុទ្ធនាការ' : 'Campaign Name'}</label>
                   <input 
                     type="text" 
                     value={campaignName}
@@ -13316,7 +13316,7 @@ const handleOpenDuplicateModal = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-slate-400 font-bold mb-1.5">Budget strategy (ទឹកលុយចំណាយ)</label>
+                    <label className="block text-slate-400 font-bold mb-1.5">{lang === 'kh' ? 'ទឹកលុយចំណាយ' : 'Budget Strategy'}</label>
                     <select 
                       value={budgetType} 
                       onChange={(e) => saveParam("budgetType", e.target.value, setBudgetType)} 
