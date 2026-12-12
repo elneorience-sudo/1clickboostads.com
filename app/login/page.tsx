@@ -314,9 +314,6 @@ export default function LoginPage() {
                 className="w-4 h-4 rounded text-blue-600 accent-blue-600 cursor-pointer"
               />
               <span className="font-semibold text-slate-700">Remember me</span>
-              <span className="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full font-medium border border-blue-200">
-                30 ថ្ងៃ
-              </span>
             </label>
 
             <button
