@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,6 +19,12 @@ export default function SignUpPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [isSuccessModal, setIsSuccessModal] = useState(false);
+  const [lang, setLang] = useState<'kh' | 'en'>('kh');
+
+  useEffect(() => {
+    const savedLang = typeof window !== 'undefined' ? localStorage.getItem('app_lang') : null;
+    if (savedLang === 'en' || savedLang === 'kh') setLang(savedLang);
+  }, []);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,15 +72,49 @@ export default function SignUpPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4 font-sans relative">
-      <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative bg-white p-6 sm:p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
         
+        {/* Modern Segmented Language Switcher */}
+        <div className="absolute top-4 right-4 inline-flex items-center p-0.5 rounded-full bg-slate-100 border border-slate-200 shadow-inner">
+          <button
+            type="button"
+            onClick={() => {
+              setLang('kh');
+              if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'kh');
+            }}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+              lang === 'kh'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            ខ្មែរ
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLang('en');
+              if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'en');
+            }}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+              lang === 'en'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            EN
+          </button>
+        </div>
+
         {/* Header Logo */}
         <div className="flex flex-col items-center mb-6">
           <div className="w-12 h-12 bg-white rounded-[22.5%] overflow-hidden shadow-sm border border-slate-200 flex items-center justify-center mb-2">
             <img src="/logo.png" alt="Logo" className="w-[85%] h-[85%] object-contain" />
           </div>
           <h1 className="text-xl font-black text-blue-600">Ads Manager Pro</h1>
-          <p className="text-xs text-slate-500 mt-0.5">បង្កើតគណនីថ្មីសម្រាប់ហាងរបស់អ្នក</p>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {lang === 'kh' ? 'បង្កើតគណនីថ្មីសម្រាប់ហាងរបស់អ្នក' : 'Create a new account for your shop'}
+          </p>
         </div>
 
         {errorMsg && (
@@ -85,19 +125,23 @@ export default function SignUpPage() {
 
         <form onSubmit={handleSignUp} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">ឈ្មោះហាង ឬឈ្មោះអតិថិជន</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              {lang === 'kh' ? 'ឈ្មោះហាង ឬឈ្មោះអតិថិជន' : 'Shop or Customer Name'}
+            </label>
             <input 
               type="text" 
               required 
               value={clientName} 
               onChange={(e) => setClientName(e.target.value)} 
               className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm outline-none focus:border-blue-500 text-slate-900 font-medium bg-slate-50"
-              placeholder="បញ្ចូលឈ្មោះ..." 
+              placeholder={lang === 'kh' ? 'បញ្ចូលឈ្មោះ...' : 'Enter name...'} 
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">អ៊ីមែល (Gmail)</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              {lang === 'kh' ? 'អ៊ីមែល (Gmail)' : 'Email (Gmail)'}
+            </label>
             <input 
               type="email" 
               required 
@@ -109,7 +153,9 @@ export default function SignUpPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">លេខទូរស័ព្ទ</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              {lang === 'kh' ? 'លេខទូរស័ព្ទ' : 'Phone Number'}
+            </label>
             <input 
               type="text" 
               value={phone} 
@@ -120,7 +166,9 @@ export default function SignUpPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">លេខសម្ងាត់ (Password)</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              {lang === 'kh' ? 'លេខសម្ងាត់ (Password)' : 'Password'}
+            </label>
             <div className="relative">
               <input 
                 type={showPassword ? "text" : "password"} 
@@ -128,7 +176,7 @@ export default function SignUpPage() {
                 value={password} 
                 onChange={(e) => setPassword(e.target.value)} 
                 className="w-full px-3.5 py-2.5 pr-10 border border-slate-300 rounded-xl text-sm outline-none focus:border-blue-500 text-slate-900 font-medium bg-slate-50"
-                placeholder="យ៉ាងតិច ៨ តួអក្សរ (អក្សរ + លេខ)" 
+                placeholder={lang === 'kh' ? 'យ៉ាងតិច ៨ តួអក្សរ (អក្សរ + លេខ)' : 'At least 8 characters (letters + numbers)'} 
               />
               <button
                 type="button"
@@ -142,7 +190,9 @@ export default function SignUpPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">បញ្ជាក់លេខសម្ងាត់ (Confirm Password)</label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              {lang === 'kh' ? 'បញ្ជាក់លេខសម្ងាត់ (Confirm Password)' : 'Confirm Password'}
+            </label>
             <div className="relative">
               <input 
                 type={showConfirmPassword ? "text" : "password"} 
@@ -156,7 +206,7 @@ export default function SignUpPage() {
                       : "border-red-400 focus:border-red-500"
                     : "border-slate-300 focus:border-blue-500"
                 }`}
-                placeholder="វាយលេខសម្ងាត់ម្តងទៀតដើម្បីផ្ទៀងផ្ទាត់" 
+                placeholder={lang === 'kh' ? 'វាយលេខសម្ងាត់ម្តងទៀតដើម្បីផ្ទៀងផ្ទាត់' : 'Re-enter password to verify'} 
               />
               <button
                 type="button"
@@ -181,18 +231,18 @@ export default function SignUpPage() {
             {loading ? (
               <>
                 <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                <span>កំពុងបង្កើតគណនី...</span>
+                <span>{lang === 'kh' ? 'កំពុងបង្កើតគណនី...' : 'Creating account...'}</span>
               </>
             ) : (
-              "ចុះឈ្មោះ (Sign Up)"
+              lang === 'kh' ? 'ចុះឈ្មោះ (Sign Up)' : 'Sign Up'
             )}
           </button>
         </form>
 
         <div className="text-center mt-5 pt-4 border-t border-slate-100 text-xs text-slate-500">
-          មានគណនីរួចហើយ?{" "}
+          {lang === 'kh' ? 'មានគណនីរួចហើយ?' : 'Already have an account?'}{" "}
           <Link href="/login" className="text-blue-600 font-bold hover:underline">
-            ចូលគណនី (Login)
+            {lang === 'kh' ? 'ចូលគណនី (Login)' : 'Login'}
           </Link>
         </div>
 
