@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const accessToken = getAccessToken(request);
+    const pageAccessToken = searchParams.get('page_access_token') || accessToken;
     
     // 🌟 គាំទ្រទាំង campaignIds (ຫຼາຍ ID) និង campaignId ធម្មតា ឬ adAccountId
     const campaignIdsParam = searchParams.get('campaignIds') || searchParams.get('campaignId');
@@ -72,11 +73,27 @@ export async function GET(request: Request) {
 
       for (const chunk of chunkedIds) {
         const idsParam = chunk.join(',');
-        const postUrl = `https://graph.facebook.com/v18.0/?ids=${idsParam}&fields=id,message,full_picture,attachments{media,subattachments{media}}&access_token=${accessToken}`;
-        const postRes = await fetch(postUrl);
+        const postUrl = `https://graph.facebook.com/v18.0/?ids=${idsParam}&fields=id,message,full_picture,attachments{media,subattachments{media}}&access_token=${pageAccessToken}`;
+        const postRes = await fetch(postUrl, { cache: 'no-store' });
         const postData = await postRes.json();
         if (!postData.error) {
           enrichedPosts = { ...enrichedPosts, ...postData };
+        } else {
+          // If batch fails (e.g. one post inaccessible), fetch individually so valid posts still get their multi-images
+          await Promise.all(
+            chunk.map(async (id: string) => {
+              try {
+                const singleUrl = `https://graph.facebook.com/v18.0/${id}?fields=id,message,full_picture,attachments{media,subattachments{media}}&access_token=${pageAccessToken}`;
+                const singleRes = await fetch(singleUrl, { cache: 'no-store' });
+                const singleData = await singleRes.json();
+                if (!singleData.error && singleData.id) {
+                  enrichedPosts[id] = singleData;
+                }
+              } catch {
+                // Ignore individual post fetch errors
+              }
+            })
+          );
         }
       }
 

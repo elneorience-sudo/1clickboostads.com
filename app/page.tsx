@@ -4653,7 +4653,8 @@ const fetchAds = async () => {
     let apiDatePreset = selectedDatePreset.toLowerCase();
     if (apiDatePreset === 'lifetime') apiDatePreset = 'maximum';
     
-    const res = await authFetch(`/api/ads?campaignIds=${campIdsString}&datePreset=${apiDatePreset}${tokenParam}`);
+    const pageTokenParam = selectedPageData?.access_token ? `&page_access_token=${encodeURIComponent(selectedPageData.access_token)}` : '';
+    const res = await authFetch(`/api/ads?campaignIds=${campIdsString}&datePreset=${apiDatePreset}${tokenParam}${pageTokenParam}`);
     const data = await res.json();
     
     if (data.success) {
@@ -10315,6 +10316,8 @@ const handleOpenDuplicateModal = () => {
 
                                                 if (adImages.length === 0) {
                                                     if (ad.creative?.image_url) adImages.push(ad.creative.image_url);
+                                                    else if (ad.creative?.object_story_spec?.photo_data?.url) adImages.push(ad.creative.object_story_spec.photo_data.url);
+                                                    else if (ad.creative?.object_story_spec?.link_data?.picture) adImages.push(ad.creative.object_story_spec.link_data.picture);
                                                     else if (ad.creative?.thumbnail_url) adImages.push(ad.creative.thumbnail_url);
                                                 }
 
@@ -10347,7 +10350,7 @@ const handleOpenDuplicateModal = () => {
                                                       <img src={adImages[1]} className="w-full h-[149px] object-cover" alt="Img 2" />
                                                       <img src={adImages[2]} className="w-full h-[149px] object-cover" alt="Img 3" />
                                                       <div className="relative w-full h-[149px]">
-                                                        <img src={adImages[3]} className="w-full h-full object-cover brightness-[0.55]" alt="Img 4" />
+                                                        <img src={adImages[3]} className={`w-full h-full object-cover ${adImages.length > 4 ? 'brightness-[0.55]' : ''}`} alt="Img 4" />
                                                         {adImages.length > 4 && (
                                                           <div className="absolute inset-0 flex items-center justify-center text-white font-bold text-3xl drop-shadow-lg">
                                                             +{adImages.length - 3}
