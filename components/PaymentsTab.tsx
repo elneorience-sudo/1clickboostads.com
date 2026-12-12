@@ -444,27 +444,6 @@ export default function PaymentsTab({
 
             {/* Action Buttons */}
             <div className="w-full space-y-2">
-              <div className="grid grid-cols-2 gap-2 w-full">
-                {/* 1. ប៊ូតុងបើក App ABA Mobile ផ្ទាល់ */}
-                <a
-                  href="abamobilebank://"
-                  className="py-2.5 px-3 bg-[#004A7C] hover:bg-[#003860] text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
-                >
-                  <span>📱</span>
-                  <span>បើក App ABA</span>
-                </a>
-
-                {/* 2. ប៊ូតុង Save រូប QR ទុកស្កេនពី Photo */}
-                <button
-                  type="button"
-                  onClick={handleDownloadQR}
-                  className="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 border border-slate-300/60 dark:border-slate-700 cursor-pointer active:scale-95"
-                >
-                  <span>📥</span>
-                  <span>Save រូប QR</span>
-                </button>
-              </div>
-
               <button
                 type="button"
                 disabled={isVerifyingKHQR}
