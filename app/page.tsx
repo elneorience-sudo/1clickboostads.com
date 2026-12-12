@@ -5743,7 +5743,7 @@ const handleOpenDuplicateModal = () => {
                     </svg>
                   </div>
                   <span className={`text-[13.5px] truncate ${activeTab === "SUBSCRIPTIONS" ? "font-black" : "font-semibold"}`}>
-                    គ្រប់គ្រងអតិថិជន
+                    {lang === 'kh' ? 'គ្រប់គ្រងអតិថិជន' : 'Manage Clients'}
                   </span>
                 </div>
 
@@ -11843,7 +11843,7 @@ const handleOpenDuplicateModal = () => {
                            }`}
                         >
                            <span className="text-lg leading-none">👥</span> 
-                           <span className="flex-1">គ្រប់គ្រងអតិថិជន</span>
+                           <span className="flex-1">{lang === 'kh' ? 'គ្រប់គ្រងអតិថិជន' : 'Manage Clients'}</span>
                            {pendingSlipsCount > 0 && (
                               <span className="absolute -top-2 -right-2 bg-red-500 text-white px-2 py-0.5 rounded-full text-[10px] font-black shadow-sm border-2 border-white dark:border-[#0B0F17] animate-bounce">
                                  {pendingSlipsCount} ថ្មី
