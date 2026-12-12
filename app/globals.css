@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme {
+  --font-sans: var(--font-battambang), ui-sans-serif, system-ui, sans-serif;
   --color-fb-blue: #0866FF;
   --color-fb-bg: #F0F2F5;
   --color-fb-dark: #1C1E21;

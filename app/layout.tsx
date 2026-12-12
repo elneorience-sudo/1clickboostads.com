@@ -1,5 +1,12 @@
 import type { Metadata } from 'next';
+import { Battambang } from 'next/font/google';
 import './globals.css';
+
+const battambang = Battambang({
+  subsets: ['khmer', 'latin'],
+  weight: ['400', '700', '900'],
+  variable: '--font-battambang',
+});
 
 export const metadata: Metadata = {
   title: "1Click Boost Ads - Ads Manager Pro",
@@ -25,8 +32,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="km">
-      <body>
+    <html lang="km" className={battambang.variable}>
+      <body className={battambang.className}>
         {children}
       </body>
     </html>
