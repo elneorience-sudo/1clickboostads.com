@@ -73,20 +73,21 @@ export default function SignUpPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4 font-sans relative">
       {/* Modern Segmented Language Switcher */}
-      <div className="absolute top-5 right-5 inline-flex items-center p-0.5 rounded-full bg-white border border-slate-200 shadow-sm">
+      <div className="absolute top-5 right-5 inline-flex items-center p-1 rounded-full bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-md gap-0.5">
         <button
           type="button"
           onClick={() => {
             setLang('kh');
             if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'kh');
           }}
-          className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
             lang === 'kh'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
           }`}
         >
-          ខ្មែរ
+          <span className="text-sm leading-none">🇰🇭</span>
+          <span>ខ្មែរ</span>
         </button>
         <button
           type="button"
@@ -94,13 +95,14 @@ export default function SignUpPage() {
             setLang('en');
             if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'en');
           }}
-          className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
             lang === 'en'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
           }`}
         >
-          EN
+          <span className="text-sm leading-none">🇺🇸</span>
+          <span>EN</span>
         </button>
       </div>
 
