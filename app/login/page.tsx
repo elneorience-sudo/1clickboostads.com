@@ -18,6 +18,18 @@ export default function LoginPage() {
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotMsg, setForgotMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [lang, setLang] = useState<'kh' | 'en'>('kh');
+
+  useEffect(() => {
+    const savedLang = typeof window !== 'undefined' ? localStorage.getItem('app_lang') : null;
+    if (savedLang === 'en' || savedLang === 'kh') setLang(savedLang);
+  }, []);
+
+  const toggleLang = () => {
+    const next = lang === 'kh' ? 'en' : 'kh';
+    setLang(next);
+    if (typeof window !== 'undefined') localStorage.setItem('app_lang', next);
+  };
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,15 +200,27 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4 font-sans">
-      <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
+      <div className="relative bg-white p-6 sm:p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
         
+        {/* Language Switcher */}
+        <button
+          type="button"
+          onClick={toggleLang}
+          className="absolute top-4 right-4 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer flex items-center gap-1"
+          title={lang === 'kh' ? 'Switch to English' : 'ប្តូរទៅភាសាខ្មែរ'}
+        >
+          {lang === 'kh' ? '🇺🇸 EN' : '🇰🇭 ខ្មែរ'}
+        </button>
+
         {/* Header Logo & Title */}
         <div className="flex flex-col items-center mb-6">
           <div className="w-12 h-12 bg-white rounded-[22.5%] overflow-hidden shadow-sm border border-slate-200 flex items-center justify-center mb-2">
             <img src="/logo.png" alt="Logo" className="w-[85%] h-[85%] object-contain" />
           </div>
           <h1 className="text-xl font-black text-blue-600">Ads Manager Pro</h1>
-          <p className="text-xs text-slate-500 mt-0.5">សូម Login ចូលប្រព័ន្ធគ្រប់គ្រងរបស់អ្នក</p>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {lang === 'kh' ? 'សូម Login ចូលប្រព័ន្ធគ្រប់គ្រងរបស់អ្នក' : 'Sign in to manage your ads'}
+          </p>
         </div>
 
         {autoLoggingIn && (
@@ -326,7 +350,7 @@ export default function LoginPage() {
               }}
               className="text-blue-600 hover:text-blue-700 hover:underline font-bold cursor-pointer"
             >
-              ភ្លេចលេខសម្ងាត់? (Forgot Password?)
+              {lang === 'kh' ? 'ភ្លេចលេខសម្ងាត់?' : 'Forgot Password?'}
             </button>
           </div>
 
@@ -335,19 +359,21 @@ export default function LoginPage() {
             disabled={loading || autoLoggingIn}
             className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition cursor-pointer disabled:opacity-50 shadow-md shadow-blue-500/20"
           >
-            {loading ? "កំពុងចូល..." : "Login"}
+            {loading ? (lang === 'kh' ? "កំពុងចូល..." : "Signing in...") : (lang === 'kh' ? "ចូលប្រព័ន្ធ (Login)" : "Login")}
           </button>
         </form>
         )}
 
         {/* 🌟 ផ្នែកប៊ូតុង Sign Up រៀបចំគម្លាតស្អាត មិនធ្លាក់បាត */}
         <div className="mt-5 pt-5 border-t border-slate-100 flex flex-col items-center gap-2">
-          <span className="text-xs text-slate-500 font-medium">មិនទាន់មានគណនីសម្រាប់ហាងរបស់អ្នកទេ?</span>
+          <span className="text-xs text-slate-500 font-medium">
+            {lang === 'kh' ? 'មិនទាន់មានគណនីសម្រាប់ហាងរបស់អ្នកទេ?' : "Don't have an account yet?"}
+          </span>
           <Link 
             href="/sign-up" 
             className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-blue-600 font-bold rounded-xl text-sm transition text-center block shadow-xs cursor-pointer border border-slate-200/60"
           >
-            + បង្កើតគណនីថ្មី (Sign Up)
+            {lang === 'kh' ? '+ បង្កើតគណនីថ្មី (Sign Up)' : '+ Create New Account (Sign Up)'}
           </Link>
         </div>
 
