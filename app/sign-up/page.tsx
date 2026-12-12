@@ -262,28 +262,29 @@ export default function SignUpPage() {
       {isSuccessModal && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
           <div className="bg-white p-8 rounded-3xl shadow-2xl flex flex-col items-center max-w-md w-full mx-4 border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
-            <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-3xl font-bold mb-4 shadow-inner">
-              ✉️
+            <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center text-3xl font-bold mb-4 shadow-inner">
+              ✅
             </div>
             
-            <h3 className="text-[20px] font-black text-slate-800 mb-2">ចុះឈ្មោះជោគជ័យ!</h3>
+            <h3 className="text-[20px] font-black text-slate-800 mb-2">
+              {lang === 'kh' ? 'ចុះឈ្មោះជោគជ័យ!' : 'Sign Up Successful!'}
+            </h3>
             
-            <p className="text-[13.5px] text-slate-600 leading-relaxed mb-6">
-              យើងបានផ្ញើសារបញ្ជាក់ទៅកាន់ <strong className="text-blue-600 font-bold">{email}</strong> ហើយ។<br />
-              <span className="text-orange-600 font-bold block mt-2">
-                សូមពិនិត្យមើលរដ្ឋបាល Gmail របស់អ្នក (Inbox ឬ Spam) ហើយចុចប៊ូតុងបញ្ជាក់ (Confirm) ជាមុនសិន!
-              </span>
+            <p className="text-[14px] text-slate-600 leading-relaxed mb-6 font-medium">
+              {lang === 'kh'
+                ? 'សូមទាក់ទង admin ដើម្បីដំណើរការគណនី'
+                : 'Please contact admin to activate your account'}
             </p>
 
             <div className="flex flex-col gap-2.5 w-full">
-              {/* 🌟 ប៊ូតុងរត់ទៅកាន់ Gmail ផ្ទាល់ */}
+              {/* 🌟 ប៊ូតុងទាក់ទង Admin តាម Telegram */}
               <a
-                href="https://mail.google.com"
+                href="https://t.me/One_Click_Boost_FB"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-sm transition shadow-lg shadow-red-500/20 flex items-center justify-center gap-2"
+                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-sm transition shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2"
               >
-                <span>📥</span> <span>បើកចូលទៅកាន់ Gmail (Check Email)</span>
+                <span>✈️</span> <span>{lang === 'kh' ? 'ទាក់ទង Admin តាម Telegram' : 'Contact Admin on Telegram'}</span>
               </a>
 
               {/* ប៊ូតុងទៅកាន់ Login វិញ */}
@@ -292,7 +293,7 @@ export default function SignUpPage() {
                 onClick={() => router.push('/login')}
                 className="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer border border-slate-200"
               >
-                រួចរាល់ហើយ? ទៅកាន់ទំព័រ Login
+                {lang === 'kh' ? 'ទៅកាន់ទំព័រ Login' : 'Go to Login'}
               </button>
             </div>
 
