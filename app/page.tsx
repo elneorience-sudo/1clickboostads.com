@@ -6000,6 +6000,7 @@ const handleOpenDuplicateModal = () => {
             {/* ========================================================= */}
             {activeTab === "AI" && (
               <AICopywriterTab
+                lang={lang}
                 theme={theme}
                 aiResults={aiResults}
                 aiLoading={aiLoading}

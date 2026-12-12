@@ -103,6 +103,7 @@ interface AICopywriterTabProps {
   generateAiCopy: (customPrompt?: string) => void;
   resetAiChat: () => void;
   showToast: (msg: string, type: 'success' | 'error' | 'info') => void;
+  lang?: 'kh' | 'en';
 }
 
 export default function AICopywriterTab({
@@ -118,6 +119,7 @@ export default function AICopywriterTab({
   generateAiCopy,
   resetAiChat,
   showToast,
+  lang = 'kh',
 }: AICopywriterTabProps) {
 
   const handleSelectTemplate = (prompt: string, autoRun = false) => {
@@ -143,10 +145,12 @@ export default function AICopywriterTab({
               ✨ Khmer E-Commerce AI Copywriter
             </div>
             <h1 className="text-2xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-500 via-purple-500 to-rose-500 tracking-tight mb-2">
-              តើបងចង់ឱ្យ AI សរសេរ Caption បែបណាថ្ងៃនេះ?
+              {lang === 'kh' ? 'តើបងចង់ឱ្យ AI សរសេរ Caption បែបណាថ្ងៃនេះ?' : 'What kind of Caption would you like AI to write today?'}
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto">
-              ចុចលើគំរូ E-Commerce ខាងក្រោមដើម្បីឱ្យ AI សរសេរភ្លាមៗ ឬវាយបញ្ចូលព័ត៌មានផលិតផលផ្ទាល់ខ្លួន
+              {lang === 'kh'
+                ? 'ចុចលើគំរូ E-Commerce ខាងក្រោមដើម្បីឱ្យ AI សរសេរភ្លាមៗ ឬវាយបញ្ចូលព័ត៌មានផលិតផលផ្ទាល់ខ្លួន'
+                : 'Click an E-Commerce template below to generate instantly, or type your own product details'}
             </p>
           </div>
 
@@ -184,7 +188,7 @@ export default function AICopywriterTab({
 
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                   <span className="text-[11px] font-bold text-slate-400 group-hover:text-slate-200">
-                    ចុចជ្រើសរើស ➔
+                    {lang === 'kh' ? 'ចុចជ្រើសរើស ➔' : 'Select ➔'}
                   </span>
                   <button
                     type="button"
@@ -193,9 +197,9 @@ export default function AICopywriterTab({
                       handleSelectTemplate(tmpl.prompt, true);
                     }}
                     className="btn-shimmer px-3 py-1.5 rounded-xl text-[11px] font-black text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-sm cursor-pointer flex items-center gap-1 hover:scale-105 active:scale-95 transition-all"
-                    title="សរសេរភ្លាមៗក្នុង ១ វិនាទី"
+                    title={lang === 'kh' ? 'សរសេរភ្លាមៗក្នុង ១ វិនាទី' : 'Generate in 1 second'}
                   >
-                    <span>🚀</span> <span>សរសេរភ្លាម</span>
+                    <span>🚀</span> <span>{lang === 'kh' ? 'សរសេរភ្លាម' : 'Write Now'}</span>
                   </button>
                 </div>
               </div>
