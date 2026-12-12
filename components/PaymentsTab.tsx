@@ -32,6 +32,7 @@ export default function PaymentsTab({
     name: 'កញ្ចប់ស្តង់ដារ (Starter)',
     amount: 5.00
   });
+  const [hasSelectedPlan, setHasSelectedPlan] = useState(false);
   const [isVerifyingKHQR, setIsVerifyingKHQR] = useState(false);
   const [khqrSuccessData, setKhqrSuccessData] = useState<any>(null);
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
