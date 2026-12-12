@@ -230,7 +230,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           {/* ២. Language Switcher */}
           <div className={`p-4 rounded-xl border ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
             <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
-              ភាសាប្រព័ន្ធ (Language)
+              {lang === 'kh' ? 'ភាសាប្រព័ន្ធ (Language)' : 'System Language'}
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -282,10 +282,12 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             </div>
             <div>
               <h2 className={`text-base font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
-                ភ្ជាប់ Telegram ទទួលការជូនដំណឹងផ្ទាល់ខ្លួន
+                {lang === 'kh' ? 'ភ្ជាប់ Telegram ទទួលការជូនដំណឹងផ្ទាល់ខ្លួន' : 'Connect Telegram for Personal Alerts'}
               </h2>
               <p className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                ទទួលសារ Alert ភ្លាមៗលើទូរស័ព្ទរបស់អ្នកពេល Facebook Ad មានបញ្ហា ឬគាំងលុយ
+                {lang === 'kh'
+                  ? 'ទទួលសារ Alert ភ្លាមៗលើទូរស័ព្ទរបស់អ្នកពេល Facebook Ad មានបញ្ហា ឬគាំងលុយ'
+                  : 'Receive instant alerts on your phone when a Facebook Ad has issues or payment fails'}
               </p>
             </div>
           </div>
@@ -565,7 +567,9 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
         }} className="space-y-4 text-xs">
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">លេខសម្ងាត់បច្ចុប្បន្ន (Current Password)</label>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
+              {lang === 'kh' ? 'លេខសម្ងាត់បច្ចុប្បន្ន (Current Password)' : 'Current Password'}
+            </label>
             <div className="relative">
               <input
                 type={showCurrentPassword ? "text" : "password"}
@@ -574,7 +578,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onChange={(e) => setCurrentPassInput(e.target.value)}
                 autoComplete="current-password"
                 required
-                placeholder="វាយលេខសម្ងាត់ចាស់របស់អ្នក"
+                placeholder={lang === 'kh' ? 'វាយលេខសម្ងាត់ចាស់របស់អ្នក' : 'Enter your current password'}
                 className={`w-full px-3.5 py-2.5 pr-10 border rounded-xl text-sm outline-none focus:border-blue-500 font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
               />
               <button
@@ -589,7 +593,9 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">លេខសម្ងាត់ថ្មី (New Password)</label>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
+              {lang === 'kh' ? 'លេខសម្ងាត់ថ្មី (New Password)' : 'New Password'}
+            </label>
             <div className="relative">
               <input
                 type={showNewPassword ? "text" : "password"}
@@ -598,7 +604,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 onChange={(e) => setNewPassInput(e.target.value)}
                 autoComplete="new-password"
                 required
-                placeholder="យ៉ាងតិច ៨ តួអក្សរ (អក្សរ + លេខ)"
+                placeholder={lang === 'kh' ? 'យ៉ាងតិច ៨ តួអក្សរ (អក្សរ + លេខ)' : 'At least 8 characters (letters + numbers)'}
                 className={`w-full px-3.5 py-2.5 pr-10 border rounded-xl text-sm outline-none focus:border-blue-500 font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
               />
               <button
@@ -618,7 +624,9 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">បញ្ជាក់លេខសម្ងាត់ថ្មី (Confirm New Password)</label>
+            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
+              {lang === 'kh' ? 'បញ្ជាក់លេខសម្ងាត់ថ្មី (Confirm New Password)' : 'Confirm New Password'}
+            </label>
             <div className="relative">
               <input
                 type={showConfirmPassword ? "text" : "password"}
@@ -644,7 +652,9 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
             disabled={isChangingPassword}
             className="w-full py-3 bg-[#1877F2] hover:bg-blue-600 text-white font-bold rounded-xl text-sm transition shadow-md cursor-pointer disabled:opacity-50"
           >
-            {isChangingPassword ? "កំពុងផ្ទៀងផ្ទាត់ និងរក្សាទុក..." : "✓ {lang === 'kh' ? 'រក្សាទុកលេខសម្ងាត់ថ្មី' : 'Save New Password'}"}
+            {isChangingPassword
+              ? (lang === 'kh' ? 'កំពុងផ្ទៀងផ្ទាត់ និងរក្សាទុក...' : 'Verifying & saving...')
+              : (lang === 'kh' ? '✓ រក្សាទុកលេខសម្ងាត់ថ្មី' : '✓ Save New Password')}
           </button>
         </form>
         </>
