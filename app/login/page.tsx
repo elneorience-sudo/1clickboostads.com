@@ -202,15 +202,37 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4 font-sans">
       <div className="relative bg-white p-6 sm:p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
         
-        {/* Language Switcher */}
-        <button
-          type="button"
-          onClick={toggleLang}
-          className="absolute top-4 right-4 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer flex items-center gap-1"
-          title={lang === 'kh' ? 'Switch to English' : 'ប្តូរទៅភាសាខ្មែរ'}
-        >
-          {lang === 'kh' ? '🇺🇸 EN' : '🇰🇭 ខ្មែរ'}
-        </button>
+        {/* Modern Segmented Language Switcher */}
+        <div className="absolute top-4 right-4 inline-flex items-center p-0.5 rounded-full bg-slate-100 border border-slate-200 shadow-inner">
+          <button
+            type="button"
+            onClick={() => {
+              setLang('kh');
+              if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'kh');
+            }}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+              lang === 'kh'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            ខ្មែរ
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLang('en');
+              if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'en');
+            }}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+              lang === 'en'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            EN
+          </button>
+        </div>
 
         {/* Header Logo & Title */}
         <div className="flex flex-col items-center mb-6">
@@ -292,7 +314,9 @@ export default function LoginPage() {
         ) : (
         <form onSubmit={handleLogin} className="flex flex-col gap-3.5">
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Email</label>
+            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              {lang === 'kh' ? 'អ៊ីមែល (Email)' : 'Email'}
+            </label>
             <input 
               type="email" 
               name="email"
@@ -306,7 +330,9 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+              {lang === 'kh' ? 'លេខសម្ងាត់ (Password)' : 'Password'}
+            </label>
             <div className="relative">
               <input 
                 type={showPassword ? "text" : "password"}
@@ -337,7 +363,7 @@ export default function LoginPage() {
                 onChange={(e) => setRememberMe(e.target.checked)}
                 className="w-4 h-4 rounded text-blue-600 accent-blue-600 cursor-pointer"
               />
-              <span className="font-semibold text-slate-700">Remember me</span>
+              <span className="font-semibold text-slate-700">{lang === 'kh' ? 'ចងចាំខ្ញុំ' : 'Remember me'}</span>
             </label>
 
             <button
