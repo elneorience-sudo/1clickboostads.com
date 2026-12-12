@@ -2611,6 +2611,125 @@ export default function Home() {
     return resultValue > 0 ? resultValue : "-";
   };
 
+  // 📩 មុខងារផ្ញើរបាយការណ៍សង្ខេបទៅ Telegram (ទាំងចុចផ្ទាល់ និង Auto ១ថ្ងៃម្ដង)
+  const sendTelegramDailyReport = async (isAuto = false) => {
+    try {
+      const clientChatId = typeof window !== 'undefined' ? localStorage.getItem('client_telegram_chat_id') : '';
+      const activeBotToken = typeof window !== 'undefined' ? (localStorage.getItem('system_telegram_bot_token') || localStorage.getItem('client_telegram_bot_token')) : '';
+
+      if (!clientChatId) {
+        if (!isAuto) showToast("⚠️ សូមភ្ជាប់ Telegram Chat ID នៅក្នុងផ្ទាំង Telegram Bot ជាមុនសិន!", "error");
+        return;
+      }
+
+      const sourceAds = adsList || [];
+      if (sourceAds.length === 0) {
+        if (!isAuto) showToast("⚠️ មិនទាន់មានទិន្នន័យ Ads សម្រាប់ផ្ញើរបាយការណ៍ទេ!", "error");
+        return;
+      }
+
+      let totalSpend = 0;
+      let totalResults = 0;
+      let totalImpressions = 0;
+      let totalReach = 0;
+      let activeCount = 0;
+
+      let bestAd: { name: string; cpa: number; results: number; spend: number } | null = null;
+      let worstAd: { name: string; spend: number; results: number } | null = null;
+
+      for (const ad of sourceAds) {
+        if (ad.effective_status === 'ACTIVE') activeCount++;
+        const ins = ad.insights?.data?.[0] || {};
+        const spend = parseFloat(ins.spend || '0');
+        const imps = parseInt(ins.impressions || '0', 10);
+        const reach = parseInt(ins.reach || '0', 10);
+
+        let results = 0;
+        if (Array.isArray(ins.actions)) {
+          const msgAction = ins.actions.find((a: any) =>
+            a.action_type === 'onsite_conversion.messaging_conversation_started_7d' ||
+            a.action_type === 'onsite_conversion.total_messaging_connection' ||
+            a.action_type === 'lead'
+          );
+          if (msgAction) results = parseInt(msgAction.value || '0', 10);
+        }
+
+        totalSpend += spend;
+        totalResults += results;
+        totalImpressions += imps;
+        totalReach += reach;
+
+        if (results > 0) {
+          const cpa = spend / results;
+          if (!bestAd || cpa < bestAd.cpa) {
+            bestAd = { name: ad.name || ad.id, cpa, results, spend };
+          }
+        }
+        if (spend > 0 && (!worstAd || (results === 0 && spend > worstAd.spend) || (worstAd.results > 0 && results === 0))) {
+          worstAd = { name: ad.name || ad.id, spend, results };
+        }
+      }
+
+      const avgCpa = totalResults > 0 ? totalSpend / totalResults : 0;
+      const pageName = selectedPageData?.name || selectedAdAccount || 'Facebook Ads';
+      const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+      const lines = [
+        `📊 <b>របាយការណ៍ប្រចាំថ្ងៃ - ${pageName}</b>`,
+        `📅 ថ្ងៃទី: ${todayStr} (${selectedDatePreset})`,
+        `━━━━━━━━━━━━━━━━━━━━━`,
+        `💰 ចំណាយសរុប: <b>$${totalSpend.toFixed(2)}</b>`,
+        `💬 លទ្ធផលសរុប: <b>${totalResults}</b>`,
+        `📉 តម្លៃមធ្យម (CPA): <b>$${avgCpa.toFixed(2)}</b>`,
+        `👁️ Impressions: <b>${totalImpressions.toLocaleString()}</b> | Reach: <b>${totalReach.toLocaleString()}</b>`,
+        `🟢 Ads កំពុងដំណើរការ: <b>${activeCount} / ${sourceAds.length}</b>`,
+      ];
+
+      if (bestAd) {
+        lines.push(`\n🏆 <b>Ad ល្អបំផុត:</b> ${bestAd.name}`);
+        lines.push(`   • ${bestAd.results} លទ្ធផល | $${bestAd.cpa.toFixed(2)}/លទ្ធផល`);
+      }
+      if (worstAd && worstAd.results === 0) {
+        lines.push(`\n⚠️ <b>Ad គួរពិនិត្យ:</b> ${worstAd.name}`);
+        lines.push(`   • ចំណាយ $${worstAd.spend.toFixed(2)} (0 លទ្ធផល)`);
+      }
+
+      const res = await authFetch('/api/telegram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: lines.join('\n'),
+          chatId: clientChatId,
+          botToken: activeBotToken || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('tg_last_daily_report_date', new Date().toISOString().slice(0, 10));
+        }
+        if (!isAuto) showToast("✅ បានផ្ញើរបាយការណ៍ទៅ Telegram ជោគជ័យ!", "success");
+      } else {
+        if (!isAuto) showToast(`❌ ផ្ញើមិនបានសម្រេច: ${data.error || 'Unknown error'}`, "error");
+      }
+    } catch (err: any) {
+      if (!isAuto) showToast(`❌ មានបញ្ហា: ${err.message}`, "error");
+    }
+  };
+
+  // ⏰ Auto ផ្ញើរបាយការណ៍ទៅ Telegram ១ថ្ងៃម្ដង ពេលបើក Dashboard ហើយទិន្នន័យ Ads ទាញរួច
+  useEffect(() => {
+    if (typeof window === 'undefined' || !adsList || adsList.length === 0) return;
+    const clientChatId = localStorage.getItem('client_telegram_chat_id');
+    if (!clientChatId) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const lastSent = localStorage.getItem('tg_last_daily_report_date');
+    if (lastSent !== today) {
+      localStorage.setItem('tg_last_daily_report_date', today);
+      sendTelegramDailyReport(true);
+    }
+  }, [adsList]);
+
   // 📊 មុខងារទាញយករបាយការណ៍ចំណាយ Ad ជា Excel / CSV មួយចុច (Bento Report Exporter)
   const handleExportReport = () => {
     try {
@@ -8978,6 +9097,17 @@ const handleOpenDuplicateModal = () => {
                     >
                       <span className="text-sm">📊</span> 
                       <span className="font-bold">Export Excel</span>
+                    </button>
+
+                    {/* 📩 ប៊ូតុងផ្ញើរបាយការណ៍ទៅ Telegram */}
+                    <button 
+                      type="button"
+                      onClick={() => sendTelegramDailyReport(false)}
+                      className="btn-futuristic-cyan py-2.5 px-4 rounded-xl text-[13px] flex items-center justify-center gap-1.5 cursor-pointer shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all"
+                      title="ផ្ញើរបាយការណ៍សង្ខេបទៅ Telegram ភ្លាមៗ"
+                    >
+                      <span className="text-sm">✈️</span> 
+                      <span className="font-bold">ផ្ញើរបាយការណ៍ទៅ Telegram</span>
                     </button>
 
                     {/* 🎯 Smart Ad Rules (ច្បាប់បិទ Ad ស្វ័យប្រវត្តិកុំឱ្យខាតលុយ) */}
