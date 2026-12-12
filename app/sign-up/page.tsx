@@ -86,7 +86,11 @@ export default function SignUpPage() {
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
           }`}
         >
-          <span className="text-sm leading-none">🇰🇭</span>
+          <svg className="w-4 h-3 rounded-[2px] shrink-0 shadow-xs" viewBox="0 0 24 16" fill="none">
+            <rect width="24" height="16" fill="#032EA1"/>
+            <rect y="4" width="24" height="8" fill="#E00025"/>
+            <path d="M12 5.2L13.2 7.5H14.5V10.5H9.5V7.5H10.8L12 5.2Z" fill="white"/>
+          </svg>
           <span>ខ្មែរ</span>
         </button>
         <button
@@ -101,7 +105,11 @@ export default function SignUpPage() {
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
           }`}
         >
-          <span className="text-sm leading-none">🇺🇸</span>
+          <svg className="w-4 h-3 rounded-[2px] shrink-0 shadow-xs" viewBox="0 0 24 16" fill="none">
+            <rect width="24" height="16" fill="#B22234"/>
+            <path d="M0 2.46H24M0 4.92H24M0 7.38H24M0 9.85H24M0 12.31H24M0 14.77H24" stroke="white" strokeWidth="1.23"/>
+            <rect width="10.5" height="8.6" fill="#3C3B6E"/>
+          </svg>
           <span>EN</span>
         </button>
       </div>
