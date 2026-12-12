@@ -6103,10 +6103,12 @@ const handleOpenDuplicateModal = () => {
                     </div>
                     <div>
                       <h1 className={`text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
-                        មជ្ឈមណ្ឌលគ្រប់គ្រងអតិថិជន (Client CRM Hub)
+                        {lang === 'kh' ? 'មជ្ឈមណ្ឌលគ្រប់គ្រងអតិថិជន (Client CRM Hub)' : 'Client CRM Hub'}
                       </h1>
                       <p className={`text-xs sm:text-sm mt-0.5 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                        គ្រប់គ្រងគណនី, តាមដានសុពលភាព, ពិនិត្យ Slip បង់ប្រាក់ និងភ្ជាប់ Facebook Page ស្វ័យប្រវត្តិ
+                        {lang === 'kh'
+                          ? 'គ្រប់គ្រងគណនី, តាមដានសុពលភាព, ពិនិត្យ Slip បង់ប្រាក់ និងភ្ជាប់ Facebook Page ស្វ័យប្រវត្តិ'
+                          : 'Manage accounts, track subscriptions, verify payment slips & auto-link Facebook Pages'}
                       </p>
                     </div>
                   </div>
@@ -6144,7 +6146,7 @@ const handleOpenDuplicateModal = () => {
                       onClick={() => setShowSubModal(true)} 
                       className="btn-futuristic px-4 py-2.5 text-white font-bold rounded-xl text-xs transition-all shadow-lg cursor-pointer flex items-center gap-1.5"
                     >
-                      <span className="text-sm font-black">+</span> <span>បង្កើតគណនីថ្មី</span>
+                      <span className="text-sm font-black">+</span> <span>{lang === 'kh' ? 'បង្កើតគណនីថ្មី' : 'Create Account'}</span>
                     </button>
                   </div>
                 </div>
@@ -6199,19 +6201,25 @@ const handleOpenDuplicateModal = () => {
                       {/* 1. សរុបអតិថិជន (TOTAL CLIENTS) */}
                       <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm flex flex-col justify-between transition-all hover:translate-y-[-2px] ${theme === 'dark' ? 'bg-[#0E1420]/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">សរុបអតិថិជន</span>
+                          <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                            {lang === 'kh' ? 'សរុបអតិថិជន' : 'Total Clients'}
+                          </span>
                           <span className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center text-sm font-bold">👥</span>
                         </div>
                         <div>
                           <div className={`text-2xl sm:text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{totalClients}</div>
-                          <span className="text-[11px] text-slate-400 font-medium">គណនីក្នុងប្រព័ន្ធទាំងមូល</span>
+                          <span className="text-[11px] text-slate-400 font-medium">
+                            {lang === 'kh' ? 'គណនីក្នុងប្រព័ន្ធទាំងមូល' : 'All registered accounts'}
+                          </span>
                         </div>
                       </div>
 
                       {/* 2. អតិថិជនសកម្ម (ACTIVE SUBSCRIPTIONS) */}
                       <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm flex flex-col justify-between transition-all hover:translate-y-[-2px] ${theme === 'dark' ? 'bg-[#0E1420]/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-[11px] font-black uppercase tracking-wider text-emerald-500">កំពុងដំណើរការ</span>
+                          <span className="text-[11px] font-black uppercase tracking-wider text-emerald-500">
+                            {lang === 'kh' ? 'កំពុងដំណើរការ' : 'Active'}
+                          </span>
                           <span className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-sm font-bold">✓</span>
                         </div>
                         <div>
@@ -6228,22 +6236,28 @@ const handleOpenDuplicateModal = () => {
                       {/* 3. ជិតផុតកំណត់ & ផុតកំណត់ (EXPIRING / EXPIRED) */}
                       <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm flex flex-col justify-between transition-all hover:translate-y-[-2px] ${theme === 'dark' ? 'bg-[#0E1420]/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-[11px] font-black uppercase tracking-wider text-amber-500">ជិត & ផុតកំណត់</span>
+                          <span className="text-[11px] font-black uppercase tracking-wider text-amber-500">
+                            {lang === 'kh' ? 'ជិត & ផុតកំណត់' : 'Expiring & Expired'}
+                          </span>
                           <span className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm font-bold">⏳</span>
                         </div>
                         <div>
                           <div className="flex items-baseline gap-2">
                             <span className="text-2xl sm:text-3xl font-black text-amber-500">{expiringSoon}</span>
-                            <span className="text-xs text-rose-500 font-bold">/ {expiredClients} ផុត</span>
+                            <span className="text-xs text-rose-500 font-bold">/ {expiredClients} {lang === 'kh' ? 'ផុត' : 'expired'}</span>
                           </div>
-                          <span className="text-[11px] text-slate-400 font-medium">សល់ ≤ ៧ ថ្ងៃ / ផុតកំណត់</span>
+                          <span className="text-[11px] text-slate-400 font-medium">
+                            {lang === 'kh' ? 'សល់ ≤ ៧ ថ្ងៃ / ផុតកំណត់' : '≤ 7 days left / Expired'}
+                          </span>
                         </div>
                       </div>
 
                       {/* 4. ប្រាក់ចំណូលសរុប (TOTAL REVENUE) */}
                       <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm flex flex-col justify-between transition-all hover:translate-y-[-2px] relative group ${theme === 'dark' ? 'bg-[#0E1420]/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">ចំណូលសរុប</span>
+                          <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
+                            {lang === 'kh' ? 'ចំណូលសរុប' : 'Total Revenue'}
+                          </span>
                           <button 
                             type="button"
                             onClick={() => {
@@ -6252,9 +6266,9 @@ const handleOpenDuplicateModal = () => {
                               setIsRevenueModalOpen(true);
                             }}
                             className="text-[10px] bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white px-2 py-0.5 rounded-full font-bold transition shadow-xs cursor-pointer flex items-center gap-1"
-                            title="កែប្រែប្រាក់ចំណូលសរុប"
+                            title={lang === 'kh' ? 'កែប្រែប្រាក់ចំណូលសរុប' : 'Edit Total Revenue'}
                           >
-                            <span>✏️</span> កែ
+                            <span>✏️</span> {lang === 'kh' ? 'កែ' : 'Edit'}
                           </button>
                         </div>
                         <div>
@@ -6262,9 +6276,9 @@ const handleOpenDuplicateModal = () => {
                             ${displayRevenue.toFixed(2)}
                           </div>
                           <div className="text-[11px] text-slate-400 font-medium mt-0.5 flex items-center gap-1.5 flex-wrap">
-                            <span>ថ្ងៃនេះ: <strong className="text-emerald-400">${todayRevenue.toFixed(2)}</strong></span>
+                            <span>{lang === 'kh' ? 'ថ្ងៃនេះ:' : 'Today:'} <strong className="text-emerald-400">${todayRevenue.toFixed(2)}</strong></span>
                             <span>•</span>
-                            <span>ខែនេះ: <strong className="text-amber-300">${monthRevenue.toFixed(2)}</strong></span>
+                            <span>{lang === 'kh' ? 'ខែនេះ:' : 'This Month:'} <strong className="text-amber-300">${monthRevenue.toFixed(2)}</strong></span>
                           </div>
                         </div>
                       </div>
@@ -6280,7 +6294,7 @@ const handleOpenDuplicateModal = () => {
                       >
                         <div className="flex items-center justify-between mb-2">
                           <span className={`text-[11px] font-black uppercase tracking-wider ${pendingSlips > 0 ? 'text-rose-500' : 'text-slate-400'}`}>
-                            រង់ចាំពិនិត្យ SLIP
+                            {lang === 'kh' ? 'រង់ចាំពិនិត្យ SLIP' : 'Pending Slips'}
                           </span>
                           <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm font-bold ${pendingSlips > 0 ? 'bg-rose-500 text-white shadow-md' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}`}>
                             🧾
@@ -6291,7 +6305,7 @@ const handleOpenDuplicateModal = () => {
                             {pendingSlips}
                           </div>
                           <span className={`text-[11px] font-medium ${pendingSlips > 0 ? 'text-rose-400 font-bold' : 'text-slate-400'}`}>
-                            {pendingSlips > 0 ? 'ចុចទីនេះដើម្បីពិនិត្យ ↗' : 'គ្មាន Slip រង់ចាំ ✓'}
+                            {pendingSlips > 0 ? (lang === 'kh' ? 'ចុចទីនេះដើម្បីពិនិត្យ ↗' : 'Click to review ↗') : (lang === 'kh' ? 'គ្មាន Slip រង់ចាំ ✓' : 'No pending slips ✓')}
                           </span>
                         </div>
                       </div>
@@ -6309,7 +6323,7 @@ const handleOpenDuplicateModal = () => {
                       type="text"
                       value={clientSearchQuery}
                       onChange={(e) => setClientSearchQuery(e.target.value)}
-                      placeholder="ស្វែងរកតាមឈ្មោះ, អ៊ីមែល, លេខទូរស័ព្ទ, ឬ Facebook Page..."
+                      placeholder={lang === 'kh' ? 'ស្វែងរកតាមឈ្មោះ, អ៊ីមែល, លេខទូរស័ព្ទ, ឬ Facebook Page...' : 'Search by name, email, phone, or Facebook Page...'}
                       className={`w-full pl-10 pr-9 py-2.5 rounded-2xl border text-xs sm:text-sm outline-none transition-all ${
                         theme === 'dark' 
                           ? 'bg-[#0E1420] border-slate-700 text-white placeholder-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20' 
@@ -6330,16 +6344,16 @@ const handleOpenDuplicateModal = () => {
                   {/* Filter Badges with Live Counts */}
                   <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 md:pb-0 flex-nowrap text-xs">
                     {[
-                      { key: 'all', label: 'ទាំងអស់', count: clients.length },
-                      { key: 'active', label: '🟢 កំពុងដំណើរការ', count: clients.filter(c => new Date(c.expiry_date) >= new Date()).length },
-                      { key: 'expiring', label: '⏳ ជិតផុត (≤ ៧ថ្ងៃ)', count: clients.filter(c => {
+                      { key: 'all', label: lang === 'kh' ? 'ទាំងអស់' : 'All', count: clients.length },
+                      { key: 'active', label: lang === 'kh' ? '🟢 កំពុងដំណើរការ' : '🟢 Active', count: clients.filter(c => new Date(c.expiry_date) >= new Date()).length },
+                      { key: 'expiring', label: lang === 'kh' ? '⏳ ជិតផុត (≤ ៧ថ្ងៃ)' : '⏳ Expiring (≤ 7d)', count: clients.filter(c => {
                         const today = new Date();
                         const expiry = new Date(c.expiry_date);
                         const diffDays = Math.ceil((expiry.getTime() - today.getTime()) / 86400000);
                         return diffDays >= 0 && diffDays <= 7;
                       }).length },
-                      { key: 'expired', label: '🔴 ផុតកំណត់', count: clients.filter(c => new Date(c.expiry_date) < new Date()).length },
-                      { key: 'pending_slip', label: '🔔 រង់ចាំ Slip', count: clients.filter(c => c.slip_status === 'pending').length }
+                      { key: 'expired', label: lang === 'kh' ? '🔴 ផុតកំណត់' : '🔴 Expired', count: clients.filter(c => new Date(c.expiry_date) < new Date()).length },
+                      { key: 'pending_slip', label: lang === 'kh' ? '🔔 រង់ចាំ Slip' : '🔔 Pending Slip', count: clients.filter(c => c.slip_status === 'pending').length }
                     ].map((f) => (
                       <button
                         key={f.key}
@@ -6416,12 +6430,12 @@ const handleOpenDuplicateModal = () => {
                               <tr className={`text-[11px] uppercase tracking-wider border-b ${
                                 theme === 'dark' ? 'bg-[#161B22] text-slate-400 border-slate-800' : 'bg-slate-100 text-slate-600 border-slate-200'
                               }`}>
-                                <th className="py-3.5 px-4 font-black">ព័ត៌មានអតិថិជន</th>
-                                <th className="py-3.5 px-4 font-black">គណនី Login & សុវត្ថិភាព</th>
-                                <th className="py-3.5 px-4 font-black">Facebook Page ភ្ជាប់</th>
-                                <th className="py-3.5 px-4 font-black">កញ្ចប់សេវា & តម្លៃ</th>
-                                <th className="py-3.5 px-4 font-black">សុពលភាព & ថ្ងៃផុតកំណត់</th>
-                                <th className="py-3.5 px-4 font-black text-center">សកម្មភាពគ្រប់គ្រង</th>
+                                <th className="py-3.5 px-4 font-black">{lang === 'kh' ? 'ព័ត៌មានអតិថិជន' : 'Client Info'}</th>
+                                <th className="py-3.5 px-4 font-black">{lang === 'kh' ? 'គណនី Login & សុវត្ថិភាព' : 'Login & Security'}</th>
+                                <th className="py-3.5 px-4 font-black">{lang === 'kh' ? 'Facebook Page ភ្ជាប់' : 'Linked FB Page'}</th>
+                                <th className="py-3.5 px-4 font-black">{lang === 'kh' ? 'កញ្ចប់សេវា & តម្លៃ' : 'Plan & Price'}</th>
+                                <th className="py-3.5 px-4 font-black">{lang === 'kh' ? 'សុពលភាព & ថ្ងៃផុតកំណត់' : 'Validity & Expiry'}</th>
+                                <th className="py-3.5 px-4 font-black text-center">{lang === 'kh' ? 'សកម្មភាពគ្រប់គ្រង' : 'Actions'}</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
