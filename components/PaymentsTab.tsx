@@ -272,13 +272,6 @@ export default function PaymentsTab({
           >
             <span>⚡ ស្កេន KHQR & ភ្ជាប់ Slip</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setPayMethod('slip')}
-            className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${payMethod === 'slip' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-black dark:hover:text-white'}`}
-          >
-            <span>🧾 ផ្ញើ Slip ផ្ទេរប្រាក់</span>
-          </button>
         </div>
       </div>
 
