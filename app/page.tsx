@@ -2627,9 +2627,14 @@ export default function Home() {
         const token = localStorage.getItem('fb_user_token');
         const tokenParam = token ? `&access_token=${token}` : '';
         const pageTokenParam = selectedPageData?.access_token ? `&page_access_token=${encodeURIComponent(selectedPageData.access_token)}` : '';
-        const targetCampIds = selectedCampaigns.length > 0 ? selectedCampaigns : campaignsList.map((c: any) => c.id);
-        if (targetCampIds.length > 0) {
-          const todayRes = await authFetch(`/api/ads?campaignIds=${targetCampIds.join(',')}&datePreset=today${tokenParam}${pageTokenParam}`);
+        const allCampIds = campaignsList.map((c: any) => c.id).filter(Boolean);
+        const queryParam = selectedAdAccount
+          ? `adAccountId=${selectedAdAccount}`
+          : allCampIds.length > 0
+            ? `campaignIds=${allCampIds.join(',')}`
+            : '';
+        if (queryParam) {
+          const todayRes = await authFetch(`/api/ads?${queryParam}&datePreset=today${tokenParam}${pageTokenParam}`);
           const todayData = await todayRes.json();
           if (todayData.success && Array.isArray(todayData.ads)) {
             sourceAds = todayData.ads;
