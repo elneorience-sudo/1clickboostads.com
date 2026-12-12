@@ -12,8 +12,10 @@ export default function SignUpPage() {
   const [clientName, setClientName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [isSuccessModal, setIsSuccessModal] = useState(false);
@@ -25,6 +27,11 @@ export default function SignUpPage() {
     const policyErr = validateNewPasswordPolicy(password);
     if (policyErr) {
       setErrorMsg(policyErr);
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setErrorMsg("⚠️ លេខសម្ងាត់ទាំងពីរមិនដូចគ្នាទេ! សូមពិនិត្យម្តងទៀត");
       return;
     }
 
@@ -132,6 +139,38 @@ export default function SignUpPage() {
               </button>
             </div>
             <PasswordStrengthMeter password={password} theme="light" />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">បញ្ជាក់លេខសម្ងាត់ (Confirm Password)</label>
+            <div className="relative">
+              <input 
+                type={showConfirmPassword ? "text" : "password"} 
+                required 
+                value={confirmPassword} 
+                onChange={(e) => setConfirmPassword(e.target.value)} 
+                className={`w-full px-3.5 py-2.5 pr-10 border rounded-xl text-sm outline-none text-slate-900 font-medium bg-slate-50 ${
+                  confirmPassword.length > 0
+                    ? password === confirmPassword
+                      ? "border-emerald-500 focus:border-emerald-500"
+                      : "border-red-400 focus:border-red-500"
+                    : "border-slate-300 focus:border-blue-500"
+                }`}
+                placeholder="វាយលេខសម្ងាត់ម្តងទៀតដើម្បីផ្ទៀងផ្ទាត់" 
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                className="absolute right-3 top-3 text-slate-500 hover:text-slate-700 text-sm font-bold cursor-pointer"
+              >
+                {showConfirmPassword ? "🙈" : "👁️"}
+              </button>
+            </div>
+            {confirmPassword.length > 0 && (
+              <p className={`mt-1 text-[11px] font-semibold ${password === confirmPassword ? "text-emerald-600" : "text-red-500"}`}>
+                {password === confirmPassword ? "✅ លេខសម្ងាត់ត្រូវគ្នា" : "❌ លេខសម្ងាត់មិនត្រូវគ្នា"}
+              </p>
+            )}
           </div>
 
           <button 
