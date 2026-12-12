@@ -8870,6 +8870,11 @@ const handleOpenDuplicateModal = () => {
                       const res = getResults(getInsights(c), c.objective);
                       return acc + (res !== "-" ? Number(res) : 0);
                     }, 0);
+                    const activeSpend = activeCampaigns.reduce((acc, c) => {
+                      const ins = getInsights(c);
+                      return acc + parseFloat(ins?.spend || "0");
+                    }, 0);
+                    const totalCpa = activeResults > 0 ? activeSpend / activeResults : 0;
 
                     return (
                       <div className={`relative overflow-hidden p-4 rounded-2xl border shadow-xs flex flex-col justify-between gap-3 group transition-all duration-300 hover:-translate-y-1 hover:shadow-lg backdrop-blur-md ${
@@ -8892,14 +8897,14 @@ const handleOpenDuplicateModal = () => {
                           </span>
                           <span
                             className="text-xs sm:text-sm font-black text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap"
-                            title="Active Campaigns Only"
+                            title="Total Cost Per Result (CPA)"
                           >
-                            / {activeCampaigns.length} Active
+                            / ${totalCpa.toFixed(2)} CPA
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
                           <span className="flex items-center gap-1.5 text-emerald-500/90 truncate">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_#10B981] animate-pulse"></span> Messages • Active Only
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_#10B981] animate-pulse"></span> Messages • {activeCampaigns.length} Active
                           </span>
                           <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-0.5 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
                             +24.6% ↗
