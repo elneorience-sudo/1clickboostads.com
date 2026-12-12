@@ -2622,7 +2622,20 @@ export default function Home() {
         return;
       }
 
-      const sourceAds = adsList || [];
+      let sourceAds = adsList || [];
+      if (selectedDatePreset.toLowerCase() !== 'today') {
+        const token = localStorage.getItem('fb_user_token');
+        const tokenParam = token ? `&access_token=${token}` : '';
+        const pageTokenParam = selectedPageData?.access_token ? `&page_access_token=${encodeURIComponent(selectedPageData.access_token)}` : '';
+        const targetCampIds = selectedCampaigns.length > 0 ? selectedCampaigns : campaignsList.map((c: any) => c.id);
+        if (targetCampIds.length > 0) {
+          const todayRes = await authFetch(`/api/ads?campaignIds=${targetCampIds.join(',')}&datePreset=today${tokenParam}${pageTokenParam}`);
+          const todayData = await todayRes.json();
+          if (todayData.success && Array.isArray(todayData.ads)) {
+            sourceAds = todayData.ads;
+          }
+        }
+      }
       if (sourceAds.length === 0) {
         if (!isAuto) showToast("⚠️ មិនទាន់មានទិន្នន័យ Ads សម្រាប់ផ្ញើរបាយការណ៍ទេ!", "error");
         return;
@@ -2675,8 +2688,8 @@ export default function Home() {
       const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
       const lines = [
-        `📊 <b>របាយការណ៍ប្រចាំថ្ងៃ - ${pageName}</b>`,
-        `📅 ថ្ងៃទី: ${todayStr} (${selectedDatePreset})`,
+        `📊 <b>របាយការណ៍ប្រចាំថ្ងៃ (១ថ្ងៃ) - ${pageName}</b>`,
+        `📅 ថ្ងៃទី: ${todayStr} (Today)`,
         `━━━━━━━━━━━━━━━━━━━━━`,
         `💰 ចំណាយសរុប: <b>$${totalSpend.toFixed(2)}</b>`,
         `💬 លទ្ធផលសរុប: <b>${totalResults}</b>`,
