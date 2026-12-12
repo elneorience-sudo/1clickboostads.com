@@ -659,6 +659,9 @@ export default function Home() {
       const json = await res.json();
       const data = json.subscription;
 
+      if (data) {
+        setClientSubStatus(data.status || null);
+      }
       if (data && data.expiry_date) {
         const today = new Date();
         const expiry = new Date(data.expiry_date);
@@ -935,7 +938,10 @@ export default function Home() {
   };
 
   const [clientExpiryDaysLeft, setClientExpiryDaysLeft] = useState<number | null>(null);
+  const [clientSubStatus, setClientSubStatus] = useState<string | null>(null);
   const isExpiredClient = !isAdmin && clientExpiryDaysLeft !== null && clientExpiryDaysLeft < 0;
+  const isPendingClient = !isAdmin && clientSubStatus === 'pending';
+  const isViewOnlyLocked = isExpiredClient || isPendingClient;
   const [isExpiryBannerDismissed, setIsExpiryBannerDismissed] = useState<boolean>(false);
 
   useEffect(() => {
@@ -5932,7 +5938,62 @@ const handleOpenDuplicateModal = () => {
 
         {/* Main Content Area */}
         <main className="flex-1 w-full min-w-0 p-4 lg:p-8 relative">
-          <div className="max-w-[1400px] mx-auto w-full">
+          {isViewOnlyLocked && activeTab !== "PAYMENTS" && (
+            <div className="max-w-[1400px] mx-auto w-full mb-4 p-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+                <span className="text-lg">🔒</span>
+                <span>
+                  {lang === 'kh'
+                    ? isPendingClient
+                      ? 'គណនីរបស់អ្នកកំពុងរង់ចាំការបើកដំណើរការ (View-Only Mode) — អ្នកអាចមើលផ្ទាំងប្រព័ន្ធបាន ប៉ុន្តែមិនទាន់អាចចុចប្រើមុខងារផ្សេងៗបានទេ។ សូមបង់ប្រាក់ដើម្បីបើកដំណើរការ!'
+                      : 'គណនីរបស់អ្នកបានផុតកំណត់សេវា (View-Only Mode) — សូមបង់ប្រាក់បន្តកញ្ចប់ដើម្បីប្រើប្រាស់មុខងារទាំងអស់ឡើងវិញ!'
+                    : isPendingClient
+                      ? 'Your account is pending activation (View-Only Mode). You can preview the dashboard, but actions are locked until payment is completed.'
+                      : 'Your subscription has expired (View-Only Mode). Please renew your plan to unlock all features.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-allow-expired="true"
+                onClick={() => handleTabChange('PAYMENTS')}
+                className="shrink-0 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-extrabold shadow-md transition cursor-pointer"
+              >
+                {lang === 'kh' ? '💳 ទៅកាន់កន្លែងបង់ប្រាក់' : '💳 Go to Payments'}
+              </button>
+            </div>
+          )}
+
+          <div
+            className="max-w-[1400px] mx-auto w-full"
+            onClickCapture={(e) => {
+              if (!isViewOnlyLocked || activeTab === "PAYMENTS") return;
+              if ((e.target as HTMLElement)?.closest('[data-allow-expired="true"]')) return;
+              e.preventDefault();
+              e.stopPropagation();
+              showToast(
+                lang === 'kh'
+                  ? "🔒 គណនីស្ថិតក្នុង View-Only Mode! សូមចូលទៅកាន់ផ្នែកបង់ប្រាក់ដើម្បីបើកដំណើរការ។"
+                  : "🔒 View-Only Mode! Please complete payment in the Payments tab to unlock.",
+                "error"
+              );
+            }}
+            onSubmitCapture={(e) => {
+              if (!isViewOnlyLocked || activeTab === "PAYMENTS") return;
+              e.preventDefault();
+              e.stopPropagation();
+              showToast(
+                lang === 'kh'
+                  ? "🔒 គណនីស្ថិតក្នុង View-Only Mode! សូមចូលទៅកាន់ផ្នែកបង់ប្រាក់ដើម្បីបើកដំណើរការ។"
+                  : "🔒 View-Only Mode! Please complete payment in the Payments tab to unlock.",
+                "error"
+              );
+            }}
+            onChangeCapture={(e) => {
+              if (!isViewOnlyLocked || activeTab === "PAYMENTS") return;
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          >
             
             {/* ========================================================= */}
             {/* ផ្ទាំងជំនួយការ AI Copywriter (Gemini Clone UI 100%) */}
@@ -8551,6 +8612,7 @@ const handleOpenDuplicateModal = () => {
                       {isExpiredClient ? (
                         <button
                           type="button"
+                          data-allow-expired="true"
                           onClick={() => handleTabChange('PAYMENTS')}
                           className="px-8 py-3.5 rounded-xl font-black text-[14px] transition-all cursor-pointer bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-500/25 active:scale-[0.98]"
                         >
