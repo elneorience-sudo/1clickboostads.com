@@ -257,10 +257,12 @@ export default function PaymentsTab({
           🇰🇭
         </div>
         <h1 className={`text-2xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
-          ទូទាត់ប្រាក់ KHQR (Bakong) & បញ្ជាក់សេវាកម្ម
+          {lang === 'kh' ? 'ទូទាត់ប្រាក់ KHQR (Bakong) & បញ្ជាក់សេវាកម្ម' : 'KHQR (Bakong) Payment & Activation'}
         </h1>
         <p className={`text-sm mt-1.5 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-          គាំទ្រការស្កេនទូទាត់ស្វ័យប្រវត្តិតាម Bakong, ABA, Wing, ACLEDA ជាមួយប្រព័ន្ធបន្តសុពលភាពភ្លាមៗ
+          {lang === 'kh'
+            ? 'គាំទ្រការស្កេនទូទាត់ស្វ័យប្រវត្តិតាម Bakong, ABA, Wing, ACLEDA ជាមួយប្រព័ន្ធបន្តសុពលភាពភ្លាមៗ'
+            : 'Supports Bakong, ABA, Wing, ACLEDA with instant subscription activation'}
         </p>
 
         {/* Payment Method Switcher */}
@@ -270,7 +272,7 @@ export default function PaymentsTab({
             onClick={() => setPayMethod('khqr')}
             className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${payMethod === 'khqr' ? 'bg-red-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-black dark:hover:text-white'}`}
           >
-            <span>⚡ ស្កេន KHQR & ភ្ជាប់ Slip</span>
+            <span>{lang === 'kh' ? '⚡ ស្កេន KHQR & ភ្ជាប់ Slip' : '⚡ Scan KHQR & Upload Slip'}</span>
           </button>
         </div>
       </div>
@@ -376,7 +378,7 @@ export default function PaymentsTab({
             {/* Merchant Details */}
             <div className="w-full text-xs space-y-1 font-medium bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700/60 mb-3 text-left">
               <div className="flex justify-between items-center">
-                <span className="text-slate-500">ឈ្មោះគណនី:</span>
+                <span className="text-slate-500">{lang === 'kh' ? 'ឈ្មោះគណនី:' : 'Account Name:'}</span>
                 <strong className="text-slate-900 dark:text-white">SENG SOVEASNA</strong>
               </div>
               <div className="flex justify-between items-center">
@@ -388,7 +390,7 @@ export default function PaymentsTab({
                 <strong className="text-emerald-600 dark:text-emerald-400 font-mono">004 500 394</strong>
               </div>
               <div className="flex justify-between items-center pt-1 border-t border-slate-200 dark:border-slate-700">
-                <span className="text-slate-500">ចំនួនទឹកប្រាក់:</span>
+                <span className="text-slate-500">{lang === 'kh' ? 'ចំនួនទឹកប្រាក់:' : 'Amount:'}</span>
                 <strong className="text-red-600 dark:text-red-400 font-black text-sm">${selectedPlan.amount.toFixed(2)} USD</strong>
               </div>
             </div>
@@ -479,14 +481,31 @@ export default function PaymentsTab({
             {/* Plans List */}
             {!hasSelectedPlan && (
               <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold">
-                ⚠️ សូមចុចជ្រើសរើសគម្រោងណាមួយខាងក្រោមជាមុនសិន មុននឹងចុច Submit Slip!
+                {lang === 'kh'
+                  ? '⚠️ សូមចុចជ្រើសរើសគម្រោងណាមួយខាងក្រោមជាមុនសិន មុននឹងចុច Submit Slip!'
+                  : '⚠️ Please select a subscription plan below before clicking Submit Slip!'}
               </div>
             )}
             <div className="space-y-3">
               {[
-                { name: 'កញ្ចប់សាកល្បង (Starter)', amount: 5.00, period: '/ ១ ខែ', desc: 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល ៣០ ថ្ងៃ' },
-                { name: 'កញ្ចប់ពេញនិយម (Pro)', amount: 10.00, period: '/ ៩០ ថ្ងៃ', desc: 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល 90 ថ្ងៃ ទិញ 2 ខែ Free ១ខែ' },
-                { name: 'កញ្ចប់អាជីវកម្ម (VIP Agency)', amount: 35.00, period: '/ ១ ឆ្នាំ', desc: 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល 1ឆ្នាំ' }
+                {
+                  name: lang === 'kh' ? 'កញ្ចប់សាកល្បង (Starter)' : 'Starter Plan',
+                  amount: 5.00,
+                  period: lang === 'kh' ? '/ ១ ខែ' : '/ 1 Month',
+                  desc: lang === 'kh' ? 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល ៣០ ថ្ងៃ' : 'Use 1Click Boost + AI for 30 days'
+                },
+                {
+                  name: lang === 'kh' ? 'កញ្ចប់ពេញនិយម (Pro)' : 'Pro Plan',
+                  amount: 10.00,
+                  period: lang === 'kh' ? '/ ៩០ ថ្ងៃ' : '/ 90 Days',
+                  desc: lang === 'kh' ? 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល 90 ថ្ងៃ ទិញ 2 ខែ Free ១ខែ' : 'Use 1Click Boost + AI for 90 days (Buy 2 months, get 1 month free)'
+                },
+                {
+                  name: lang === 'kh' ? 'កញ្ចប់អាជីវកម្ម (VIP Agency)' : 'VIP Agency Plan',
+                  amount: 35.00,
+                  period: lang === 'kh' ? '/ ១ ឆ្នាំ' : '/ 1 Year',
+                  desc: lang === 'kh' ? 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល 1ឆ្នាំ' : 'Use 1Click Boost + AI for 1 year'
+                }
               ].map((plan) => (
                 <div
                   key={plan.name}
