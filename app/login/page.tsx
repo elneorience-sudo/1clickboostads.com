@@ -199,40 +199,40 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4 font-sans">
-      <div className="relative bg-white p-6 sm:p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
-        
-        {/* Modern Segmented Language Switcher */}
-        <div className="absolute top-4 right-4 inline-flex items-center p-0.5 rounded-full bg-slate-100 border border-slate-200 shadow-inner">
-          <button
-            type="button"
-            onClick={() => {
-              setLang('kh');
-              if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'kh');
-            }}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-              lang === 'kh'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            ខ្មែរ
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLang('en');
-              if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'en');
-            }}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-              lang === 'en'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            EN
-          </button>
-        </div>
+    <div className="relative min-h-screen flex items-center justify-center bg-slate-100 p-4 font-sans">
+      {/* Modern Segmented Language Switcher */}
+      <div className="absolute top-5 right-5 inline-flex items-center p-0.5 rounded-full bg-white border border-slate-200 shadow-sm">
+        <button
+          type="button"
+          onClick={() => {
+            setLang('kh');
+            if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'kh');
+          }}
+          className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+            lang === 'kh'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          ខ្មែរ
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setLang('en');
+            if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'en');
+          }}
+          className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+            lang === 'en'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          EN
+        </button>
+      </div>
+
+      <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
 
         {/* Header Logo & Title */}
         <div className="flex flex-col items-center mb-6">
