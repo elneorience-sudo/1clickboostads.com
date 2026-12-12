@@ -481,9 +481,9 @@ export default function PaymentsTab({
             {/* Plans List */}
             <div className="space-y-3">
               {[
-                { name: 'កញ្ចប់សាកល្បង (Starter)', amount: 5.00, desc: 'ប្រើប្រាស់ 1Click Boost + AI Copywriter រយៈពេល ៣០ ថ្ងៃ' },
-                { name: 'កញ្ចប់ពេញនិយម (Pro)', amount: 10.00, desc: 'មិនកំណត់ចំនួន Campaign + AI Gemini គ្មានដែនកំណត់' },
-                { name: 'កញ្ចប់អាជីវកម្ម (VIP Agency)', amount: 25.00, desc: 'គ្រប់គ្រង Page & Ad Account ច្រើន + ជំនួយបច្ចេកទេសពិសេស' }
+                { name: 'កញ្ចប់សាកល្បង (Starter)', amount: 5.00, period: '/ ១ ខែ', desc: 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល ៣០ ថ្ងៃ' },
+                { name: 'កញ្ចប់ពេញនិយម (Pro)', amount: 10.00, period: '/ ៩០ ថ្ងៃ', desc: 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល 90 ថ្ងៃ ទិញ 2 ខែ Free ១ខែ' },
+                { name: 'កញ្ចប់អាជីវកម្ម (VIP Agency)', amount: 35.00, period: '/ ១ ឆ្នាំ', desc: 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល 1ឆ្នាំ' }
               ].map((plan) => (
                 <div
                   key={plan.name}
@@ -501,7 +501,7 @@ export default function PaymentsTab({
                     </div>
                     <div className="text-right">
                       <span className="text-base font-black text-red-600 dark:text-red-400">${plan.amount.toFixed(2)}</span>
-                      <span className="text-[10px] text-slate-400 block">/ ៣០ ថ្ងៃ</span>
+                      <span className="text-[10px] text-slate-400 block">{plan.period}</span>
                     </div>
                   </div>
                 </div>
