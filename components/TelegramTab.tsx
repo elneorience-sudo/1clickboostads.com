@@ -94,7 +94,9 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
 
       setSavedChatId(cleanId);
       setStatusMsg({
-        text: "✅ បាន{lang === 'kh' ? 'រក្សាទុក Chat ID' : 'Save Chat ID'} ជោគជ័យ! សូមចុចប៊ូតុង 'តេស្តផ្ញើសារ' ខាងក្រោមដើម្បីបញ្ជាក់ការតភ្ជាប់។",
+        text: lang === 'kh'
+          ? "✅ បានរក្សាទុក Chat ID ជោគជ័យ! សូមចុចប៊ូតុង 'សាកល្បងផ្ញើសារ' ខាងក្រោមដើម្បីបញ្ជាក់ការតភ្ជាប់。"
+          : "✅ Chat ID saved! Click 'Test Alert' below to verify the connection.",
         type: 'success'
       });
       if (showToast) showToast("✅ បានរក្សាទុក Telegram Chat ID!", "success");
@@ -175,7 +177,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               {lang === 'kh' ? 'ភ្ជាប់តេឡេក្រាម ទទួលការជូនដំណឹងផ្ទាល់ខ្លួន' : 'Connect Telegram Bot for Personal Alerts'}
             </h1>
             <p className={`text-xs sm:text-sm mt-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-              Bot ផ្លូវការ: <strong className="text-sky-600 dark:text-sky-400">@oneclickboostads_bot</strong> (1Click Boost Ads Bot)
+              {lang === 'kh' ? 'Bot ផ្លូវការ:' : 'Official Bot:'} <strong className="text-sky-600 dark:text-sky-400">@oneclickboostads_bot</strong> (1Click Boost Ads Bot)
             </p>
           </div>
         </div>
@@ -183,11 +185,11 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
         {savedChatId ? (
           <span className="px-3 py-1.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-xs">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>ភ្ជាប់រួចរាល់ (ID: {savedChatId})</span>
+            <span>{lang === 'kh' ? `ភ្ជាប់រួចរាល់ (ID: ${savedChatId})` : `Connected (ID: ${savedChatId})`}</span>
           </span>
         ) : (
           <span className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded-full text-xs font-bold">
-            ⚪ មិនទាន់ភ្ជាប់
+            {lang === 'kh' ? '⚪ មិនទាន់ភ្ជាប់' : '⚪ Not Connected'}
           </span>
         )}
       </div>
@@ -203,10 +205,14 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
           <div className="p-4 bg-white/90 dark:bg-[#0D1117] rounded-xl border border-sky-300 dark:border-slate-700 space-y-2">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-sky-600 text-white font-bold flex items-center justify-center text-xs">1</span>
-              <h4 className="font-bold text-sky-600 dark:text-sky-400">បើក Bot & ចុច Start (សំខាន់):</h4>
+              <h4 className="font-bold text-sky-600 dark:text-sky-400">
+                {lang === 'kh' ? 'បើក Bot & ចុច Start (សំខាន់):' : 'Open Bot & Click Start (Important):'}
+              </h4>
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              Telegram តម្រូវឱ្យបងចុច <strong>Start</strong> លើ Bot ជាមុនសិន ទើប Bot អាចផ្ញើសារមករកបងបាន៖
+              {lang === 'kh'
+                ? <>Telegram តម្រូវឱ្យបងចុច <strong>Start</strong> លើ Bot ជាមុនសិន ទើប Bot អាចផ្ញើសារមករកបងបាន៖</>
+                : <>Telegram requires you to click <strong>Start</strong> on the Bot first so it can send you messages:</>}
             </p>
             <a
               href="https://t.me/oneclickboostads_bot"
@@ -214,7 +220,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-sky-500 to-blue-600 text-white rounded-xl font-bold text-xs hover:from-sky-600 hover:to-blue-700 shadow-sm transition"
             >
-              <span>👉 បើក @oneclickboostads_bot រួចចុច Start ↗</span>
+              <span>{lang === 'kh' ? '👉 បើក @oneclickboostads_bot រួចចុច Start ↗' : '👉 Open @oneclickboostads_bot & Click Start ↗'}</span>
             </a>
           </div>
 
@@ -222,10 +228,14 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
           <div className="p-4 bg-white/90 dark:bg-[#0D1117] rounded-xl border border-sky-300 dark:border-slate-700 space-y-2">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs">2</span>
-              <h4 className="font-bold text-blue-600 dark:text-blue-400">យក Chat ID ផ្ទាល់ខ្លួនរបស់បង:</h4>
+              <h4 className="font-bold text-blue-600 dark:text-blue-400">
+                {lang === 'kh' ? 'យក Chat ID ផ្ទាល់ខ្លួនរបស់បង:' : 'Get Your Personal Chat ID:'}
+              </h4>
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              ចុចបើក Bot នេះ រួចចុច Start វានឹងប្រាប់លេខសម្គាល់គណនី Telegram ផ្ទាល់ខ្លួនរបស់បង៖
+              {lang === 'kh'
+                ? 'ចុចបើក Bot នេះ រួចចុច Start វានឹងប្រាប់លេខសម្គាល់គណនី Telegram ផ្ទាល់ខ្លួនរបស់បង៖'
+                : 'Open this Bot and click Start to get your personal Telegram account ID:'}
             </p>
             <a
               href="https://t.me/userinfobot"
@@ -233,10 +243,12 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-800 text-white rounded-xl font-bold text-xs hover:bg-slate-900 shadow-sm transition"
             >
-              <span>👉 បើក @userinfobot រកមើល Chat ID ↗</span>
+              <span>{lang === 'kh' ? '👉 បើក @userinfobot រកមើល Chat ID ↗' : '👉 Open @userinfobot to get Chat ID ↗'}</span>
             </a>
             <p className="text-[10px] text-slate-500">
-              * ចម្លងលេខត្រង់ពាក្យ <code>Id: XXXXXXXXX</code> (លេខសុទ្ធ) មកដាក់ក្នុងប្រអប់ខាងក្រោម។
+              {lang === 'kh'
+                ? <>* ចម្លងលេខត្រង់ពាក្យ <code>Id: XXXXXXXXX</code> (លេខសុទ្ធ) មកដាក់ក្នុងប្រអប់ខាងក្រោម។</>
+                : <>* Copy the number next to <code>Id: XXXXXXXXX</code> and paste it in the box below.</>}
             </p>
           </div>
         </div>
@@ -247,14 +259,14 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
         {/* Chat ID Input */}
         <div>
           <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-            Telegram Chat ID ផ្ទាល់ខ្លួនរបស់អ្នក (លេខដែលបានពី @userinfobot)
+            {lang === 'kh' ? 'Telegram Chat ID ផ្ទាល់ខ្លួនរបស់អ្នក (លេខដែលបានពី @userinfobot)' : 'Your Personal Telegram Chat ID (from @userinfobot)'}
           </label>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
               value={telegramChatId}
               onChange={(e) => setTelegramChatId(e.target.value)}
-              placeholder="ឧ. 748123456 (លេខសម្គាល់ផ្ទាល់ខ្លួន)"
+              placeholder={lang === 'kh' ? 'ឧ. 748123456 (លេខសម្គាល់ផ្ទាល់ខ្លួន)' : 'e.g. 748123456 (Personal ID)'}
               className={`flex-1 px-4 py-3 border-2 rounded-xl text-sm outline-none focus:border-sky-500 font-mono font-bold transition-all ${
                 theme === 'dark' ? 'bg-[#0B0F17] border-slate-700 text-white placeholder-slate-500' : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400'
               }`}
@@ -266,7 +278,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               className="btn-futuristic btn-shimmer px-6 py-3 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
               <span className="relative z-10">
-                {isSaving ? "កំពុងរក្សាទុក..." : "💾 {lang === 'kh' ? 'រក្សាទុក Chat ID' : 'Save Chat ID'}"}
+                {isSaving ? (lang === 'kh' ? 'កំពុងរក្សាទុក...' : 'Saving...') : (lang === 'kh' ? '💾 រក្សាទុក Chat ID' : '💾 Save Chat ID')}
               </span>
             </button>
           </div>
@@ -275,7 +287,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
         {/* Alert Preferences */}
         <div className={`p-5 rounded-2xl border space-y-3 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
           <span className="font-bold block text-slate-500 uppercase text-[11px] tracking-wider mb-1">
-            ប្រភេទសារដែលអ្នកចង់ឱ្យប្រព័ន្ធជូនដំណឹង (Notification Preferences)៖
+            {lang === 'kh' ? 'ប្រភេទសារដែលអ្នកចង់ឱ្យប្រព័ន្ធជូនដំណឹង (Notification Preferences)៖' : 'Notification Preferences:'}
           </span>
 
           <label className="flex items-center gap-3 cursor-pointer select-none p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition">
@@ -286,8 +298,12 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
-              <strong className="block text-slate-900 dark:text-white">🚀 Boost Ad ជោគជ័យ (Pending Review)</strong>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">ផ្ញើសារប្រាប់ឈ្មោះ Campaign, Ad ID, ថវិកា និងផេក ភ្លាមៗពេល Boost ចប់</span>
+              <strong className="block text-slate-900 dark:text-white">
+                {lang === 'kh' ? '🚀 Boost Ad ជោគជ័យ (Pending Review)' : '🚀 Boost Ad Success (Pending Review)'}
+              </strong>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {lang === 'kh' ? 'ផ្ញើសារប្រាប់ឈ្មោះ Campaign, Ad ID, ថវិកា និងផេក ភ្លាមៗពេល Boost ចប់' : 'Send Campaign name, Ad ID, budget, and page immediately after boosting'}
+              </span>
             </div>
           </label>
 
@@ -299,8 +315,12 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
-              <strong className="block text-slate-900 dark:text-white">🎉 Facebook បានយល់ព្រម (Ad Approved / Active)</strong>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">ជូនដំណឹងភ្លាមៗនៅពេល Facebook ត្រួតពិនិត្យចប់ ហើយ Ad ចាប់ផ្ដើមដំណើរការ</span>
+              <strong className="block text-slate-900 dark:text-white">
+                {lang === 'kh' ? '🎉 Facebook បានយល់ព្រម (Ad Approved / Active)' : '🎉 Ad Approved / Active'}
+              </strong>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {lang === 'kh' ? 'ជូនដំណឹងភ្លាមៗនៅពេល Facebook ត្រួតពិនិត្យចប់ ហើយ Ad ចាប់ផ្ដើមដំណើរការ' : 'Notify immediately when Facebook approves and your Ad starts running'}
+              </span>
             </div>
           </label>
 
@@ -312,8 +332,12 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
-              <strong className="block text-slate-900 dark:text-white">🚨 Facebook Ad ត្រូវបដិសេធ (Disapproved/Rejected)</strong>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">ប្រាប់ឈ្មោះ Ad និងមូលហេតុជាភាសាខ្មែរភ្លាមៗពេល Facebook បដិសេធ</span>
+              <strong className="block text-slate-900 dark:text-white">
+                {lang === 'kh' ? '🚨 Facebook Ad ត្រូវបដិសេធ (Disapproved/Rejected)' : '🚨 Ad Disapproved / Rejected'}
+              </strong>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {lang === 'kh' ? 'ប្រាប់ឈ្មោះ Ad និងមូលហេតុជាភាសាខ្មែរភ្លាមៗពេល Facebook បដិសេធ' : 'Notify Ad name and rejection reason immediately when Facebook rejects it'}
+              </span>
             </div>
           </label>
 
@@ -325,8 +349,12 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
-              <strong className="block text-slate-900 dark:text-white">💳 Ad Account គាំងលុយ / កាតកាត់មិនបាន (Payment Failed)</strong>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">ដាស់តឿនឱ្យបញ្ចូលលុយក្នុងកាតធនាគារជាបន្ទាន់ ជៀសវាង Facebook ផ្អាក Ads</span>
+              <strong className="block text-slate-900 dark:text-white">
+                {lang === 'kh' ? '💳 Ad Account គាំងលុយ / កាតកាត់មិនបាន (Payment Failed)' : '💳 Ad Account Payment Failed'}
+              </strong>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {lang === 'kh' ? 'ដាស់តឿនឱ្យបញ្ចូលលុយក្នុងកាតធនាគារជាបន្ទាន់ ជៀសវាង Facebook ផ្អាក Ads' : 'Alert to top up your bank card immediately to prevent Facebook from pausing Ads'}
+              </span>
             </div>
           </label>
 
@@ -338,8 +366,12 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
-              <strong className="block text-slate-900 dark:text-white">⏳ រំលឹកពេលសេវាកម្មជិតផុតកំណត់ (Subscription Expiry)</strong>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">ផ្ញើសាររំលឹក ៣ ថ្ងៃមុនផុតកំណត់ ដើម្បីកុំឱ្យដាច់ការផ្សាយពាណិជ្ជកម្ម</span>
+              <strong className="block text-slate-900 dark:text-white">
+                {lang === 'kh' ? '⏳ រំលឹកពេលសេវាកម្មជិតផុតកំណត់ (Subscription Expiry)' : '⏳ Subscription Expiry Reminder'}
+              </strong>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {lang === 'kh' ? 'ផ្ញើសាររំលឹក ៣ ថ្ងៃមុនផុតកំណត់ ដើម្បីកុំឱ្យដាច់ការផ្សាយពាណិជ្ជកម្ម' : 'Send a reminder 3 days before expiry to avoid service interruption'}
+              </span>
             </div>
           </label>
         </div>
@@ -354,7 +386,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
           >
             <span className="relative z-10 flex items-center gap-2">
               <span className="text-sm">📲</span>
-              <span>{isTesting ? "កំពុងផ្ញើសារតេស្ត..." : "{lang === 'kh' ? 'សាកល្បងផ្ញើសារ' : 'Test Alert'}"}</span>
+              <span>{isTesting ? (lang === 'kh' ? 'កំពុងផ្ញើសារតេស្ត...' : 'Sending test alert...') : (lang === 'kh' ? 'សាកល្បងផ្ញើសារ' : 'Test Alert')}</span>
             </span>
           </button>
 
@@ -365,7 +397,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               className="btn-futuristic-rose px-5 py-3.5 rounded-xl font-bold text-xs cursor-pointer shadow-md flex items-center gap-1.5"
             >
               <span>❌</span>
-              <span>ផ្ដាច់ Telegram (Disconnect)</span>
+              <span>{lang === 'kh' ? 'ផ្ដាច់ Telegram (Disconnect)' : 'Disconnect Telegram'}</span>
             </button>
           )}
 
