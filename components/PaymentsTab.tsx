@@ -118,6 +118,10 @@ export default function PaymentsTab({
 
   // ⚡ មុខងារផ្ទៀងផ្ទាត់ និង Activate ស្វ័យប្រវត្តិតាម KHQR (គាំទ្រទាំងមានភ្ជាប់ Slip និងគ្មាន Slip)
   const handleVerifyKHQRPayment = async () => {
+    if (!hasSelectedPlan) {
+      showToast("⚠️ សូមជ្រើសរើសគម្រោងណាមួយជាមុនសិន មុននឹងចុច Submit Slip!", "error");
+      return;
+    }
     setIsVerifyingKHQR(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -479,6 +483,11 @@ export default function PaymentsTab({
             </h3>
 
             {/* Plans List */}
+            {!hasSelectedPlan && (
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                ⚠️ សូមចុចជ្រើសរើសគម្រោងណាមួយខាងក្រោមជាមុនសិន មុននឹងចុច Submit Slip!
+              </div>
+            )}
             <div className="space-y-3">
               {[
                 { name: 'កញ្ចប់សាកល្បង (Starter)', amount: 5.00, period: '/ ១ ខែ', desc: 'ប្រើប្រាស់ 1Click Boost + AI រយៈពេល ៣០ ថ្ងៃ' },
@@ -487,9 +496,12 @@ export default function PaymentsTab({
               ].map((plan) => (
                 <div
                   key={plan.name}
-                  onClick={() => setSelectedPlan(plan)}
+                  onClick={() => {
+                    setSelectedPlan(plan);
+                    setHasSelectedPlan(true);
+                  }}
                   className={`p-4 rounded-xl border-2 transition-all cursor-pointer ${
-                    selectedPlan.name === plan.name
+                    hasSelectedPlan && selectedPlan.name === plan.name
                       ? 'border-red-500 bg-red-50/50 dark:bg-red-950/20 shadow-xs'
                       : (theme === 'dark' ? 'border-slate-700 hover:border-slate-600 bg-[#0B0F17]' : 'border-slate-200 hover:border-slate-300 bg-slate-50')
                   }`}
