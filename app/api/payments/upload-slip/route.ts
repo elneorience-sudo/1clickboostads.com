@@ -3,6 +3,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { notifyNewSlipUploaded } from '@/lib/telegram';
 import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import {
+  extractSlipWithGemini,
+  tryMatchSlipWithBankTransactions,
+  type SlipExtractionResult,
+} from '@/lib/slip-verifier';
 
 const ALLOWED_SLIP_MIME = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
 const ALLOWED_SLIP_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
@@ -28,6 +33,7 @@ export async function POST(req: Request) {
     const phone = String(formData.get('phone') || '').slice(0, 30);
 
     let publicUrl = '';
+    let slipData: SlipExtractionResult | null = null;
 
     // ១. Upload Slip ទៅកាន់ Supabase Storage (ពិនិត្យប្រភេទ និងទំហំឯកសារជាមុន)
     if (file && file.size > 0) {
@@ -40,9 +46,13 @@ export async function POST(req: Request) {
 
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
+      const mimeType = file.type || 'image/png';
       const rawExt = (file.name.split('.').pop() || 'png').toLowerCase();
       const fileExt = ALLOWED_SLIP_EXT.has(rawExt) ? rawExt : 'png';
       const cleanFileName = `slip_${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
+
+      // ១.១ ប្រើ Gemini Vision AI អានទិន្នន័យ Slip (Trx ID, ចំនួនទឹកប្រាក់)
+      slipData = await extractSlipWithGemini(buffer, mimeType);
 
       try {
         const { data: buckets } = await supabaseAdmin.storage.listBuckets();
@@ -87,8 +97,12 @@ export async function POST(req: Request) {
       method: file ? 'BANK_SLIP' : 'KHQR_INSTANT',
       slip_url: publicUrl || undefined,
       package: planName,
-      status: 'pending', // ⏳ ដាក់ជា pending ដើម្បីឱ្យ Admin ពិនិត្យ និង Approve ក្នុងផ្ទាំង CRM
-      reference: `SLIP-${Date.now().toString().slice(-8)}`
+      status: 'pending', // ⏳ ដាក់ជា pending ដើម្បីឱ្យ AI ផ្ទៀងផ្ទាត់ ឬ Admin Approve
+      reference: `SLIP-${Date.now().toString().slice(-8)}`,
+      ocr_trx_id: slipData?.trx_id || undefined,
+      ocr_amount: slipData?.amount ?? undefined,
+      ocr_currency: slipData?.currency || undefined,
+      ocr_bank: slipData?.bank_name || undefined,
     };
     const updatedHistory = [newPaymentRecord, ...existingHistory];
 
@@ -132,7 +146,19 @@ export async function POST(req: Request) {
       if (insertErr) throw insertErr;
     }
 
-    // ៥. ផ្ញើសារជូនដំណឹងទៅកាន់ Telegram Admin ភ្លាមៗដើម្បីឱ្យ Admin ចូលពិនិត្យ
+    // ៥. ផ្ទៀងផ្ទាត់ស្វ័យប្រវត្តិជាមួយទិន្នន័យលុយចូលកុងពី Telegram Bank Group
+    const matchResult = await tryMatchSlipWithBankTransactions(email, amount, slipData);
+    if (matchResult.matched) {
+      return NextResponse.json({
+        success: true,
+        autoApproved: true,
+        trxId: matchResult.trxId,
+        message: `🎉 ប្រព័ន្ធបានផ្ទៀងផ្ទាត់ការបង់ប្រាក់របស់អ្នកដោយជោគជ័យ (Trx: ${matchResult.trxId}) និងបានបើកសិទ្ធិប្រើប្រាស់ជូនអ្នកភ្លាមៗ!`,
+        slipUrl: publicUrl,
+      });
+    }
+
+    // ៦. បើមិនទាន់ឃើញលុយចូលកុងទេ ផ្ញើសារជូនដំណឹងទៅកាន់ Telegram Admin ដើម្បីពិនិត្យបន្ថែម
     notifyNewSlipUploaded({
       clientName: existingClient?.client_name || email.split('@')[0],
       email: email,
@@ -144,7 +170,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `🎉 បានបញ្ជូន Slip ផ្ទេរប្រាក់ជូន Admin រួចរាល់! សូមរង់ចាំ Admin ពិនិត្យ និង Approve ក្នុងផ្ទាំងគ្រប់គ្រងអតិថិជន។`,
+      autoApproved: false,
+      message: `🎉 បានបញ្ជូន Slip ផ្ទេរប្រាក់រួចរាល់! ប្រព័ន្ធកំពុងផ្ទៀងផ្ទាត់ការទូទាត់ប្រាក់របស់អ្នក ឬសូមរង់ចាំ Admin ពិនិត្យបន្តិច។`,
       slipUrl: publicUrl
     });
 

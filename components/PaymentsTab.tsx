@@ -264,17 +264,6 @@ export default function PaymentsTab({
             ? 'គាំទ្រការស្កេនទូទាត់ស្វ័យប្រវត្តិតាម Bakong, ABA, Wing, ACLEDA ជាមួយប្រព័ន្ធបន្តសុពលភាពភ្លាមៗ'
             : 'Supports Bakong, ABA, Wing, ACLEDA with instant subscription activation'}
         </p>
-
-        {/* Payment Method Switcher */}
-        <div className="flex items-center justify-center gap-2 mt-5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl max-w-md mx-auto">
-          <button
-            type="button"
-            onClick={() => setPayMethod('khqr')}
-            className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${payMethod === 'khqr' ? 'bg-red-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-black dark:hover:text-white'}`}
-          >
-            <span>{lang === 'kh' ? '⚡ ស្កេន KHQR & ភ្ជាប់ Slip' : '⚡ Scan KHQR & Upload Slip'}</span>
-          </button>
-        </div>
       </div>
 
       {/* 🌟 ផ្ទាំងជោគជ័យពេលបង់ប្រាក់ KHQR ឬ Upload Slip រួច */}
@@ -446,28 +435,21 @@ export default function PaymentsTab({
             <div className="w-full space-y-2">
               <button
                 type="button"
-                disabled={isVerifyingKHQR}
+                disabled={isVerifyingKHQR || !hasSelectedPlan}
                 onClick={handleVerifyKHQRPayment}
-                className="btn-futuristic-rose btn-shimmer w-full py-3.5 rounded-xl text-xs font-black cursor-pointer shadow-lg disabled:opacity-60 flex items-center justify-center gap-2"
+                className="btn-futuristic-rose btn-shimmer w-full py-3.5 rounded-xl text-xs font-black cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:grayscale flex items-center justify-center gap-2"
               >
                 <span className="relative z-10 flex items-center justify-center gap-2">
                   {isVerifyingKHQR ? (
                     <span>⏳ កំពុងផ្ទៀងផ្ទាត់ &amp; បញ្ជាក់ការទូទាត់...</span>
+                  ) : !hasSelectedPlan ? (
+                    <span>{lang === 'kh' ? '⚠️ សូមជ្រើសរើសគម្រោងជាមុនសិន' : '⚠️ Select a Plan First'}</span>
                   ) : slipFile ? (
                     <span>🚀 បញ្ជូន Slip ជូន Admin ពិនិត្យ &amp; Approve</span>
                   ) : (
                     <span>{lang === 'kh' ? '📤 ផ្ញើវិក្កយបត្រ' : '📤 Submit Slip'}</span>
                   )}
                 </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPayMethod('slip')}
-                className="w-full py-2 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center justify-center gap-1 cursor-pointer"
-              >
-                <span>🧾</span>
-                <span>ឬចុចទីនេះ ដើម្បីផ្ញើ Slip ជូន Admin ពិនិត្យដោយផ្ទាល់ ↗</span>
               </button>
             </div>
           </div>

@@ -1,0 +1,380 @@
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { sendTelegramMessage } from '@/lib/telegram';
+
+export interface SlipExtractionResult {
+  is_bank_slip: boolean;
+  bank_name: string | null;
+  amount: number | null;
+  currency: 'USD' | 'KHR' | null;
+  trx_id: string | null;
+  receiver_name: string | null;
+  date_time: string | null;
+}
+
+export interface BankAlertParsed {
+  amount: number;
+  currency: 'USD' | 'KHR';
+  trx_id: string;
+  sender_name: string | null;
+}
+
+export function normalizeTrxId(trxId: string | null | undefined): string {
+  if (!trxId) return '';
+  return String(trxId).toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function getGeminiApiKeys(): string[] {
+  return [
+    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY_1,
+    process.env.GEMINI_API_KEY_2,
+    process.env.GEMINI_API_KEY_3,
+    process.env.GEMINI_API_KEY_4,
+    process.env.GEMINI_API_KEY_5,
+    process.env.GEMINI_API_KEY_6,
+  ].filter((key): key is string => typeof key === 'string' && key.length > 20);
+}
+
+function cleanJsonFromText(raw: string): string {
+  let cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace !== -1) {
+    cleaned = cleaned.substring(firstBrace, lastBrace + 1);
+  }
+  return cleaned;
+}
+
+async function callGeminiWithRotation(parts: Array<Record<string, unknown>>): Promise<string | null> {
+  const apiKeys = getGeminiApiKeys();
+  for (let i = 0; i < apiKeys.length; i++) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKeys[i]}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }] }),
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) return text;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/**
+ * ប្រើ Gemini Vision AI ដើម្បីអានព័ត៌មានពីរូបភាព Bank Slip
+ */
+export async function extractSlipWithGemini(
+  buffer: Buffer,
+  mimeType: string
+): Promise<SlipExtractionResult | null> {
+  const prompt = `
+You are a Cambodian bank transfer slip OCR extractor (ABA, ACLEDA, Wing, Bakong KHQR, Canadia, Prince, Sathapana, etc.).
+Analyze this image and return ONLY valid JSON with these exact fields:
+{
+  "is_bank_slip": true/false,
+  "bank_name": "ABA" | "ACLEDA" | "Bakong" | "Wing" | string | null,
+  "amount": number or null (numeric value only, e.g. 10.50 or 40000),
+  "currency": "USD" | "KHR" | null,
+  "trx_id": string or null (Transaction ID / Trx. ID / Reference No. / Hash),
+  "receiver_name": string or null,
+  "date_time": string or null
+}
+If the image is NOT a bank transfer receipt/slip, set "is_bank_slip": false.
+Return ONLY JSON, no markdown or extra text.
+`.trim();
+
+  const text = await callGeminiWithRotation([
+    { text: prompt },
+    {
+      inlineData: {
+        mimeType: mimeType || 'image/png',
+        data: buffer.toString('base64'),
+      },
+    },
+  ]);
+
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(cleanJsonFromText(text));
+    return {
+      is_bank_slip: Boolean(parsed.is_bank_slip),
+      bank_name: parsed.bank_name ? String(parsed.bank_name) : null,
+      amount: typeof parsed.amount === 'number' && Number.isFinite(parsed.amount) ? parsed.amount : null,
+      currency: parsed.currency === 'KHR' ? 'KHR' : parsed.currency === 'USD' ? 'USD' : null,
+      trx_id: parsed.trx_id ? String(parsed.trx_id).trim() : null,
+      receiver_name: parsed.receiver_name ? String(parsed.receiver_name) : null,
+      date_time: parsed.date_time ? String(parsed.date_time) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * ញែកទិន្នន័យពីសារ Telegram របស់ Bot ធនាគារ (Regex មុន + Gemini ជំនួយ)
+ */
+export async function parseBankAlertMessage(rawMessage: string): Promise<BankAlertParsed | null> {
+  const text = rawMessage.trim();
+  if (!text) return null;
+
+  // 1. Fast Regex check for common ABA / ACLEDA / Bakong Telegram alert formats
+  const trxMatch = text.match(
+    /(?:Trx\.?\s*ID|Transaction\s*ID|Ref\.?\s*(?:No\.?|ID)?|Reference)\s*[:#]?\s*([A-Za-z0-9-]{6,40})/i
+  );
+  const usdMatch = text.match(/(?:\$|USD\s*)([\d,]+(?:\.\d{1,2})?)/i);
+  const khrMatch = text.match(/(?:KHR\s*|៛\s*)([\d,]+)|([\d,]+)\s*(?:KHR|៛)/i);
+
+  if (trxMatch && (usdMatch || khrMatch)) {
+    const currency: 'USD' | 'KHR' = usdMatch ? 'USD' : 'KHR';
+    const rawNum = usdMatch ? usdMatch[1] : khrMatch![1] || khrMatch![2];
+    const amount = Number(rawNum.replace(/,/g, ''));
+    const senderMatch = text.match(/(?:paid by|from)\s+([A-Za-z0-9\s.'-]+?)(?:\s*\(|\s+on\s|\s+via\s|$)/i);
+
+    if (Number.isFinite(amount) && amount > 0) {
+      return {
+        amount,
+        currency,
+        trx_id: trxMatch[1].trim(),
+        sender_name: senderMatch ? senderMatch[1].trim() : null,
+      };
+    }
+  }
+
+  // 2. Gemini fallback for unfamiliar bank alert wording
+  const prompt = `
+Extract the incoming bank payment details from this Telegram bank alert message.
+Message:
+"""
+${text}
+"""
+If this is NOT an incoming payment/credit notification, return {"is_incoming": false}.
+Otherwise return ONLY valid JSON:
+{
+  "is_incoming": true,
+  "amount": number,
+  "currency": "USD" | "KHR",
+  "trx_id": "string (Transaction ID / Reference ID)",
+  "sender_name": "string or null"
+}
+`.trim();
+
+  const aiText = await callGeminiWithRotation([{ text: prompt }]);
+  if (!aiText) return null;
+
+  try {
+    const parsed = JSON.parse(cleanJsonFromText(aiText));
+    if (!parsed.is_incoming || !parsed.trx_id || !parsed.amount) return null;
+    const amount = Number(parsed.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    return {
+      amount,
+      currency: parsed.currency === 'KHR' ? 'KHR' : 'USD',
+      trx_id: String(parsed.trx_id).trim(),
+      sender_name: parsed.sender_name ? String(parsed.sender_name) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const PLAN_TIERS = [
+  { usd: 5, days: 30 },
+  { usd: 10, days: 90 },
+  { usd: 35, days: 365 },
+] as const;
+
+/**
+ * ផ្ទៀងផ្ទាត់ថាចំនួនទឹកប្រាក់ដែលបង់ត្រូវគ្នាជាមួយគម្រោងទាំង ៣ ($5 -> 30 ថ្ងៃ, $10 -> 90 ថ្ងៃ, $35 -> 365 ថ្ងៃ)
+ * បើបង់ខុសពីតម្លៃគម្រោងទាំង ៣ នេះ (ឧ. $7 ឬ $20) នឹង return null ដើម្បីទុកជា pending រង់ចាំ Admin ពិនិត្យ
+ */
+export function resolveExactPlanDays(
+  paidAmount: number,
+  paidCurrency: 'USD' | 'KHR',
+  expectedUsdAmount: number
+): number | null {
+  if (!Number.isFinite(paidAmount) || paidAmount <= 0) return null;
+
+  const matchedTier = PLAN_TIERS.find((t) => Math.abs(t.usd - expectedUsdAmount) <= 0.05);
+  if (!matchedTier) return null;
+
+  if (paidCurrency === 'USD') {
+    return Math.abs(paidAmount - matchedTier.usd) <= 0.05 ? matchedTier.days : null;
+  }
+
+  // KHR: អនុញ្ញាតចន្លោះ ~3,950 ទៅ ~4,250 ៛ ក្នុង 1 USD
+  const minKhr = matchedTier.usd * 3950;
+  const maxKhr = matchedTier.usd * 4250;
+  return paidAmount >= minKhr && paidAmount <= maxKhr ? matchedTier.days : null;
+}
+
+/**
+ * បើកសិទ្ធិប្រើប្រាស់ជូនអតិថិជនដោយស្វ័យប្រវត្តិ (បន្ថែម 30 / 90 / 365 ថ្ងៃតាមគម្រោង)
+ */
+export async function approveSubscriptionForEmail(
+  email: string,
+  paidAmount: number,
+  paidCurrency: 'USD' | 'KHR',
+  trxId: string,
+  daysToAdd = 30
+): Promise<boolean> {
+  const { data: current, error: fetchErr } = await supabaseAdmin
+    .from('customer_subscriptions')
+    .select('expiry_date, payment_history, client_name, package_name')
+    .eq('email', email)
+    .maybeSingle();
+
+  if (fetchErr || !current) return false;
+
+  const currentExpiry = current.expiry_date ? new Date(current.expiry_date) : new Date();
+  const baseDate = currentExpiry > new Date() ? currentExpiry : new Date();
+  baseDate.setDate(baseDate.getDate() + daysToAdd);
+
+  const history = Array.isArray(current.payment_history) ? [...current.payment_history] : [];
+  const pendingIdx = history.findIndex((item: any) => item?.status === 'pending');
+  if (pendingIdx !== -1) {
+    history[pendingIdx] = {
+      ...history[pendingIdx],
+      status: 'approved',
+      verified_trx_id: trxId,
+      verified_at: new Date().toISOString(),
+    };
+  }
+
+  const { error: updateErr } = await supabaseAdmin
+    .from('customer_subscriptions')
+    .update({
+      status: 'active',
+      slip_status: 'approved',
+      expiry_date: baseDate.toISOString(),
+      payment_history: history,
+    })
+    .eq('email', email);
+
+  if (updateErr) return false;
+
+  sendTelegramMessage(
+    `🤖✅ <b>AUTO-APPROVED ដោយ AI + Telegram Userbot</b>\n━━━━━━━━━━━━━━━━━━━━━\n👤 <b>អតិថិជន:</b> ${current.client_name || email}\n📧 <b>Email:</b> ${email}\n📦 <b>កញ្ចប់:</b> ${current.package_name || 'Standard'} (+${daysToAdd} ថ្ងៃ)\n💵 <b>ទឹកប្រាក់ចូលកុង:</b> ${paidAmount} ${paidCurrency}\n🔖 <b>Trx ID:</b> <code>${trxId}</code>\n📅 <b>ផុតកំណត់ថ្មី:</b> ${baseDate.toLocaleDateString('km-KH')}`
+  ).catch(() => {});
+
+  return true;
+}
+
+/**
+ * ផ្ទៀងផ្ទាត់ Slip ដែលភ្ញៀវទើប Upload ជាមួយទិន្នន័យលុយចូលកុងក្នុង bank_transactions
+ */
+export async function tryMatchSlipWithBankTransactions(
+  email: string,
+  expectedUsdAmount: number,
+  slipData: SlipExtractionResult | null
+): Promise<{ matched: boolean; trxId?: string }> {
+  if (!slipData?.is_bank_slip || !slipData.trx_id) {
+    return { matched: false };
+  }
+
+  const normTrxId = normalizeTrxId(slipData.trx_id);
+  if (!normTrxId) return { matched: false };
+
+  const { data: bankTx } = await supabaseAdmin
+    .from('bank_transactions')
+    .select('*')
+    .eq('trx_id_normalized', normTrxId)
+    .eq('status', 'unmatched')
+    .maybeSingle();
+
+  if (!bankTx) return { matched: false };
+
+  const paidAmount = Number(bankTx.amount);
+  const paidCurrency = bankTx.currency === 'KHR' ? 'KHR' : 'USD';
+
+  const daysToAdd = resolveExactPlanDays(paidAmount, paidCurrency, expectedUsdAmount);
+  if (!daysToAdd) {
+    return { matched: false };
+  }
+
+  // Atomic claim: ការពារកុំឱ្យប្រើ Transaction តែមួយលើសពី ១ ដង
+  const { data: claimed } = await supabaseAdmin
+    .from('bank_transactions')
+    .update({
+      status: 'matched',
+      matched_email: email,
+      matched_at: new Date().toISOString(),
+    })
+    .eq('id', bankTx.id)
+    .eq('status', 'unmatched')
+    .select('id')
+    .maybeSingle();
+
+  if (!claimed) return { matched: false };
+
+  const approved = await approveSubscriptionForEmail(
+    email,
+    paidAmount,
+    paidCurrency,
+    bankTx.trx_id,
+    daysToAdd
+  );
+  return { matched: approved, trxId: bankTx.trx_id };
+}
+
+/**
+ * ករណីភ្ញៀវ Upload Slip មុនពេលសារធនាគារចូល Telegram ២-៣ វិនាទី៖
+ * ពេលសារធនាគារមកដល់ Webhook ត្រូវឆែករក Slip កំពុង Pending ដែលមាន Trx ID ត្រូវគ្នា
+ */
+export async function matchPendingSlipsForBankTx(bankTx: {
+  id: string;
+  trx_id: string;
+  trx_id_normalized: string;
+  amount: number;
+  currency: 'USD' | 'KHR';
+}): Promise<string | null> {
+  const { data: pendingSubs } = await supabaseAdmin
+    .from('customer_subscriptions')
+    .select('email, amount, payment_history')
+    .eq('slip_status', 'pending')
+    .limit(50);
+
+  if (!pendingSubs || pendingSubs.length === 0) return null;
+
+  for (const sub of pendingSubs) {
+    const history = Array.isArray(sub.payment_history) ? sub.payment_history : [];
+    const latestPending = history.find((h: any) => h?.status === 'pending');
+    const slipNormTrx = normalizeTrxId(latestPending?.ocr_trx_id);
+
+    if (!slipNormTrx || slipNormTrx !== bankTx.trx_id_normalized) continue;
+
+    const expectedAmount = Number(latestPending?.amount ?? sub.amount ?? 5);
+    const daysToAdd = resolveExactPlanDays(Number(bankTx.amount), bankTx.currency, expectedAmount);
+    if (!daysToAdd) continue;
+
+    const { data: claimed } = await supabaseAdmin
+      .from('bank_transactions')
+      .update({
+        status: 'matched',
+        matched_email: sub.email,
+        matched_at: new Date().toISOString(),
+      })
+      .eq('id', bankTx.id)
+      .eq('status', 'unmatched')
+      .select('id')
+      .maybeSingle();
+
+    if (!claimed) return null;
+
+    const approved = await approveSubscriptionForEmail(
+      sub.email,
+      Number(bankTx.amount),
+      bankTx.currency,
+      bankTx.trx_id,
+      daysToAdd
+    );
+    if (approved) return sub.email;
+  }
+
+  return null;
+}
