@@ -13,6 +13,9 @@ const ALLOWED_SLIP_MIME = new Set(['image/png', 'image/jpeg', 'image/jpg', 'imag
 const ALLOWED_SLIP_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
 const MAX_SLIP_BYTES = 10 * 1024 * 1024; // 10MB
 
+// អនុញ្ញាតឱ្យ AI អាន Slip បានយូរល្មម (ការពារ Timeout លើ Vercel)
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireAuthUser(req);
   if (errorResponse || !user) return errorResponse;
@@ -100,6 +103,8 @@ export async function POST(req: Request) {
       status: 'pending', // ⏳ ដាក់ជា pending ដើម្បីឱ្យ AI ផ្ទៀងផ្ទាត់ ឬ Admin Approve
       reference: `SLIP-${Date.now().toString().slice(-8)}`,
       ocr_trx_id: slipData?.trx_id || undefined,
+      ocr_ids: slipData?.candidate_ids?.length ? slipData.candidate_ids : undefined,
+      ocr_apv: slipData?.apv || undefined,
       ocr_amount: slipData?.amount ?? undefined,
       ocr_currency: slipData?.currency || undefined,
       ocr_bank: slipData?.bank_name || undefined,

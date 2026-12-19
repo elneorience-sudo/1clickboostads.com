@@ -7,6 +7,9 @@ export interface SlipExtractionResult {
   amount: number | null;
   currency: 'USD' | 'KHR' | null;
   trx_id: string | null;
+  apv: string | null;
+  /** លេខសម្គាល់ទាំងអស់លើ Slip (Transaction code, Purchase #, Reference #, Hash ...) */
+  candidate_ids: string[];
   receiver_name: string | null;
   date_time: string | null;
 }
@@ -21,6 +24,24 @@ export interface BankAlertParsed {
 export function normalizeTrxId(trxId: string | null | undefined): string {
   if (!trxId) return '';
   return String(trxId).toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/** បញ្ជីលេខសម្គាល់ (normalized, unique) ពី Slip ដើម្បីយកទៅផ្ទៀងជាមួយ Trx ID ក្នុងសារធនាគារ */
+export function getSlipCandidateIds(slip: Pick<SlipExtractionResult, 'trx_id' | 'candidate_ids'> | null): string[] {
+  if (!slip) return [];
+  const all = [slip.trx_id, ...(slip.candidate_ids || [])]
+    .map((id) => normalizeTrxId(id))
+    .filter((id) => id.length >= 6);
+  return Array.from(new Set(all));
+}
+
+function toNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const n = Number(value.replace(/[^0-9.]/g, ''));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  return null;
 }
 
 function getGeminiApiKeys(): string[] {
@@ -57,7 +78,11 @@ async function callGeminiWithRotation(parts: Array<Record<string, unknown>>): Pr
       });
       if (!res.ok) continue;
       const data = await res.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const respParts: any[] = data.candidates?.[0]?.content?.parts || [];
+      const text = respParts
+        .filter((p: any) => typeof p?.text === 'string' && !p.thought)
+        .map((p: any) => p.text)
+        .join('');
       if (text) return text;
     } catch {
       continue;
@@ -81,7 +106,9 @@ Analyze this image and return ONLY valid JSON with these exact fields:
   "bank_name": "ABA" | "ACLEDA" | "Bakong" | "Wing" | string | null,
   "amount": number or null (numeric value only, e.g. 10.50 or 40000),
   "currency": "USD" | "KHR" | null,
-  "trx_id": string or null (Transaction ID / Trx. ID / Reference No. / Hash),
+  "trx_id": string or null (main Transaction ID / លេខកូដប្រតិបត្តិការ),
+  "apv": string or null (APV / approval code if shown),
+  "candidate_ids": [array of EVERY identifier number printed on the slip exactly as shown: Transaction ID, លេខកូដប្រតិបត្តិការ, Trx. ID, Purchase #, Reference #, Ref No., Hash, Bill No. — do NOT include phone or account numbers],
   "receiver_name": string or null,
   "date_time": string or null
 }
@@ -102,12 +129,17 @@ Return ONLY JSON, no markdown or extra text.
   if (!text) return null;
   try {
     const parsed = JSON.parse(cleanJsonFromText(text));
+    const candidateIds = Array.isArray(parsed.candidate_ids)
+      ? parsed.candidate_ids.map((v: unknown) => String(v).trim()).filter(Boolean).slice(0, 10)
+      : [];
     return {
       is_bank_slip: Boolean(parsed.is_bank_slip),
       bank_name: parsed.bank_name ? String(parsed.bank_name) : null,
-      amount: typeof parsed.amount === 'number' && Number.isFinite(parsed.amount) ? parsed.amount : null,
+      amount: toNumber(parsed.amount),
       currency: parsed.currency === 'KHR' ? 'KHR' : parsed.currency === 'USD' ? 'USD' : null,
       trx_id: parsed.trx_id ? String(parsed.trx_id).trim() : null,
+      apv: parsed.apv ? String(parsed.apv).replace(/\D/g, '') || null : null,
+      candidate_ids: candidateIds,
       receiver_name: parsed.receiver_name ? String(parsed.receiver_name) : null,
       date_time: parsed.date_time ? String(parsed.date_time) : null,
     };
@@ -265,27 +297,46 @@ export async function approveSubscriptionForEmail(
   return true;
 }
 
+/** ទាញយក APV ពីសារធនាគារ (ឧ. "APV: 843951") */
+export function extractApvFromMessage(raw: string | null | undefined): string | null {
+  const m = String(raw || '').match(/APV\s*[:#]?\s*(\d{4,10})/i);
+  return m ? m[1] : null;
+}
+
 /**
  * ផ្ទៀងផ្ទាត់ Slip ដែលភ្ញៀវទើប Upload ជាមួយទិន្នន័យលុយចូលកុងក្នុង bank_transactions
+ * - ផ្ទៀងតាមលេខសម្គាល់ទាំងអស់លើ Slip (Transaction code, Purchase #, Reference #) ទល់នឹង Trx ID ក្នុងសារធនាគារ
+ * - បើរកមិនឃើញ ផ្ទៀងតាម APV + ចំនួនទឹកប្រាក់
  */
 export async function tryMatchSlipWithBankTransactions(
   email: string,
   expectedUsdAmount: number,
   slipData: SlipExtractionResult | null
 ): Promise<{ matched: boolean; trxId?: string }> {
-  if (!slipData?.is_bank_slip || !slipData.trx_id) {
-    return { matched: false };
+  if (!slipData?.is_bank_slip) return { matched: false };
+
+  const candidateIds = getSlipCandidateIds(slipData);
+  let bankTx: any = null;
+
+  if (candidateIds.length > 0) {
+    const { data } = await supabaseAdmin
+      .from('bank_transactions')
+      .select('*')
+      .in('trx_id_normalized', candidateIds)
+      .eq('status', 'unmatched')
+      .limit(1);
+    bankTx = data?.[0] || null;
   }
 
-  const normTrxId = normalizeTrxId(slipData.trx_id);
-  if (!normTrxId) return { matched: false };
-
-  const { data: bankTx } = await supabaseAdmin
-    .from('bank_transactions')
-    .select('*')
-    .eq('trx_id_normalized', normTrxId)
-    .eq('status', 'unmatched')
-    .maybeSingle();
+  if (!bankTx && slipData.apv) {
+    const { data } = await supabaseAdmin
+      .from('bank_transactions')
+      .select('*')
+      .eq('status', 'unmatched')
+      .ilike('raw_message', `%APV: ${slipData.apv}%`)
+      .limit(1);
+    bankTx = data?.[0] || null;
+  }
 
   if (!bankTx) return { matched: false };
 
@@ -323,8 +374,8 @@ export async function tryMatchSlipWithBankTransactions(
 }
 
 /**
- * ករណីភ្ញៀវ Upload Slip មុនពេលសារធនាគារចូល Telegram ២-៣ វិនាទី៖
- * ពេលសារធនាគារមកដល់ Webhook ត្រូវឆែករក Slip កំពុង Pending ដែលមាន Trx ID ត្រូវគ្នា
+ * ករណីភ្ញៀវ Upload Slip មុនពេលសារធនាគារចូល Telegram៖
+ * ពេលសារធនាគារមកដល់ Webhook ត្រូវឆែករក Slip កំពុង Pending ដែលមានលេខសម្គាល់ ឬ APV ត្រូវគ្នា
  */
 export async function matchPendingSlipsForBankTx(bankTx: {
   id: string;
@@ -332,6 +383,7 @@ export async function matchPendingSlipsForBankTx(bankTx: {
   trx_id_normalized: string;
   amount: number;
   currency: 'USD' | 'KHR';
+  raw_message?: string | null;
 }): Promise<string | null> {
   const { data: pendingSubs } = await supabaseAdmin
     .from('customer_subscriptions')
@@ -341,12 +393,21 @@ export async function matchPendingSlipsForBankTx(bankTx: {
 
   if (!pendingSubs || pendingSubs.length === 0) return null;
 
+  const bankApv = extractApvFromMessage(bankTx.raw_message);
+
   for (const sub of pendingSubs) {
     const history = Array.isArray(sub.payment_history) ? sub.payment_history : [];
     const latestPending = history.find((h: any) => h?.status === 'pending');
-    const slipNormTrx = normalizeTrxId(latestPending?.ocr_trx_id);
+    if (!latestPending) continue;
 
-    if (!slipNormTrx || slipNormTrx !== bankTx.trx_id_normalized) continue;
+    const slipIds = getSlipCandidateIds({
+      trx_id: latestPending.ocr_trx_id || null,
+      candidate_ids: Array.isArray(latestPending.ocr_ids) ? latestPending.ocr_ids : [],
+    });
+    const idMatch = slipIds.includes(bankTx.trx_id_normalized);
+    const apvMatch = !!bankApv && !!latestPending.ocr_apv && String(latestPending.ocr_apv) === bankApv;
+
+    if (!idMatch && !apvMatch) continue;
 
     const expectedAmount = Number(latestPending?.amount ?? sub.amount ?? 5);
     const daysToAdd = resolveExactPlanDays(Number(bankTx.amount), bankTx.currency, expectedAmount);

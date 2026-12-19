@@ -55,6 +55,54 @@ async function start() {
     }
   }
 
+  // សារដែលបញ្ជូនមិនចេញ (Website ដាច់ / Error) — រក្សាទុកដើម្បីព្យាយាមម្តងទៀត
+  const retryQueue = new Map();
+
+  async function forwardToWebsite(text, msgId, chatId) {
+    try {
+      const res = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-webhook-secret': webhookSecret,
+        },
+        body: JSON.stringify({ message: text, telegram_msg_id: msgId }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const result = await res.json();
+      console.log(`➡️ [${chatId}#${msgId}] លទ្ធផលពី Website:`, result);
+      retryQueue.delete(`${chatId}:${msgId}`);
+      return true;
+    } catch (err) {
+      console.error(`❌ [${chatId}#${msgId}] បញ្ជូនទៅ Website បរាជ័យ (${err.message}) — នឹងព្យាយាមម្តងទៀត`);
+      retryQueue.set(`${chatId}:${msgId}`, { text, msgId, chatId });
+      return false;
+    }
+  }
+
+  // ព្យាយាមបញ្ជូនសារដែលបរាជ័យម្តងទៀតរៀងរាល់ 60 វិនាទី
+  setInterval(async () => {
+    for (const item of Array.from(retryQueue.values())) {
+      await forwardToWebsite(item.text, item.msgId, item.chatId);
+    }
+  }, 60_000);
+
+  // ពេលបើក Userbot: ទាញយកសារចុងក្រោយក្នុង Group ធនាគារ ដើម្បីកុំឱ្យខកសារពេល Userbot បិទ
+  // (សារដែលកត់ត្រារួចហើយ Website នឹងរំលងដោយស្វ័យប្រវត្តិ)
+  if (targetGroupIds.length > 0) {
+    for (const groupId of targetGroupIds) {
+      try {
+        const recent = await client.getMessages(groupId, { limit: 30 });
+        console.log(`🔄 កំពុងផ្ទៀងសារចាស់ ${recent.length} សារពី Group ${groupId}...`);
+        for (const msg of recent.reverse()) {
+          if (msg?.message) await forwardToWebsite(msg.message, msg.id, groupId);
+        }
+      } catch (err) {
+        console.error(`⚠️ មិនអាចទាញសារចាស់ពី Group ${groupId}:`, err.message);
+      }
+    }
+  }
+
   client.addEventHandler(async (event) => {
     const message = event.message;
     if (!message || !message.message) return;
@@ -68,24 +116,7 @@ async function start() {
     if (!targetGroupIds.includes(chatId)) return;
 
     console.log(`💰 ទទួលបានសារធនាគារថ្មី (Msg ID: ${message.id})`);
-
-    try {
-      const res = await fetch(webhookUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-webhook-secret': webhookSecret,
-        },
-        body: JSON.stringify({
-          message: message.message,
-          telegram_msg_id: message.id,
-        }),
-      });
-      const result = await res.json();
-      console.log('➡️ លទ្ធផលពី Website:', result);
-    } catch (err) {
-      console.error('❌ បញ្ជូនទៅ Website បរាជ័យ:', err.message);
-    }
+    await forwardToWebsite(message.message, message.id, chatId);
   }, new NewMessage({}));
 }
 

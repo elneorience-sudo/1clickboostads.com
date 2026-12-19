@@ -58,7 +58,7 @@ export async function POST(req: Request) {
           status: 'unmatched',
         },
       ])
-      .select('id, trx_id, trx_id_normalized, amount, currency')
+      .select('id, trx_id, trx_id_normalized, amount, currency, raw_message')
       .maybeSingle();
 
     if (insertErr) {
@@ -77,6 +77,7 @@ export async function POST(req: Request) {
         trx_id_normalized: inserted.trx_id_normalized,
         amount: Number(inserted.amount),
         currency: inserted.currency === 'KHR' ? 'KHR' : 'USD',
+        raw_message: inserted.raw_message,
       });
     }
 
