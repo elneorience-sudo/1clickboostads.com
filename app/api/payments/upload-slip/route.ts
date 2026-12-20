@@ -5,6 +5,7 @@ import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimit } from '@/app/api/middleware/rateLimit';
 import {
   extractSlipWithGemini,
+  findUsedDuplicateSlip,
   tryMatchSlipWithBankTransactions,
   type SlipExtractionResult,
 } from '@/lib/slip-verifier';
@@ -56,6 +57,20 @@ export async function POST(req: Request) {
 
       // ១.១ ប្រើ Gemini Vision AI អានទិន្នន័យ Slip (Trx ID, ចំនួនទឹកប្រាក់)
       slipData = await extractSlipWithGemini(buffer, mimeType);
+
+      // ១.២ ទប់ស្កាត់ Slip ដដែលភ្លាមៗ (កុំឱ្យទុកជា Pending)
+      const duplicate = await findUsedDuplicateSlip(slipData);
+      if (duplicate) {
+        return NextResponse.json(
+          {
+            success: false,
+            duplicate: true,
+            trxId: duplicate.trxId,
+            error: `♻️ Slip នេះត្រូវបានប្រើប្រាស់រួចហើយ! (Trx: ${duplicate.trxId}) សូមប្រើរូបភាព Slip ប្រតិបត្តិការថ្មី។`,
+          },
+          { status: 409 }
+        );
+      }
 
       try {
         const { data: buckets } = await supabaseAdmin.storage.listBuckets();

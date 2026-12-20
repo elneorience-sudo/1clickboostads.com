@@ -323,6 +323,43 @@ export function extractApvFromMessage(raw: string | null | undefined): string | 
 }
 
 /**
+ * ពិនិត្យមើលថា Slip នេះធ្លាប់ត្រូវបានប្រើប្រាស់ (status = 'matched') រួចហើយឬនៅ
+ * មុននឹងរក្សាទុកជា Pending ដើម្បីបដិសេធភ្លាមៗ
+ */
+export async function findUsedDuplicateSlip(
+  slipData: SlipExtractionResult | null
+): Promise<{ trxId: string; matchedEmail: string | null } | null> {
+  if (!slipData?.is_bank_slip) return null;
+
+  const candidateIds = getSlipCandidateIds(slipData);
+  if (candidateIds.length > 0) {
+    const { data: usedRows } = await supabaseAdmin
+      .from('bank_transactions')
+      .select('trx_id, matched_email')
+      .in('trx_id_normalized', candidateIds)
+      .eq('status', 'matched')
+      .limit(1);
+    if (usedRows?.[0]) {
+      return { trxId: usedRows[0].trx_id, matchedEmail: usedRows[0].matched_email || null };
+    }
+  }
+
+  if (slipData.sender_last3 && slipData.slip_time) {
+    const { data } = await supabaseAdmin
+      .from('bank_transactions')
+      .select('trx_id, matched_email, status')
+      .ilike('raw_message', `%(*${slipData.sender_last3})%`)
+      .ilike('raw_message', `%${slipData.slip_time}%`)
+      .limit(5);
+    if (data && data.length > 0 && data.every((tx: any) => tx.status === 'matched')) {
+      return { trxId: data[0].trx_id, matchedEmail: data[0].matched_email || null };
+    }
+  }
+
+  return null;
+}
+
+/**
  * ផ្ទៀងផ្ទាត់ Slip ដែលភ្ញៀវទើប Upload ជាមួយទិន្នន័យលុយចូលកុងក្នុង bank_transactions
  * - ផ្ទៀងតាមលេខសម្គាល់ទាំងអស់លើ Slip (Transaction code, Purchase #, Reference #) ទល់នឹង Trx ID ក្នុងសារធនាគារ
  * - បើរកមិនឃើញ ផ្ទៀងតាម APV + ចំនួនទឹកប្រាក់
@@ -331,7 +368,7 @@ export async function tryMatchSlipWithBankTransactions(
   email: string,
   expectedUsdAmount: number,
   slipData: SlipExtractionResult | null
-): Promise<{ matched: boolean; trxId?: string; reason?: string }> {
+): Promise<{ matched: boolean; duplicate?: boolean; trxId?: string; reason?: string }> {
   if (!slipData) {
     return {
       matched: false,
@@ -369,6 +406,8 @@ export async function tryMatchSlipWithBankTransactions(
       if (usedRows?.[0]) {
         return {
           matched: false,
+          duplicate: true,
+          trxId: usedRows[0].trx_id,
           reason: `♻️ Slip នេះត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${usedRows[0].trx_id}, Email: ${usedRows[0].matched_email || 'N/A'})`,
         };
       }
@@ -400,6 +439,8 @@ export async function tryMatchSlipWithBankTransactions(
         const used = data[0];
         return {
           matched: false,
+          duplicate: true,
+          trxId: used.trx_id,
           reason: `♻️ Slip នេះត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${used.trx_id}, Email: ${used.matched_email || 'N/A'})`,
         };
       }
