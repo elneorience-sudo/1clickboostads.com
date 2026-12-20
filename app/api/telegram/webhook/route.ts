@@ -5,6 +5,13 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 const DEFAULT_BOT_TOKEN = '9236028615:AAFdHtVck66228YhbaCHtFVR7ZAqh2wG4Ts';
 const ADMIN_USERNAMES = new Set(['sengsoveasna']);
 
+const REJECT_REASONS: Record<string, string> = {
+  amount: 'ទឹកប្រាក់ដែលវេរមិនត្រូវគ្នា ឬខ្វះលុយតាមគម្រោង',
+  blurry: 'រូបភាព Slip មិនច្បាស់ ឬមិនអាចអានព័ត៌មានបាន',
+  duplicate: 'Slip នេះត្រូវបានប្រើប្រាស់រួចហើយ',
+  invalid: 'រូបភាពមិនមែនជា Slip ផ្ទេរប្រាក់ធនាគារ ឬលុយមិនទាន់ចូលកុង',
+};
+
 function verifySecretToken(provided: string | null, expected: string | undefined): boolean {
   if (!expected) return true;
   if (!provided) return false;
@@ -59,15 +66,64 @@ export async function POST(req: Request) {
     const parts = data.split(':');
     const action = parts[0];
     const subId = parts[1];
-    const daysRaw = Number(parts[2]);
+    const arg3 = parts[2] || '';
+    const daysRaw = Number(arg3);
     const days = Number.isFinite(daysRaw) && daysRaw > 0 && daysRaw <= 3650 ? daysRaw : 30;
 
-    if (!subId || (action !== 'approve' && action !== 'reject')) {
+    if (!subId || !['approve', 'reject', 'rej_r', 'rej_back'].includes(action)) {
       await tgCall('answerCallbackQuery', {
         callback_query_id: cb.id,
         text: 'Invalid action',
       });
       return NextResponse.json({ ok: true });
+    }
+
+    // ជំហានទី ១ ពេលចុច Reject: បង្ហាញប៊ូតុងជ្រើសរើសមូលហេតុខ្លីៗ
+    if (action === 'reject') {
+      await tgCall('answerCallbackQuery', {
+        callback_query_id: cb.id,
+        text: 'សូមជ្រើសរើសមូលហេតុដែល Reject',
+      });
+      if (chatId && messageId) {
+        await tgCall('editMessageReplyMarkup', {
+          chat_id: chatId,
+          message_id: messageId,
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: '💸 វេរខ្វះ/ខុសលុយ', callback_data: `rej_r:${subId}:amount` },
+                { text: '🌫️ Slip មិនច្បាស់', callback_data: `rej_r:${subId}:blurry` },
+              ],
+              [
+                { text: '♻️ Slip ប្រើរួចហើយ', callback_data: `rej_r:${subId}:duplicate` },
+                { text: '🚫 មិនមែន Slip ពិត', callback_data: `rej_r:${subId}:invalid` },
+              ],
+              [{ text: '↩️ ត្រឡប់ក្រោយ', callback_data: `rej_back:${subId}:${days}` }],
+            ],
+          },
+        });
+      }
+      return NextResponse.json({ ok: true, step: 'pick_reason' });
+    }
+
+    // បើ Admin ចុច "ត្រឡប់ក្រោយ"
+    if (action === 'rej_back') {
+      await tgCall('answerCallbackQuery', { callback_query_id: cb.id });
+      if (chatId && messageId) {
+        await tgCall('editMessageReplyMarkup', {
+          chat_id: chatId,
+          message_id: messageId,
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: `✅ Approve (+${days} ថ្ងៃ)`, callback_data: `approve:${subId}:${days}` },
+                { text: '❌ Reject', callback_data: `reject:${subId}:${days}` },
+              ],
+            ],
+          },
+        });
+      }
+      return NextResponse.json({ ok: true, step: 'back' });
     }
 
     const { data: current, error: fetchErr } = await supabaseAdmin
@@ -131,13 +187,23 @@ export async function POST(req: Request) {
         });
       }
     } else {
+      const rejectReason = REJECT_REASONS[arg3] || REJECT_REASONS.invalid;
       if (pendingIdx !== -1) {
         history[pendingIdx] = {
           ...history[pendingIdx],
           status: 'rejected',
+          reject_reason: rejectReason,
           rejected_by: actor,
           rejected_at: nowIso,
         };
+      } else {
+        history.unshift({
+          date: nowIso,
+          status: 'rejected',
+          reject_reason: rejectReason,
+          rejected_by: actor,
+          rejected_at: nowIso,
+        });
       }
 
       const { error: updateErr } = await supabaseAdmin
@@ -152,14 +218,14 @@ export async function POST(req: Request) {
 
       await tgCall('answerCallbackQuery', {
         callback_query_id: cb.id,
-        text: '❌ Rejected រួចរាល់!',
+        text: '❌ Rejected & បានផ្ញើមូលហេតុទៅភ្ញៀវរួចរាល់!',
       });
 
       if (chatId && messageId) {
         await tgCall('editMessageText', {
           chat_id: chatId,
           message_id: messageId,
-          text: `${originalText}\n\n❌ REJECTED ដោយ ${actor}`,
+          text: `${originalText}\n\n❌ REJECTED ដោយ ${actor}\n📝 មូលហេតុ: ${rejectReason}`,
           reply_markup: { inline_keyboard: [] },
         });
       }

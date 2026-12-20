@@ -180,7 +180,7 @@ ${params.slipUrl ? `🔗 <b>ភ័ស្តុតាង Slip:</b> <a href="${par
         inline_keyboard: [
           [
             { text: `✅ Approve (+${days} ថ្ងៃ)`, callback_data: `approve:${params.subscriptionId}:${days}` },
-            { text: '❌ Reject', callback_data: `reject:${params.subscriptionId}` },
+            { text: '❌ Reject', callback_data: `reject:${params.subscriptionId}:${days}` },
           ],
         ],
       }

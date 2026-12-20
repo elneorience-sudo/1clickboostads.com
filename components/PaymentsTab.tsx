@@ -266,6 +266,30 @@ export default function PaymentsTab({
         </p>
       </div>
 
+      {/* ❌ ផ្ទាំងបង្ហាញមូលហេតុពេល Admin ចុច Reject Slip */}
+      {(() => {
+        if (khqrSuccessData || mySubscription?.slip_status !== 'rejected') return null;
+        const hist = Array.isArray(mySubscription?.payment_history) ? mySubscription.payment_history : [];
+        const latestRejected = hist.find((h: any) => h?.status === 'rejected');
+        const rejectReason = latestRejected?.reject_reason || 'សូមពិនិត្យមើលរូបភាព Slip និងចំនួនទឹកប្រាក់ឡើងវិញ រួច Upload ម្តងទៀត!';
+        return (
+          <div className="mb-8 p-5 rounded-2xl bg-gradient-to-br from-red-500/15 via-red-500/5 to-transparent border-2 border-red-500/40 text-center shadow-lg">
+            <div className="text-3xl mb-1.5">❌</div>
+            <h2 className="text-base font-black text-red-600 dark:text-red-400">
+              {lang === 'kh' ? 'វិក្កយបត្រ (Slip) របស់អ្នកត្រូវបានបដិសេធ' : 'Your Payment Slip Was Rejected'}
+            </h2>
+            <p className="text-xs text-red-700 dark:text-red-300 mt-1.5 font-bold">
+              📝 {lang === 'kh' ? 'មូលហេតុ៖' : 'Reason:'} {rejectReason}
+            </p>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
+              {lang === 'kh'
+                ? 'សូមពិនិត្យឱ្យបានត្រឹមត្រូវ រួចជ្រើសរើសគម្រោង និង Upload Slip ឡើងវិញ។'
+                : 'Please review your payment details, select your plan, and re-upload your slip.'}
+            </p>
+          </div>
+        );
+      })()}
+
       {/* 🌟 ផ្ទាំងជូនដំណឹងក្រោយ Upload Slip (បែងចែក Approved vs Pending) */}
       {khqrSuccessData && (
         <div
@@ -745,9 +769,16 @@ export default function PaymentsTab({
                               បានទូទាត់ប្រាក់ ✓ (Approved)
                             </span>
                           ) : record.status === 'rejected' ? (
-                            <span className="px-2.5 py-1 bg-red-500/10 text-red-500 rounded-full font-bold text-[11px] border border-red-500/20">
-                              បានបដិសេធ ✕ (Rejected)
-                            </span>
+                            <div className="flex flex-col items-center gap-1">
+                              <span className="px-2.5 py-1 bg-red-500/10 text-red-500 rounded-full font-bold text-[11px] border border-red-500/20">
+                                បានបដិសេធ ✕ (Rejected)
+                              </span>
+                              {record.reject_reason && (
+                                <span className="text-[10px] text-red-600 dark:text-red-400 font-medium max-w-[200px] leading-snug">
+                                  {record.reject_reason}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="px-2.5 py-1 bg-amber-500/10 text-amber-600 rounded-full font-bold text-[11px] border border-amber-500/20 animate-pulse">
                               រង់ចាំពិនិត្យ ⏳ (Pending)
