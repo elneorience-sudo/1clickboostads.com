@@ -24,8 +24,23 @@ if (!webhookSecret) {
   process.exit(1);
 }
 
+// លើ Railway / Server (គ្មាន Keyboard) ត្រូវមាន TELEGRAM_SESSION ជាមុនសិន
+if (!sessionString && !process.stdin.isTTY) {
+  console.error('❌ រកមិនឃើញ TELEGRAM_SESSION ទេ! សូមបន្ថែម TELEGRAM_SESSION ក្នុង Railway Environment Variables ជាមុនសិន។');
+  process.exit(1);
+}
+
+process.on('unhandledRejection', (err) => {
+  console.error('⚠️ Unhandled Rejection:', err?.message || err);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('⚠️ Uncaught Exception:', err?.message || err);
+});
+
 const client = new TelegramClient(new StringSession(sessionString), apiId, apiHash, {
-  connectionRetries: 5,
+  connectionRetries: 10,
+  autoReconnect: true,
 });
 
 async function start() {
