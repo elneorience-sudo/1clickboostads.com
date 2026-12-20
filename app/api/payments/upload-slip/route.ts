@@ -165,8 +165,8 @@ export async function POST(req: Request) {
       });
     }
 
-    // ៦. បើមិនទាន់ឃើញលុយចូលកុងទេ ផ្ញើសារជូនដំណឹងទៅកាន់ Telegram Admin ដើម្បីពិនិត្យបន្ថែម
-    notifyNewSlipUploaded({
+    // ៦. បើមិនទាន់ឃើញលុយចូលកុងទេ ផ្ញើសារជូនដំណឹងទៅកាន់ Telegram Admin (await កុំឱ្យ Vercel បិទមុនផ្ញើរួច)
+    await notifyNewSlipUploaded({
       clientName: existingClient?.client_name || email.split('@')[0],
       email: email,
       phone: phone || existingClient?.phone || 'N/A',

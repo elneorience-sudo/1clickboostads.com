@@ -308,7 +308,8 @@ export async function approveSubscriptionForEmail(
 
   if (updateErr) return false;
 
-  sendTelegramMessage(
+  // ត្រូវ await ដើម្បីកុំឱ្យ Vercel Serverless បិទមុនពេលផ្ញើសារចូល Group រួច
+  await sendTelegramMessage(
     `🤖✅ <b>AUTO-APPROVED ដោយ AI + Telegram Userbot</b>\n━━━━━━━━━━━━━━━━━━━━━\n👤 <b>អតិថិជន:</b> ${current.client_name || email}\n📧 <b>Email:</b> ${email}\n📦 <b>កញ្ចប់:</b> ${current.package_name || 'Standard'} (+${daysToAdd} ថ្ងៃ)\n💵 <b>ទឹកប្រាក់ចូលកុង:</b> ${paidAmount} ${paidCurrency}\n🔖 <b>Trx ID:</b> <code>${trxId}</code>\n📅 <b>ផុតកំណត់ថ្មី:</b> ${baseDate.toLocaleDateString('km-KH')}`
   ).catch(() => {});
 
