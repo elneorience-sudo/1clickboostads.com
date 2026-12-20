@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { buildPaymentSummaryReport } from '@/lib/payment-report';
 
 const DEFAULT_BOT_TOKEN = '9236028615:AAFdHtVck66228YhbaCHtFVR7ZAqh2wG4Ts';
 const ADMIN_USERNAMES = new Set(['sengsoveasna']);
@@ -39,6 +40,25 @@ export async function POST(req: Request) {
 
   try {
     const update = await req.json();
+
+    // 📊 គាំទ្រ Command /report នៅក្នុង Group Admin ដើម្បីមើលរបាយការណ៍ចំណូលភ្លាមៗ
+    const msg = update?.message;
+    if (msg?.text && typeof msg.text === 'string' && msg.text.trim().toLowerCase().startsWith('/report')) {
+      const msgChatId = msg.chat?.id ? String(msg.chat.id) : '';
+      const msgUsername = String(msg.from?.username || '').toLowerCase();
+      const adminChatId = process.env.TELEGRAM_CHAT_ID ? String(process.env.TELEGRAM_CHAT_ID) : '';
+
+      if (ADMIN_USERNAMES.has(msgUsername) || (adminChatId && msgChatId === adminChatId)) {
+        const reportText = await buildPaymentSummaryReport();
+        await tgCall('sendMessage', {
+          chat_id: msgChatId,
+          text: reportText,
+          parse_mode: 'HTML',
+        });
+      }
+      return NextResponse.json({ ok: true, handled: 'report' });
+    }
+
     const cb = update?.callback_query;
     if (!cb) {
       return NextResponse.json({ ok: true, ignored: true });
