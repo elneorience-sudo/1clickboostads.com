@@ -155,10 +155,10 @@ export default function PaymentsTab({
 
       if (result.success) {
         setKhqrSuccessData(result);
-        const successNotice = slipFile 
-          ? "🎉 បានបញ្ជូន Slip ផ្ទេរប្រាក់ជូន Admin រួចរាល់! សូមរង់ចាំ Admin ពិនិត្យ និង Approve ក្នុងផ្ទាំង CRM"
-          : "🎉 ការទូទាត់ប្រាក់ជោគជ័យ! គណនីត្រូវបាន Activate +៣០ ថ្ងៃ!";
-        showToast(successNotice, "success");
+        const successNotice = result.autoApproved
+          ? (result.message || "🎉 ប្រព័ន្ធបានផ្ទៀងផ្ទាត់ និងបើកសិទ្ធិប្រើប្រាស់ជូនអ្នកភ្លាមៗ!")
+          : "⏳ បានបញ្ជូន Slip រួចរាល់! កំពុងរង់ចាំផ្ទៀងផ្ទាត់ ឬ Admin Approve។";
+        showToast(successNotice, result.autoApproved ? "success" : "info");
         setSlipFile(null);
         setSlipPreview(null);
         loadMySubscription(user.email);
@@ -266,42 +266,64 @@ export default function PaymentsTab({
         </p>
       </div>
 
-      {/* 🌟 ផ្ទាំងជោគជ័យពេលបង់ប្រាក់ KHQR ឬ Upload Slip រួច */}
+      {/* 🌟 ផ្ទាំងជូនដំណឹងក្រោយ Upload Slip (បែងចែក Approved vs Pending) */}
       {khqrSuccessData && (
-        <div className="mb-8 p-6 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-emerald-500/5 to-transparent border-2 border-emerald-500/40 text-center animate-in zoom-in-95 duration-300 shadow-xl">
-          <div className="text-4xl mb-2 animate-bounce">🎉</div>
-          <h2 className="text-lg font-black text-emerald-600 dark:text-emerald-400">
-            ការទូទាត់ប្រាក់ទទួលបានជោគជ័យ!
+        <div
+          className={`mb-8 p-6 rounded-2xl text-center animate-in zoom-in-95 duration-300 shadow-xl border-2 ${
+            khqrSuccessData.autoApproved
+              ? 'bg-gradient-to-br from-emerald-500/15 via-emerald-500/5 to-transparent border-emerald-500/40'
+              : 'bg-gradient-to-br from-amber-500/15 via-amber-500/5 to-transparent border-amber-500/40'
+          }`}
+        >
+          <div className="text-4xl mb-2">{khqrSuccessData.autoApproved ? '🎉' : '⏳'}</div>
+          <h2
+            className={`text-lg font-black ${
+              khqrSuccessData.autoApproved
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-amber-600 dark:text-amber-400'
+            }`}
+          >
+            {khqrSuccessData.autoApproved
+              ? 'ការទូទាត់ប្រាក់ទទួលបានជោគជ័យ! (Auto-Approved)'
+              : 'កំពុងរង់ចាំការផ្ទៀងផ្ទាត់ (Pending)'}
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">
             {khqrSuccessData.message}
           </p>
-          <div className="inline-block mt-3 px-3 py-1 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 rounded-lg text-xs font-mono font-bold border border-emerald-500/30">
-            Ref: {khqrSuccessData.reference || `REF-${Date.now().toString().slice(-6)}`}
+          <div
+            className={`inline-block mt-3 px-3 py-1 rounded-lg text-xs font-mono font-bold border ${
+              khqrSuccessData.autoApproved
+                ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'
+                : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border-amber-500/30'
+            }`}
+          >
+            Ref: {khqrSuccessData.trxId || khqrSuccessData.reference || `REF-${Date.now().toString().slice(-6)}`}
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                const client = mySubscription || (clients && clients.length > 0 ? clients[0] : null);
-                setSelectedInvoice({
-                  invoiceNumber: khqrSuccessData.reference || `INV-${Date.now().toString().slice(-6)}`,
-                  issueDate: new Date().toLocaleDateString('km-KH', { year: 'numeric', month: 'short', day: 'numeric' }),
-                  clientName: client?.client_name || userEmail || 'អតិថិជន',
-                  clientEmail: userEmail || client?.email || '',
-                  amount: selectedPlan.amount,
-                  planName: selectedPlan.name,
-                  paymentMethod: 'KHQR (Bakong / ABA)',
-                  transactionRef: khqrSuccessData.reference || `REF-${Date.now().toString().slice(-6)}`,
-                  status: 'PAID',
-                  expiryDate: khqrSuccessData.expiry_date ? new Date(khqrSuccessData.expiry_date).toLocaleDateString('km-KH') : '+30 ថ្ងៃ'
-                });
-                setIsInvoiceModalOpen(true);
-              }}
-              className="px-5 py-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
-            >
-              <span>🧾</span> <span>ទាញយកវិក្កយបត្រ (View & Download Invoice)</span>
-            </button>
+            {khqrSuccessData.autoApproved && (
+              <button
+                type="button"
+                onClick={() => {
+                  const client = mySubscription || (clients && clients.length > 0 ? clients[0] : null);
+                  setSelectedInvoice({
+                    invoiceNumber: khqrSuccessData.trxId || khqrSuccessData.reference || `INV-${Date.now().toString().slice(-6)}`,
+                    issueDate: new Date().toLocaleDateString('km-KH', { year: 'numeric', month: 'short', day: 'numeric' }),
+                    clientName: client?.client_name || userEmail || 'អតិថិជន',
+                    clientEmail: userEmail || client?.email || '',
+                    amount: selectedPlan.amount,
+                    planName: selectedPlan.name,
+                    paymentMethod: 'KHQR (Bakong / ABA)',
+                    transactionRef: khqrSuccessData.trxId || khqrSuccessData.reference || `REF-${Date.now().toString().slice(-6)}`,
+                    status: 'PAID',
+                    expiryDate: khqrSuccessData.expiry_date ? new Date(khqrSuccessData.expiry_date).toLocaleDateString('km-KH') : '+30 ថ្ងៃ'
+                  });
+                  setIsInvoiceModalOpen(true);
+                }}
+                className="px-5 py-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
+              >
+                <span>🧾</span> <span>ទាញយកវិក្កយបត្រ (View & Download Invoice)</span>
+              </button>
+            )}
 
             <button
               type="button"

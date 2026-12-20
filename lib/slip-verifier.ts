@@ -8,6 +8,10 @@ export interface SlipExtractionResult {
   currency: 'USD' | 'KHR' | null;
   trx_id: string | null;
   apv: string | null;
+  /** ៣ ខ្ទង់ចុងក្រោយនៃលេខគណនីអ្នកវេរ (សម្រាប់ផ្ទៀង Wing / ACLEDA -> ABA KHQR) */
+  sender_last3: string | null;
+  /** ម៉ោងលើ Slip ទម្រង់ "HH:MM AM/PM" (ឧ. "03:59 PM") */
+  slip_time: string | null;
   /** លេខសម្គាល់ទាំងអស់លើ Slip (Transaction code, Purchase #, Reference #, Hash ...) */
   candidate_ids: string[];
   receiver_name: string | null;
@@ -66,26 +70,34 @@ function cleanJsonFromText(raw: string): string {
   return cleaned;
 }
 
+const GEMINI_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-3.5-flash',
+];
+
 async function callGeminiWithRotation(parts: Array<Record<string, unknown>>): Promise<string | null> {
   const apiKeys = getGeminiApiKeys();
-  for (let i = 0; i < apiKeys.length; i++) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKeys[i]}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts }] }),
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      const respParts: any[] = data.candidates?.[0]?.content?.parts || [];
-      const text = respParts
-        .filter((p: any) => typeof p?.text === 'string' && !p.thought)
-        .map((p: any) => p.text)
-        .join('');
-      if (text) return text;
-    } catch {
-      continue;
+  for (const model of GEMINI_MODELS) {
+    for (let i = 0; i < apiKeys.length; i++) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKeys[i]}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts }] }),
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const respParts: any[] = data.candidates?.[0]?.content?.parts || [];
+        const text = respParts
+          .filter((p: any) => typeof p?.text === 'string' && !p.thought)
+          .map((p: any) => p.text)
+          .join('');
+        if (text) return text;
+      } catch {
+        continue;
+      }
     }
   }
   return null;
@@ -108,6 +120,8 @@ Analyze this image and return ONLY valid JSON with these exact fields:
   "currency": "USD" | "KHR" | null,
   "trx_id": string or null (main Transaction ID / លេខកូដប្រតិបត្តិការ),
   "apv": string or null (APV / approval code if shown),
+  "sender_last3": string or null (last 3 digits ONLY of the sender "From Account" number, e.g. "776"),
+  "slip_time": string or null (exact time shown in 12-hour "HH:MM AM/PM" format, e.g. "03:59 PM"),
   "candidate_ids": [array of EVERY identifier number printed on the slip exactly as shown: Transaction ID, លេខកូដប្រតិបត្តិការ, Trx. ID, Purchase #, Reference #, Ref No., Hash, Bill No. — do NOT include phone or account numbers],
   "receiver_name": string or null,
   "date_time": string or null
@@ -139,6 +153,10 @@ Return ONLY JSON, no markdown or extra text.
       currency: parsed.currency === 'KHR' ? 'KHR' : parsed.currency === 'USD' ? 'USD' : null,
       trx_id: parsed.trx_id ? String(parsed.trx_id).trim() : null,
       apv: parsed.apv ? String(parsed.apv).replace(/\D/g, '') || null : null,
+      sender_last3: parsed.sender_last3
+        ? String(parsed.sender_last3).replace(/\D/g, '').slice(-3) || null
+        : null,
+      slip_time: parsed.slip_time ? String(parsed.slip_time).trim().toUpperCase() : null,
       candidate_ids: candidateIds,
       receiver_name: parsed.receiver_name ? String(parsed.receiver_name) : null,
       date_time: parsed.date_time ? String(parsed.date_time) : null,
@@ -338,6 +356,30 @@ export async function tryMatchSlipWithBankTransactions(
     bankTx = data?.[0] || null;
   }
 
+  // ៣. សម្រាប់ការវេរឆ្លងធនាគារ (ឧ. Wing / ACLEDA / Bakong -> ABA KHQR) ដែល Trx ID ខុសគ្នា៖
+  // ផ្ទៀងផ្ទាត់ ៣ ខ្ទង់ចុងក្រោយគណនី (*776) + ម៉ោង (03:59 PM) + ចំនួនទឹកប្រាក់ត្រូវគម្រោង
+  if (!bankTx && slipData.sender_last3 && slipData.slip_time) {
+    const { data } = await supabaseAdmin
+      .from('bank_transactions')
+      .select('*')
+      .eq('status', 'unmatched')
+      .ilike('raw_message', `%(*${slipData.sender_last3})%`)
+      .ilike('raw_message', `%${slipData.slip_time}%`)
+      .limit(5);
+    if (data && data.length > 0) {
+      bankTx =
+        data.find((tx: any) =>
+          Boolean(
+            resolveExactPlanDays(
+              Number(tx.amount),
+              tx.currency === 'KHR' ? 'KHR' : 'USD',
+              expectedUsdAmount
+            )
+          )
+        ) || null;
+    }
+  }
+
   if (!bankTx) return { matched: false };
 
   const paidAmount = Number(bankTx.amount);
@@ -406,8 +448,16 @@ export async function matchPendingSlipsForBankTx(bankTx: {
     });
     const idMatch = slipIds.includes(bankTx.trx_id_normalized);
     const apvMatch = !!bankApv && !!latestPending.ocr_apv && String(latestPending.ocr_apv) === bankApv;
+    const rawMsgUpper = String(bankTx.raw_message || '').toUpperCase();
+    const last3 = String(latestPending.ocr_sender_last3 || '').trim();
+    const slipTime = String(latestPending.ocr_slip_time || '').trim().toUpperCase();
+    const crossBankMatch =
+      !!last3 &&
+      !!slipTime &&
+      rawMsgUpper.includes(`(*${last3})`) &&
+      rawMsgUpper.includes(slipTime);
 
-    if (!idMatch && !apvMatch) continue;
+    if (!idMatch && !apvMatch && !crossBankMatch) continue;
 
     const expectedAmount = Number(latestPending?.amount ?? sub.amount ?? 5);
     const daysToAdd = resolveExactPlanDays(Number(bankTx.amount), bankTx.currency, expectedAmount);

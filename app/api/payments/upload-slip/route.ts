@@ -105,6 +105,8 @@ export async function POST(req: Request) {
       ocr_trx_id: slipData?.trx_id || undefined,
       ocr_ids: slipData?.candidate_ids?.length ? slipData.candidate_ids : undefined,
       ocr_apv: slipData?.apv || undefined,
+      ocr_sender_last3: slipData?.sender_last3 || undefined,
+      ocr_slip_time: slipData?.slip_time || undefined,
       ocr_amount: slipData?.amount ?? undefined,
       ocr_currency: slipData?.currency || undefined,
       ocr_bank: slipData?.bank_name || undefined,
