@@ -1,5 +1,20 @@
+import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { sendTelegramMessage } from '@/lib/telegram';
+
+/** គណនា SHA-256 hash នៃរូបភាព Slip ដើម្បីចាប់ Slip ចាស់/ដដែលបាន 100% ទោះ AI Busy */
+export function computeSlipSha256(buffer: Buffer): string {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
+
+export interface DuplicateSlipInfo {
+  trxId: string | null;
+  matchedEmail: string | null;
+  reason: string;
+  source: 'bank_transactions' | 'image_hash' | 'payment_history' | 'sender_time';
+  previousStatus?: string;
+  previousDate?: string;
+}
 
 export interface SlipExtractionResult {
   is_bank_slip: boolean;
@@ -323,15 +338,95 @@ export function extractApvFromMessage(raw: string | null | undefined): string | 
 }
 
 /**
- * ពិនិត្យមើលថា Slip នេះធ្លាប់ត្រូវបានប្រើប្រាស់ (status = 'matched') រួចហើយឬនៅ
- * មុននឹងរក្សាទុកជា Pending ដើម្បីបដិសេធភ្លាមៗ
+ * ពិនិត្យមើលថា Slip នេះជា Slip ចាស់/ស្ទួនដែលធ្លាប់ Upload ឬប្រើប្រាស់រួចហើយឬនៅ៖
+ * 1) ពិនិត្យ SHA-256 hash នៃរូបភាព (ចាប់បាន 100% ភ្លាមៗ ទោះ Gemini AI Busy)
+ * 2) ពិនិត្យ Transaction ID / Candidate IDs ក្នុង bank_transactions (status = 'matched')
+ * 3) ពិនិត្យ Transaction ID / Candidate IDs / APV ក្នុង payment_history របស់គ្រប់អតិថិជន
+ * 4) ពិនិត្យ sender_last3 + slip_time ក្នុង bank_transactions
  */
 export async function findUsedDuplicateSlip(
-  slipData: SlipExtractionResult | null
-): Promise<{ trxId: string; matchedEmail: string | null } | null> {
+  slipData: SlipExtractionResult | null,
+  imageHash?: string | null
+): Promise<DuplicateSlipInfo | null> {
+  const candidateIds = slipData?.is_bank_slip ? getSlipCandidateIds(slipData) : [];
+  const normalizedHash = imageHash ? String(imageHash).trim().toLowerCase() : '';
+  const slipApv = slipData?.is_bank_slip && slipData.apv ? String(slipData.apv).trim() : '';
+
+  // Layer 1: Exact image hash & payment_history scan (works even when Gemini AI is busy!)
+  if (normalizedHash || candidateIds.length > 0 || slipApv) {
+    const { data: allSubs } = await supabaseAdmin
+      .from('customer_subscriptions')
+      .select('email, payment_history')
+      .limit(500);
+
+    if (allSubs && allSubs.length > 0) {
+      const candidateSet = new Set(candidateIds);
+      for (const sub of allSubs) {
+        const hist = Array.isArray(sub.payment_history) ? sub.payment_history : [];
+        for (const item of hist) {
+          if (!item || typeof item !== 'object') continue;
+          // កុំរាប់បញ្ចូលកំណត់ត្រា auto_rejected ខ្លួនឯងជាប្រភពដើម
+          if (item.auto_rejected === true) continue;
+
+          const itemHash = typeof item.image_hash === 'string' ? item.image_hash.trim().toLowerCase() : '';
+          const itemTrxIds = [
+            item.verified_trx_id,
+            item.ocr_trx_id,
+            ...(Array.isArray(item.ocr_ids) ? item.ocr_ids : []),
+          ]
+            .map((v: unknown) => normalizeTrxId(typeof v === 'string' ? v : null))
+            .filter((v: string) => v.length >= 6);
+          const itemApv = typeof item.ocr_apv === 'string' ? item.ocr_apv.trim() : '';
+
+          const matchedByHash = Boolean(normalizedHash && itemHash && itemHash === normalizedHash);
+          const matchedByTrx = candidateSet.size > 0 && itemTrxIds.some((id: string) => candidateSet.has(id));
+          const matchedByApv = Boolean(slipApv && itemApv && itemApv === slipApv);
+
+          if (matchedByHash || matchedByTrx || matchedByApv) {
+            const foundTrx = item.verified_trx_id || item.ocr_trx_id || slipData?.trx_id || null;
+            const prevStatus = String(item.status || 'uploaded');
+            const prevDate = item.date
+              ? new Date(item.date).toLocaleString('km-KH', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : undefined;
+
+            const statusLabel =
+              prevStatus === 'approved'
+                ? 'ត្រូវបាន Approve និងប្រើប្រាស់រួចហើយ'
+                : prevStatus === 'pending'
+                  ? 'ធ្លាប់បាន Upload រួចហើយ (កំពុង Pending)'
+                  : 'ធ្លាប់បាន Upload ហើយត្រូវបានបដិសេធពីមុន';
+
+            const parts: string[] = [];
+            if (foundTrx) parts.push(`Trx: ${foundTrx}`);
+            if (prevDate) parts.push(`កាលពី ${prevDate}`);
+
+            const reason = matchedByHash
+              ? `រូបភាព Slip នេះជា Slip ចាស់ដែល${statusLabel}${parts.length ? ` (${parts.join(' • ')})` : ''}។ សូមបង់ប្រាក់ថ្មី និង Upload រូបភាព Slip ប្រតិបត្តិការថ្មី!`
+              : `Slip នេះជា Slip ចាស់ដែល${statusLabel}${parts.length ? ` (${parts.join(' • ')})` : ''}។ សូមប្រើរូបភាព Slip ប្រតិបត្តិការថ្មី!`;
+
+            return {
+              trxId: foundTrx,
+              matchedEmail: sub.email || null,
+              reason,
+              source: matchedByHash ? 'image_hash' : 'payment_history',
+              previousStatus: prevStatus,
+              previousDate: prevDate,
+            };
+          }
+        }
+      }
+    }
+  }
+
   if (!slipData?.is_bank_slip) return null;
 
-  const candidateIds = getSlipCandidateIds(slipData);
+  // Layer 2: Check bank_transactions where status = 'matched'
   if (candidateIds.length > 0) {
     const { data: usedRows } = await supabaseAdmin
       .from('bank_transactions')
@@ -340,10 +435,18 @@ export async function findUsedDuplicateSlip(
       .eq('status', 'matched')
       .limit(1);
     if (usedRows?.[0]) {
-      return { trxId: usedRows[0].trx_id, matchedEmail: usedRows[0].matched_email || null };
+      const trxId = usedRows[0].trx_id;
+      return {
+        trxId,
+        matchedEmail: usedRows[0].matched_email || null,
+        source: 'bank_transactions',
+        previousStatus: 'approved',
+        reason: `Slip នេះជា Slip ចាស់ដែលត្រូវបានប្រើប្រាស់ និងផ្ទៀងផ្ទាត់រួចហើយ (Trx: ${trxId})។ សូមបង់ប្រាក់ថ្មី និង Upload រូបភាព Slip ប្រតិបត្តិការថ្មី!`,
+      };
     }
   }
 
+  // Layer 3: Cross-bank fallback (sender_last3 + slip_time)
   if (slipData.sender_last3 && slipData.slip_time) {
     const { data } = await supabaseAdmin
       .from('bank_transactions')
@@ -352,7 +455,14 @@ export async function findUsedDuplicateSlip(
       .ilike('raw_message', `%${slipData.slip_time}%`)
       .limit(5);
     if (data && data.length > 0 && data.every((tx: any) => tx.status === 'matched')) {
-      return { trxId: data[0].trx_id, matchedEmail: data[0].matched_email || null };
+      const trxId = data[0].trx_id;
+      return {
+        trxId,
+        matchedEmail: data[0].matched_email || null,
+        source: 'sender_time',
+        previousStatus: 'approved',
+        reason: `Slip នេះជា Slip ចាស់ដែលត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${trxId} • ម៉ោង ${slipData.slip_time})។ សូមបង់ប្រាក់ថ្មី និង Upload រូបភាព Slip ប្រតិបត្តិការថ្មី!`,
+      };
     }
   }
 

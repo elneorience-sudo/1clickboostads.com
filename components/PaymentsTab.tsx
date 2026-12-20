@@ -57,6 +57,14 @@ export default function PaymentsTab({
   const [uploadElapsedSec, setUploadElapsedSec] = useState(0);
   const activeSlipPreview = slipPreview || manualSlipPreview;
 
+  // 🚫 Auto-Rejected Duplicate Slip Modal State
+  const [rejectedSlipModal, setRejectedSlipModal] = useState<{
+    reason: string;
+    trxId?: string;
+    previousDate?: string;
+    previousStatus?: string;
+  } | null>(null);
+
   useEffect(() => {
     if (!isSlipProcessing) {
       setUploadElapsedSec(0);
@@ -193,6 +201,19 @@ export default function PaymentsTab({
         fetchClients();
         if (onPaymentSuccess) onPaymentSuccess();
       } else {
+        if (result.duplicate || result.rejected) {
+          setKhqrSuccessData(null);
+          setRejectedSlipModal({
+            reason: result.rejectReason || result.error || 'Slip នេះជា Slip ចាស់ដែលធ្លាប់បាន Upload រួចហើយ។',
+            trxId: result.trxId,
+            previousDate: result.previousDate,
+            previousStatus: result.previousStatus,
+          });
+          setSlipFile(null);
+          setSlipPreview(null);
+          loadMySubscription(user.email);
+          fetchClients();
+        }
         showToast("❌ បរាជ័យ: " + (result.error || "មិនអាចផ្ទៀងផ្ទាត់បានទេ"), "error");
       }
     } catch (err: any) {
@@ -243,6 +264,19 @@ export default function PaymentsTab({
         fetchClients();
         if (onPaymentSuccess) onPaymentSuccess();
       } else {
+        if (result.duplicate || result.rejected) {
+          setKhqrSuccessData(null);
+          setRejectedSlipModal({
+            reason: result.rejectReason || result.error || 'Slip នេះជា Slip ចាស់ដែលធ្លាប់បាន Upload រួចហើយ។',
+            trxId: result.trxId,
+            previousDate: result.previousDate,
+            previousStatus: result.previousStatus,
+          });
+          setManualSlipFile(null);
+          setManualSlipPreview(null);
+          loadMySubscription(user.email);
+          fetchClients();
+        }
         showToast("❌ បរាជ័យ: " + (result.error || "មិនអាចបញ្ជូនបានទេ"), "error");
       }
     } catch (err: any) {
@@ -1099,6 +1133,98 @@ export default function PaymentsTab({
                           : 'Your slip is being securely uploaded & verified. This popup will close automatically once complete.'}
                     </span>
                   </div>
+                </div>
+              </div>
+            </div>
+          );
+        })(),
+        document.body
+      )}
+
+      {/* 🚫 Modern Auto-Rejected Duplicate Slip Pop-up Modal */}
+      {rejectedSlipModal && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const isDark = theme === 'dark';
+          return (
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md"
+            >
+              <div
+                className={`animate-modal-pop-in relative w-full max-w-md overflow-hidden rounded-3xl border-2 shadow-2xl ${
+                  isDark
+                    ? 'bg-[#0F172A]/95 border-red-500/50 text-white shadow-red-950/50'
+                    : 'bg-white border-red-200 text-slate-900 shadow-red-900/15'
+                }`}
+              >
+                {/* Top red accent bar */}
+                <div className="h-1.5 w-full bg-gradient-to-r from-red-600 via-rose-500 to-orange-500" />
+
+                <div className="p-6 sm:p-7 text-center">
+                  {/* Animated warning badge */}
+                  <div className="relative mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-white text-3xl shadow-lg shadow-red-500/30">
+                    🚫
+                  </div>
+
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black border mb-2.5 ${
+                      isDark
+                        ? 'bg-red-500/15 border-red-500/35 text-red-300'
+                        : 'bg-red-50 border-red-200 text-red-600'
+                    }`}
+                  >
+                    AUTO-REJECTED • SLIP ចាស់ / ស្ទួន
+                  </span>
+
+                  <h3 className={`text-lg sm:text-xl font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    {lang === 'kh'
+                      ? 'វិក្កយបត្រ (Slip) ត្រូវបានបដិសេធភ្លាមៗ!'
+                      : 'Payment Slip Rejected Immediately!'}
+                  </h3>
+
+                  {/* Detailed reason box */}
+                  <div
+                    className={`mt-4 rounded-2xl border p-4 text-left text-xs leading-relaxed ${
+                      isDark
+                        ? 'bg-red-950/35 border-red-500/30 text-red-100'
+                        : 'bg-red-50 border-red-200 text-red-800'
+                    }`}
+                  >
+                    <div className="font-black text-[11px] uppercase tracking-wide mb-1 text-red-600 dark:text-red-400">
+                      📝 {lang === 'kh' ? 'មូលហេតុ៖' : 'Reason:'}
+                    </div>
+                    <p className="font-semibold">{rejectedSlipModal.reason}</p>
+
+                    {(rejectedSlipModal.trxId || rejectedSlipModal.previousDate) && (
+                      <div className={`mt-3 pt-2.5 border-t flex flex-wrap gap-2 text-[11px] font-mono ${isDark ? 'border-red-500/25' : 'border-red-200'}`}>
+                        {rejectedSlipModal.trxId && (
+                          <span className={`px-2 py-0.5 rounded-lg font-bold ${isDark ? 'bg-slate-900/70 text-red-300' : 'bg-white text-red-700 border border-red-200'}`}>
+                            Trx: {rejectedSlipModal.trxId}
+                          </span>
+                        )}
+                        {rejectedSlipModal.previousDate && (
+                          <span className={`px-2 py-0.5 rounded-lg font-bold ${isDark ? 'bg-slate-900/70 text-slate-300' : 'bg-white text-slate-700 border border-red-200'}`}>
+                            📅 {rejectedSlipModal.previousDate}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <p className={`mt-3.5 text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {lang === 'kh'
+                      ? 'ប្រព័ន្ធបានដករូបភាព Slip ចាស់ចេញរួចហើយ។ សូមធ្វើការបង់ប្រាក់ថ្មី រួច Upload រូបភាព Slip ប្រតិបត្តិការថ្មី!'
+                      : 'The old slip has been cleared. Please complete a new payment and upload the new transaction slip.'}
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => setRejectedSlipModal(null)}
+                    className="mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-black text-xs shadow-lg shadow-red-500/25 transition cursor-pointer"
+                  >
+                    {lang === 'kh' ? 'យល់ព្រម & Upload Slip ថ្មី' : 'Understood & Upload New Slip'}
+                  </button>
                 </div>
               </div>
             </div>
