@@ -114,6 +114,7 @@ export async function POST(req: Request) {
     const updatedHistory = [newPaymentRecord, ...existingHistory];
 
     const today = new Date();
+    let subscriptionId: string | undefined = existingClient?.id;
 
     // ៤. Update ឬ Insert ចូល customer_subscriptions ជាមួយ slip_status = 'pending'
     if (existingClient) {
@@ -133,7 +134,7 @@ export async function POST(req: Request) {
       const expiryDate = new Date();
       expiryDate.setDate(today.getDate() - 1); // ហួសថ្ងៃសិន រង់ចាំ Admin Approve
 
-      const { error: insertErr } = await supabaseAdmin
+      const { data: inserted, error: insertErr } = await supabaseAdmin
         .from('customer_subscriptions')
         .insert([{
           email: email,
@@ -148,9 +149,12 @@ export async function POST(req: Request) {
           expiry_date: expiryDate.toISOString(),
           payment_history: updatedHistory,
           created_at: new Date().toISOString()
-        }]);
+        }])
+        .select('id')
+        .maybeSingle();
 
       if (insertErr) throw insertErr;
+      subscriptionId = inserted?.id;
     }
 
     // ៥. ផ្ទៀងផ្ទាត់ស្វ័យប្រវត្តិជាមួយទិន្នន័យលុយចូលកុងពី Telegram Bank Group
@@ -165,14 +169,32 @@ export async function POST(req: Request) {
       });
     }
 
-    // ៦. បើមិនទាន់ឃើញលុយចូលកុងទេ ផ្ញើសារជូនដំណឹងទៅកាន់ Telegram Admin (await កុំឱ្យ Vercel បិទមុនផ្ញើរួច)
+    // រៀបចំសេចក្តីសង្ខេបអ្វីដែល AI អានបានពី Slip ដើម្បីឱ្យ Admin មើលភ្លាមដឹងភ្លាម
+    const ocrSummary = slipData?.is_bank_slip
+      ? [
+          slipData.bank_name,
+          slipData.amount != null ? `${slipData.amount} ${slipData.currency || ''}`.trim() : null,
+          slipData.trx_id ? `Trx: ${slipData.trx_id}` : null,
+          slipData.slip_time ? `ម៉ោង: ${slipData.slip_time}` : null,
+        ]
+          .filter(Boolean)
+          .join(' • ')
+      : undefined;
+
+    const planDays = amount >= 35 ? 365 : amount >= 10 ? 90 : 30;
+
+    // ៦. បើមិនទាន់ Auto-Approve ទេ ផ្ញើសារជូនដំណឹងទៅ Group Admin ជាមួយមូលហេតុច្បាស់លាស់ + ប៊ូតុង Approve/Reject
     await notifyNewSlipUploaded({
       clientName: existingClient?.client_name || email.split('@')[0],
       email: email,
       phone: phone || existingClient?.phone || 'N/A',
       amount: amount,
       packagePlan: planName,
-      slipUrl: publicUrl || undefined
+      slipUrl: publicUrl || undefined,
+      reason: matchResult.reason,
+      ocrSummary,
+      subscriptionId,
+      planDays,
     }).catch(tgErr => console.warn("Telegram Admin Notify Error:", tgErr.message));
 
     return NextResponse.json({

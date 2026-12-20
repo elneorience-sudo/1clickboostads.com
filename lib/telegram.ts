@@ -17,7 +17,11 @@ const DEFAULT_BOT_TOKEN = "9236028615:AAFdHtVck66228YhbaCHtFVR7ZAqh2wG4Ts";
 
 export async function sendTelegramMessage(
   text: string, 
-  options?: TelegramOptions & { parseMode?: 'HTML' | 'Markdown'; skipAdminFallback?: boolean }
+  options?: TelegramOptions & {
+    parseMode?: 'HTML' | 'Markdown';
+    skipAdminFallback?: boolean;
+    replyMarkup?: Record<string, unknown>;
+  }
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const token = options?.botToken || process.env.TELEGRAM_BOT_TOKEN || DEFAULT_BOT_TOKEN;
@@ -32,15 +36,19 @@ export async function sendTelegramMessage(
     }
 
     const url = `https://api.telegram.org/bot${token}/sendMessage`;
+    const bodyPayload: Record<string, unknown> = {
+      chat_id: chatId,
+      text: text,
+      parse_mode: options?.parseMode || 'HTML',
+      disable_web_page_preview: false,
+    };
+    if (options?.replyMarkup) {
+      bodyPayload.reply_markup = options.replyMarkup;
+    }
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: text,
-        parse_mode: options?.parseMode || 'HTML',
-        disable_web_page_preview: false,
-      }),
+      body: JSON.stringify(bodyPayload),
     });
 
     const data = await response.json();
@@ -146,23 +154,39 @@ export async function notifyNewSlipUploaded(params: {
   amount: number | string;
   slipUrl?: string;
   packagePlan?: string;
+  reason?: string;
+  ocrSummary?: string;
+  subscriptionId?: string;
+  planDays?: number;
   chatId?: string;
 }) {
   const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
+  const days = params.planDays || (Number(params.amount) >= 35 ? 365 : Number(params.amount) >= 10 ? 90 : 30);
   const text = `
 🧾 <b>[NEW SLIP] មានអតិថិជនផ្ញើ SLIP បង់ប្រាក់ថ្មី!</b>
 ━━━━━━━━━━━━━━━━━━━━━
 👤 <b>ឈ្មោះអតិថិជន:</b> <b>${escapeHtml(params.clientName)}</b>
 📧 <b>អ៊ីមែល:</b> ${escapeHtml(params.email)}
 📱 <b>លេខទូរស័ព្ទ:</b> ${escapeHtml(params.phone || 'N/A')}
-💰 <b>ចំនួនទឹកប្រាក់:</b> <b>$${params.amount}</b>
-📦 <b>កញ្ចប់សេវា:</b> ${escapeHtml(params.packagePlan || 'ប្រចាំខែ (Monthly)')}
-⏰ <b>កាលបរិច្ឆេទ:</b> ${time}
+💰 <b>តម្លៃគម្រោងដែលរើស:</b> <b>$${params.amount}</b> (${escapeHtml(params.packagePlan || 'Standard')} • +${days} ថ្ងៃ)
+${params.ocrSummary ? `🤖 <b>AI អានបានពី Slip:</b> ${escapeHtml(params.ocrSummary)}\n` : ''}${params.reason ? `⚠️ <b>មូលហេតុមិន Auto-Approve:</b> <b>${escapeHtml(params.reason)}</b>\n` : ''}⏰ <b>កាលបរិច្ឆេទ:</b> ${time}
 ${params.slipUrl ? `🔗 <b>ភ័ស្តុតាង Slip:</b> <a href="${params.slipUrl}">ចុចទីនេះដើម្បីមើលរូបភាព Slip</a>` : ''}
 ━━━━━━━━━━━━━━━━━━━━━
-⚡ <i>សូមចូលទៅ Approve ក្នុងផ្ទាំង Dashboard CRM ដើម្បីឱ្យអតិថិជនអាចប្រើប្រាស់បន្ត!</i>
+👨‍💻 Admin: @sengsoveasna — <i>សូមពិនិត្យ និងចុចប៊ូតុងខាងក្រោម៖</i>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId });
+
+  const replyMarkup = params.subscriptionId
+    ? {
+        inline_keyboard: [
+          [
+            { text: `✅ Approve (+${days} ថ្ងៃ)`, callback_data: `approve:${params.subscriptionId}:${days}` },
+            { text: '❌ Reject', callback_data: `reject:${params.subscriptionId}` },
+          ],
+        ],
+      }
+    : undefined;
+
+  return sendTelegramMessage(text.trim(), { chatId: params.chatId, replyMarkup });
 }
 
 /**

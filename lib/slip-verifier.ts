@@ -331,8 +331,20 @@ export async function tryMatchSlipWithBankTransactions(
   email: string,
   expectedUsdAmount: number,
   slipData: SlipExtractionResult | null
-): Promise<{ matched: boolean; trxId?: string }> {
-  if (!slipData?.is_bank_slip) return { matched: false };
+): Promise<{ matched: boolean; trxId?: string; reason?: string }> {
+  if (!slipData) {
+    return {
+      matched: false,
+      reason: '🤖 AI មិនអាចអានរូបភាព Slip នេះបានទេ (API Busy / រូបមិនច្បាស់)',
+    };
+  }
+
+  if (!slipData.is_bank_slip) {
+    return {
+      matched: false,
+      reason: '🚫 រូបភាពនេះមិនមែនជា Slip ផ្ទេរប្រាក់ធនាគារទេ',
+    };
+  }
 
   const candidateIds = getSlipCandidateIds(slipData);
   let bankTx: any = null;
@@ -345,6 +357,22 @@ export async function tryMatchSlipWithBankTransactions(
       .eq('status', 'unmatched')
       .limit(1);
     bankTx = data?.[0] || null;
+
+    // ពិនិត្យមើលថាតើ Slip នេះធ្លាប់ប្រើរួចហើយឬនៅ
+    if (!bankTx) {
+      const { data: usedRows } = await supabaseAdmin
+        .from('bank_transactions')
+        .select('trx_id, matched_email')
+        .in('trx_id_normalized', candidateIds)
+        .eq('status', 'matched')
+        .limit(1);
+      if (usedRows?.[0]) {
+        return {
+          matched: false,
+          reason: `♻️ Slip នេះត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${usedRows[0].trx_id}, Email: ${usedRows[0].matched_email || 'N/A'})`,
+        };
+      }
+    }
   }
 
   if (!bankTx && slipData.apv) {
@@ -363,32 +391,64 @@ export async function tryMatchSlipWithBankTransactions(
     const { data } = await supabaseAdmin
       .from('bank_transactions')
       .select('*')
-      .eq('status', 'unmatched')
       .ilike('raw_message', `%(*${slipData.sender_last3})%`)
       .ilike('raw_message', `%${slipData.slip_time}%`)
       .limit(5);
     if (data && data.length > 0) {
-      bankTx =
-        data.find((tx: any) =>
-          Boolean(
-            resolveExactPlanDays(
-              Number(tx.amount),
-              tx.currency === 'KHR' ? 'KHR' : 'USD',
-              expectedUsdAmount
-            )
+      const unmatched = data.filter((tx: any) => tx.status === 'unmatched');
+      if (unmatched.length === 0) {
+        const used = data[0];
+        return {
+          matched: false,
+          reason: `♻️ Slip នេះត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${used.trx_id}, Email: ${used.matched_email || 'N/A'})`,
+        };
+      }
+      const exactMatch = unmatched.find((tx: any) =>
+        Boolean(
+          resolveExactPlanDays(
+            Number(tx.amount),
+            tx.currency === 'KHR' ? 'KHR' : 'USD',
+            expectedUsdAmount
           )
-        ) || null;
+        )
+      );
+      if (!exactMatch) {
+        const found = unmatched[0];
+        return {
+          matched: false,
+          reason: `💸 ទឹកប្រាក់ចូលកុងពិត (${found.amount} ${found.currency}) មិនត្រូវគ្នានឹងគម្រោងដែលភ្ញៀវរើស ($${expectedUsdAmount})!`,
+        };
+      }
+      bankTx = exactMatch;
     }
   }
 
-  if (!bankTx) return { matched: false };
+  if (!bankTx) {
+    if (
+      slipData.amount != null &&
+      slipData.currency &&
+      !resolveExactPlanDays(slipData.amount, slipData.currency, expectedUsdAmount)
+    ) {
+      return {
+        matched: false,
+        reason: `💸 ទឹកប្រាក់លើ Slip (${slipData.amount} ${slipData.currency}) មិនត្រូវគ្នានឹងគម្រោងដែលភ្ញៀវរើស ($${expectedUsdAmount})!`,
+      };
+    }
+    return {
+      matched: false,
+      reason: '⏳ រកមិនទាន់ឃើញប្រតិបត្តិការលុយចូលកុងនេះក្នុង Group ធនាគារនៅឡើយទេ',
+    };
+  }
 
   const paidAmount = Number(bankTx.amount);
   const paidCurrency = bankTx.currency === 'KHR' ? 'KHR' : 'USD';
 
   const daysToAdd = resolveExactPlanDays(paidAmount, paidCurrency, expectedUsdAmount);
   if (!daysToAdd) {
-    return { matched: false };
+    return {
+      matched: false,
+      reason: `💸 ទឹកប្រាក់ចូលកុងពិត (${paidAmount} ${paidCurrency}) មិនត្រូវគ្នានឹងគម្រោងដែលភ្ញៀវរើស ($${expectedUsdAmount})!`,
+    };
   }
 
   // Atomic claim: ការពារកុំឱ្យប្រើ Transaction តែមួយលើសពី ១ ដង
