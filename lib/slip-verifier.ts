@@ -63,8 +63,17 @@ function toNumber(value: unknown): number | null {
   return null;
 }
 
+function sanitizeApiKey(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .split('#')[0]
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+}
+
 function getGeminiApiKeys(): string[] {
-  return [
+  const raw = [
     process.env.GEMINI_API_KEY,
     process.env.GEMINI_API_KEY_1,
     process.env.GEMINI_API_KEY_2,
@@ -72,7 +81,10 @@ function getGeminiApiKeys(): string[] {
     process.env.GEMINI_API_KEY_4,
     process.env.GEMINI_API_KEY_5,
     process.env.GEMINI_API_KEY_6,
-  ].filter((key): key is string => typeof key === 'string' && key.length > 20);
+  ]
+    .map(sanitizeApiKey)
+    .filter((key) => key.length >= 25 && !/\s/.test(key));
+  return Array.from(new Set(raw));
 }
 
 function cleanJsonFromText(raw: string): string {
@@ -85,24 +97,65 @@ function cleanJsonFromText(raw: string): string {
   return cleaned;
 }
 
+// តម្រៀប Model ដែលលឿន & មានស្ថេរភាពបំផុតមុន (ជៀសវាង 404/503 ពី model ចាស់ៗ)
 const GEMINI_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.5-flash-lite',
   'gemini-3.5-flash',
+  'gemini-flash-latest',
 ];
 
-async function callGeminiWithRotation(parts: Array<Record<string, unknown>>): Promise<string | null> {
+async function callGeminiWithRotation(
+  parts: Array<Record<string, unknown>>,
+  expectJson = false
+): Promise<string | null> {
   const apiKeys = getGeminiApiKeys();
+  if (apiKeys.length === 0) {
+    console.error('[slip-verifier] No GEMINI_API_KEY configured');
+    return null;
+  }
+
+  const deadKeys = new Set<string>();
+  const deadModels = new Set<string>();
+
   for (const model of GEMINI_MODELS) {
+    if (deadModels.has(model)) continue;
+    let modelSaw503Or429 = 0;
+
     for (let i = 0; i < apiKeys.length; i++) {
+      const apiKey = apiKeys[i];
+      if (deadKeys.has(apiKey)) continue;
+
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKeys[i]}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const payload: Record<string, unknown> = { contents: [{ parts }] };
+        if (expectJson) {
+          payload.generationConfig = { responseMimeType: 'application/json' };
+        }
+
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts }] }),
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(9000),
         });
-        if (!res.ok) continue;
+
+        if (!res.ok) {
+          console.warn(`[slip-verifier] ${model} key#${i + 1} HTTP ${res.status}`);
+          if (res.status === 401 || res.status === 403) {
+            deadKeys.add(apiKey);
+          } else if (res.status === 404) {
+            deadModels.add(model);
+            break;
+          } else if (res.status === 503 || res.status === 429) {
+            modelSaw503Or429 += 1;
+            // បើ model នេះ busy/503 ជាប់គ្នា 2 keys រួច ប្ដូរទៅ model បន្ទាប់ភ្លាមដើម្បីលឿន
+            if (modelSaw503Or429 >= 2) break;
+          }
+          continue;
+        }
+
         const data = await res.json();
         const respParts: any[] = data.candidates?.[0]?.content?.parts || [];
         const text = respParts
@@ -110,7 +163,8 @@ async function callGeminiWithRotation(parts: Array<Record<string, unknown>>): Pr
           .map((p: any) => p.text)
           .join('');
         if (text) return text;
-      } catch {
+      } catch (err: any) {
+        console.warn(`[slip-verifier] ${model} key#${i + 1} failed:`, err?.name || err?.message);
         continue;
       }
     }
@@ -145,15 +199,18 @@ If the image is NOT a bank transfer receipt/slip, set "is_bank_slip": false.
 Return ONLY JSON, no markdown or extra text.
 `.trim();
 
-  const text = await callGeminiWithRotation([
-    { text: prompt },
-    {
-      inlineData: {
-        mimeType: mimeType || 'image/png',
-        data: buffer.toString('base64'),
+  const text = await callGeminiWithRotation(
+    [
+      { text: prompt },
+      {
+        inlineData: {
+          mimeType: mimeType || 'image/png',
+          data: buffer.toString('base64'),
+        },
       },
-    },
-  ]);
+    ],
+    true
+  );
 
   if (!text) return null;
   try {
@@ -229,7 +286,7 @@ Otherwise return ONLY valid JSON:
 }
 `.trim();
 
-  const aiText = await callGeminiWithRotation([{ text: prompt }]);
+  const aiText = await callGeminiWithRotation([{ text: prompt }], true);
   if (!aiText) return null;
 
   try {
