@@ -254,6 +254,41 @@
   animation: modal-pop-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* 💐 Congratulations Bouquet & Confetti Petal Animations */
+@keyframes bouquet-float {
+  0%, 100% {
+    transform: translateY(0) scale(1) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-7px) scale(1.06) rotate(2deg);
+  }
+}
+
+@keyframes petal-fall {
+  0% {
+    transform: translateY(-16px) translateX(0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(340px) translateX(22px) rotate(320deg);
+    opacity: 0;
+  }
+}
+
+.animate-bouquet-float {
+  animation: bouquet-float 2.6s ease-in-out infinite;
+}
+
+.animate-petal-fall {
+  animation: petal-fall linear infinite;
+}
+
 /* 🧾 Digital Invoice Print Stylesheet (Clean A4 PDF Export) */
 @media print {
   body * {

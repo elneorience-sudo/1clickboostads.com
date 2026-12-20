@@ -65,6 +65,17 @@ export default function PaymentsTab({
     previousStatus?: string;
   } | null>(null);
 
+  // 🎉 Modern Payment Result Pop-up Modal (Success w/ Bouquet, Pending, Error)
+  const [paymentResultModal, setPaymentResultModal] = useState<{
+    kind: 'success' | 'pending' | 'error';
+    title?: string;
+    message: string;
+    trxId?: string;
+    amount?: number;
+    planName?: string;
+    expiryDate?: string;
+  } | null>(null);
+
   useEffect(() => {
     if (!isSlipProcessing) {
       setUploadElapsedSec(0);
@@ -195,6 +206,14 @@ export default function PaymentsTab({
           ? (result.message || "🎉 ប្រព័ន្ធបានផ្ទៀងផ្ទាត់ និងបើកសិទ្ធិប្រើប្រាស់ជូនអ្នកភ្លាមៗ!")
           : "⏳ បានបញ្ជូន Slip រួចរាល់! កំពុងរង់ចាំផ្ទៀងផ្ទាត់ ឬ Admin Approve។";
         showToast(successNotice, result.autoApproved ? "success" : "info");
+        setPaymentResultModal({
+          kind: result.autoApproved ? 'success' : 'pending',
+          message: successNotice,
+          trxId: result.trxId || result.reference,
+          amount: selectedPlan.amount,
+          planName: selectedPlan.name,
+          expiryDate: result.expiry_date,
+        });
         setSlipFile(null);
         setSlipPreview(null);
         loadMySubscription(user.email);
@@ -213,10 +232,19 @@ export default function PaymentsTab({
           setSlipPreview(null);
           loadMySubscription(user.email);
           fetchClients();
+        } else {
+          setPaymentResultModal({
+            kind: 'error',
+            message: result.error || 'មិនអាចផ្ទៀងផ្ទាត់ការទូទាត់បានទេ។ សូមពិនិត្យរូបភាព Slip ហើយសាកល្បងម្ដងទៀត!',
+          });
         }
         showToast("❌ បរាជ័យ: " + (result.error || "មិនអាចផ្ទៀងផ្ទាត់បានទេ"), "error");
       }
     } catch (err: any) {
+      setPaymentResultModal({
+        kind: 'error',
+        message: err?.message || 'មានបញ្ហាការតភ្ជាប់អ៊ីនធឺណិត ឬម៉ាស៊ីនមេ។ សូមសាកល្បងម្ដងទៀត!',
+      });
       showToast("❌ Error: " + err.message, "error");
     } finally {
       setIsVerifyingKHQR(false);
@@ -256,7 +284,18 @@ export default function PaymentsTab({
       const result = await res.json();
       if (result.success) {
         setKhqrSuccessData(result);
-        showToast("🎉 បានបញ្ជូន Slip ផ្ទេរប្រាក់ជូន Admin រួចរាល់! សូមរង់ចាំ Admin ពិនិត្យ និង Approve ក្នុងផ្ទាំង CRM", "success");
+        const notice = result.autoApproved
+          ? (result.message || "🎉 ប្រព័ន្ធបានផ្ទៀងផ្ទាត់ និងបើកសិទ្ធិប្រើប្រាស់ជូនអ្នកភ្លាមៗ!")
+          : "🎉 បានបញ្ជូន Slip ផ្ទេរប្រាក់ជូន Admin រួចរាល់! សូមរង់ចាំ Admin ពិនិត្យ និង Approve។";
+        showToast(notice, result.autoApproved ? "success" : "info");
+        setPaymentResultModal({
+          kind: result.autoApproved ? 'success' : 'pending',
+          message: notice,
+          trxId: result.trxId || result.reference,
+          amount: Number(amountInput) || selectedPlan.amount,
+          planName: selectedPlan.name,
+          expiryDate: result.expiry_date,
+        });
         setManualSlipFile(null);
         setManualSlipPreview(null);
         form.reset();
@@ -276,10 +315,19 @@ export default function PaymentsTab({
           setManualSlipPreview(null);
           loadMySubscription(user.email);
           fetchClients();
+        } else {
+          setPaymentResultModal({
+            kind: 'error',
+            message: result.error || 'មិនអាចបញ្ជូន Slip បានទេ។ សូមសាកល្បងម្ដងទៀត!',
+          });
         }
         showToast("❌ បរាជ័យ: " + (result.error || "មិនអាចបញ្ជូនបានទេ"), "error");
       }
     } catch (err: any) {
+      setPaymentResultModal({
+        kind: 'error',
+        message: err?.message || 'មានបញ្ហាការតភ្ជាប់អ៊ីនធឺណិត ឬម៉ាស៊ីនមេ។ សូមសាកល្បងម្ដងទៀត!',
+      });
       showToast("❌ Error: " + err.message, "error");
     } finally {
       setIsUploadingManualSlip(false);
@@ -1225,6 +1273,277 @@ export default function PaymentsTab({
                   >
                     {lang === 'kh' ? 'យល់ព្រម & Upload Slip ថ្មី' : 'Understood & Upload New Slip'}
                   </button>
+                </div>
+              </div>
+            </div>
+          );
+        })(),
+        document.body
+      )}
+
+      {/* 💐 Modern Payment Result Pop-up Modal (Congratulations w/ Bouquet, Pending, Failed) */}
+      {paymentResultModal && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const isDark = theme === 'dark';
+          const isSuccess = paymentResultModal.kind === 'success';
+          const isPending = paymentResultModal.kind === 'pending';
+
+          const petals = [
+            { emoji: '🌸', left: '6%', delay: '0s', duration: '3.6s' },
+            { emoji: '🌹', left: '18%', delay: '0.5s', duration: '4.1s' },
+            { emoji: '✨', left: '31%', delay: '0.2s', duration: '3.2s' },
+            { emoji: '🎉', left: '46%', delay: '0.9s', duration: '3.8s' },
+            { emoji: '🌷', left: '60%', delay: '0.3s', duration: '4.2s' },
+            { emoji: '🌼', left: '74%', delay: '0.7s', duration: '3.5s' },
+            { emoji: '🎊', left: '86%', delay: '0.1s', duration: '3.9s' },
+            { emoji: '🌺', left: '92%', delay: '1.1s', duration: '4.0s' },
+          ];
+
+          const borderCls = isSuccess
+            ? isDark
+              ? 'border-emerald-500/50 shadow-emerald-950/50'
+              : 'border-emerald-200 shadow-emerald-900/15'
+            : isPending
+              ? isDark
+                ? 'border-amber-500/45 shadow-amber-950/50'
+                : 'border-amber-200 shadow-amber-900/15'
+              : isDark
+                ? 'border-red-500/45 shadow-red-950/50'
+                : 'border-red-200 shadow-red-900/15';
+
+          const topBarCls = isSuccess
+            ? 'from-emerald-500 via-teal-400 to-amber-400'
+            : isPending
+              ? 'from-amber-400 via-orange-500 to-yellow-400'
+              : 'from-red-600 via-rose-500 to-orange-500';
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md"
+            >
+              <div
+                className={`animate-modal-pop-in relative w-full max-w-md overflow-hidden rounded-3xl border-2 shadow-2xl ${borderCls} ${
+                  isDark ? 'bg-[#0F172A]/95 text-white' : 'bg-white/95 text-slate-900'
+                }`}
+              >
+                {/* Top animated gradient accent bar */}
+                <div className={`h-1.5 w-full bg-gradient-to-r ${topBarCls} animate-slip-progress-flow`} />
+
+                {/* Falling flower petals & confetti when payment succeeds! */}
+                {isSuccess && (
+                  <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    {petals.map((p, idx) => (
+                      <span
+                        key={idx}
+                        className="animate-petal-fall absolute top-0 text-lg sm:text-xl select-none"
+                        style={{
+                          left: p.left,
+                          animationDelay: p.delay,
+                          animationDuration: p.duration,
+                        }}
+                      >
+                        {p.emoji}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Ambient corner glow */}
+                <div
+                  className={`pointer-events-none absolute -top-20 -right-20 h-44 w-44 rounded-full blur-3xl ${
+                    isSuccess ? 'bg-emerald-400/25' : isPending ? 'bg-amber-400/25' : 'bg-red-400/25'
+                  }`}
+                />
+                <div
+                  className={`pointer-events-none absolute -bottom-20 -left-20 h-44 w-44 rounded-full blur-3xl ${
+                    isSuccess ? 'bg-pink-400/20' : isPending ? 'bg-orange-400/15' : 'bg-rose-400/15'
+                  }`}
+                />
+
+                {/* Close button */}
+                <button
+                  type="button"
+                  onClick={() => setPaymentResultModal(null)}
+                  aria-label="Close"
+                  className={`absolute top-4 right-4 z-10 flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold transition cursor-pointer ${
+                    isDark
+                      ? 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                      : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                  }`}
+                >
+                  ✕
+                </button>
+
+                <div className="relative z-10 p-6 sm:p-7 text-center">
+                  {/* Hero visual */}
+                  {isSuccess ? (
+                    <div className="relative mx-auto mb-3 flex h-24 w-24 items-center justify-center">
+                      <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-emerald-400/35 via-pink-400/25 to-amber-300/35 blur-xl animate-pulse" />
+                      <div className="relative flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-emerald-50 to-pink-50 dark:from-emerald-950/60 dark:to-pink-950/40 border border-emerald-200/80 dark:border-emerald-500/30 shadow-lg">
+                        <span className="animate-bouquet-float text-5xl leading-none select-none">💐</span>
+                      </div>
+                      <span className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white text-sm font-black shadow-lg ring-4 ring-white dark:ring-[#0F172A]">
+                        ✓
+                      </span>
+                    </div>
+                  ) : isPending ? (
+                    <div className="relative mx-auto mb-4 flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white text-3xl shadow-lg shadow-amber-500/30">
+                      ⏳
+                    </div>
+                  ) : (
+                    <div className="relative mx-auto mb-4 flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-white text-3xl shadow-lg shadow-red-500/30">
+                      ❌
+                    </div>
+                  )}
+
+                  {/* Status Pill */}
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black border mb-2.5 ${
+                      isSuccess
+                        ? isDark
+                          ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : isPending
+                          ? isDark
+                            ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                            : 'bg-amber-50 border-amber-200 text-amber-700'
+                          : isDark
+                            ? 'bg-red-500/15 border-red-500/35 text-red-300'
+                            : 'bg-red-50 border-red-200 text-red-600'
+                    }`}
+                  >
+                    {isSuccess
+                      ? lang === 'kh'
+                        ? '✨ ជោគជ័យ • PAYMENT APPROVED'
+                        : '✨ SUCCESS • PAYMENT APPROVED'
+                      : isPending
+                        ? lang === 'kh'
+                          ? '⏳ រង់ចាំពិនិត្យ • PENDING'
+                          : '⏳ SUBMITTED • PENDING REVIEW'
+                        : lang === 'kh'
+                          ? '⚠️ បរាជ័យ • PAYMENT FAILED'
+                          : '⚠️ FAILED • PLEASE RETRY'}
+                  </span>
+
+                  {/* Headline */}
+                  <h3 className={`text-lg sm:text-xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    {isSuccess
+                      ? lang === 'kh'
+                        ? '🎉 អបអរសាទរ! ការទូទាត់ជោគជ័យ!'
+                        : '🎉 Congratulations! Payment Successful!'
+                      : isPending
+                        ? lang === 'kh'
+                          ? 'បានបញ្ជូន Slip រួចរាល់!'
+                          : 'Slip Submitted Successfully!'
+                        : lang === 'kh'
+                          ? 'ការទូទាត់មិនទាន់ជោគជ័យទេ'
+                          : 'Payment Verification Failed'}
+                  </h3>
+
+                  {/* Subtitle / Reason */}
+                  <p className={`mt-2 text-xs sm:text-[13px] leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                    {paymentResultModal.message}
+                  </p>
+
+                  {/* Plan / Amount / Trx ID badge */}
+                  {(paymentResultModal.planName || paymentResultModal.trxId) && (
+                    <div
+                      className={`mt-4 rounded-2xl border p-3.5 text-xs space-y-1.5 ${
+                        isDark
+                          ? 'bg-slate-800/60 border-slate-700/80 text-slate-200'
+                          : 'bg-slate-50 border-slate-200/80 text-slate-700'
+                      }`}
+                    >
+                      {paymentResultModal.planName && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>
+                            {lang === 'kh' ? 'គម្រោង:' : 'Plan:'}
+                          </span>
+                          <span className="font-bold">
+                            {paymentResultModal.planName}
+                            {paymentResultModal.amount != null && (
+                              <span className="ml-1.5 text-emerald-600 dark:text-emerald-400 font-black">
+                                (${Number(paymentResultModal.amount).toFixed(2)})
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      )}
+                      {paymentResultModal.trxId && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>
+                            {lang === 'kh' ? 'លេខកូដប្រតិបត្តិការ:' : 'Ref / Trx ID:'}
+                          </span>
+                          <span className="font-mono font-bold text-[11px] px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
+                            {paymentResultModal.trxId}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Action Buttons */}
+                  <div className="mt-5 flex flex-col gap-2.5">
+                    {isSuccess ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPaymentResultModal(null);
+                            window.location.reload();
+                          }}
+                          className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:brightness-110 text-white font-black text-xs shadow-lg shadow-emerald-500/25 transition cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <span>🚀</span>
+                          <span>{lang === 'kh' ? 'ចូលទៅ Boost Ads ឥឡូវនេះ' : 'Go to Boost Ads Now'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const client = mySubscription || (clients && clients.length > 0 ? clients[0] : null);
+                            setSelectedInvoice({
+                              invoiceNumber: paymentResultModal.trxId || `INV-${Date.now().toString().slice(-6)}`,
+                              issueDate: new Date().toLocaleDateString('km-KH', { year: 'numeric', month: 'short', day: 'numeric' }),
+                              clientName: client?.client_name || userEmail || 'អតិថិជន',
+                              clientEmail: userEmail || client?.email || '',
+                              amount: Number(paymentResultModal.amount || selectedPlan.amount),
+                              planName: paymentResultModal.planName || selectedPlan.name,
+                              paymentMethod: 'KHQR (Bakong / ABA)',
+                              transactionRef: paymentResultModal.trxId || `REF-${Date.now().toString().slice(-6)}`,
+                              status: 'PAID',
+                              expiryDate: paymentResultModal.expiryDate
+                                ? new Date(paymentResultModal.expiryDate).toLocaleDateString('km-KH')
+                                : '+30 ថ្ងៃ',
+                            });
+                            setPaymentResultModal(null);
+                            setIsInvoiceModalOpen(true);
+                          }}
+                          className="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:brightness-110 text-white font-bold text-xs shadow-md transition cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <span>🧾</span>
+                          <span>{lang === 'kh' ? 'ទាញយកវិក្កយបត្រ (Invoice)' : 'View & Download Invoice'}</span>
+                        </button>
+                      </>
+                    ) : isPending ? (
+                      <button
+                        type="button"
+                        onClick={() => setPaymentResultModal(null)}
+                        className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-white font-black text-xs shadow-lg shadow-amber-500/25 transition cursor-pointer"
+                      >
+                        {lang === 'kh' ? 'យល់ព្រម & រង់ចាំការពិនិត្យ' : 'Got It & Wait for Approval'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPaymentResultModal(null)}
+                        className="w-full py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:brightness-110 text-white font-black text-xs shadow-lg shadow-red-500/25 transition cursor-pointer"
+                      >
+                        {lang === 'kh' ? 'យល់ព្រម & សាកល្បងម្ដងទៀត' : 'Close & Try Again'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
