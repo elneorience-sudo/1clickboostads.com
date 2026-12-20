@@ -638,9 +638,14 @@ export default function Home() {
   const ADMIN_EMAIL = "sengsoveasna93@gmail.com"; 
   const [isAdmin, setIsAdmin] = useState(false);
 
+  const [loggedInEmail, setLoggedInEmail] = useState<string>('');
+
   useEffect(() => {
     const checkAdminRole = async () => {
       const { data: { user } } = await supabase.auth.getUser();
+      if (user?.email) {
+        setLoggedInEmail(user.email);
+      }
       if (user && user.email === ADMIN_EMAIL) {
         setIsAdmin(true);
       } else {
@@ -5821,9 +5826,31 @@ const handleOpenDuplicateModal = () => {
 
          </div>
 
-         {/* ២. ផ្នែកបាតក្រោម៖ ប៊ូតុង Setting (មាន Dropdown) និង Logout */}
+         {/* ២. ផ្នែកបាតក្រោម៖ បង្ហាញ Gmail គណនី, ប៊ូតុង Setting (មាន Dropdown) និង Logout */}
          <div className={`p-4 border-t shrink-0 flex flex-col gap-2 ${theme === 'dark' ? 'border-slate-800 bg-[#0D1117]/60' : 'border-slate-200/80 bg-white/60'}`}>
-            
+            {loggedInEmail && (
+              <div
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-2xl border ${
+                  theme === 'dark'
+                    ? 'bg-slate-900/70 border-slate-800 text-slate-200'
+                    : 'bg-slate-50 border-slate-200/80 text-slate-700'
+                }`}
+                title={loggedInEmail}
+              >
+                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0 uppercase shadow-xs">
+                  {loggedInEmail.charAt(0)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 leading-none mb-0.5">
+                    {isAdmin ? 'Admin Account' : 'Account'}
+                  </div>
+                  <div className="text-[11.5px] font-bold truncate leading-tight">
+                    {loggedInEmail}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* 🌟 ប៊ូតុង Settings មេ និងកូន Tab */}
             <div>
               <button
