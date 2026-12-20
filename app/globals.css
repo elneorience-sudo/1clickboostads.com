@@ -209,6 +209,51 @@
   background: rgba(99, 102, 241, 0.55);
 }
 
+/* 🔍 Modern Slip Verification Pop-up Animations */
+@keyframes slip-scan-line {
+  0%, 100% {
+    top: 4%;
+    opacity: 0.95;
+  }
+  50% {
+    top: 90%;
+    opacity: 0.7;
+  }
+}
+
+@keyframes slip-progress-flow {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes modal-pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-slip-scan-line {
+  animation: slip-scan-line 2.1s ease-in-out infinite;
+}
+
+.animate-slip-progress-flow {
+  background-size: 200% 100%;
+  animation: slip-progress-flow 2.4s linear infinite;
+}
+
+.animate-modal-pop-in {
+  animation: modal-pop-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* 🧾 Digital Invoice Print Stylesheet (Clean A4 PDF Export) */
 @media print {
   body * {

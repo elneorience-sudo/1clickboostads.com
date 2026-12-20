@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase, authFetch } from '@/lib/supabase';
 import DigitalInvoiceModal, { InvoiceData } from './DigitalInvoiceModal';
 
@@ -50,6 +51,33 @@ export default function PaymentsTab({
   const [manualSlipFile, setManualSlipFile] = useState<File | null>(null);
   const [manualSlipPreview, setManualSlipPreview] = useState<string | null>(null);
   const [isUploadingManualSlip, setIsUploadingManualSlip] = useState(false);
+
+  // ⏱️ Elapsed Timer for Modern Slip Verification Pop-up Overlay
+  const isSlipProcessing = isVerifyingKHQR || isUploadingManualSlip;
+  const [uploadElapsedSec, setUploadElapsedSec] = useState(0);
+  const activeSlipPreview = slipPreview || manualSlipPreview;
+
+  useEffect(() => {
+    if (!isSlipProcessing) {
+      setUploadElapsedSec(0);
+      return;
+    }
+    setUploadElapsedSec(0);
+    const timer = window.setInterval(() => {
+      setUploadElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isSlipProcessing]);
+
+  // Lock body scroll while upload overlay is visible
+  useEffect(() => {
+    if (!isSlipProcessing || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isSlipProcessing]);
 
   // ទាញយកព័ត៌មាន Subscription ផ្ទាល់ខ្លួនរបស់ Client តាម API សុវត្ថិភាព
   const loadMySubscription = async (_email?: string) => {
@@ -487,7 +515,14 @@ export default function PaymentsTab({
               >
                 <span className="relative z-10 flex items-center justify-center gap-2">
                   {isVerifyingKHQR ? (
-                    <span>⏳ កំពុងផ្ទៀងផ្ទាត់ &amp; បញ្ជាក់ការទូទាត់...</span>
+                    <span className="inline-flex items-center gap-2">
+                      <span className="h-3.5 w-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                      <span>
+                        {lang === 'kh'
+                          ? `កំពុងផ្ទៀងផ្ទាត់ Slip... (${uploadElapsedSec}s)`
+                          : `Verifying & Confirming Slip... (${uploadElapsedSec}s)`}
+                      </span>
+                    </span>
                   ) : !hasSelectedPlan ? (
                     <span>{lang === 'kh' ? '⚠️ សូមជ្រើសរើសគម្រោងជាមុនសិន' : '⚠️ Select a Plan First'}</span>
                   ) : slipFile ? (
@@ -660,8 +695,25 @@ export default function PaymentsTab({
                 className="btn-futuristic btn-shimmer w-full py-3.5 rounded-xl font-black text-sm cursor-pointer shadow-md mt-2 flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <span className="relative z-10 flex items-center justify-center gap-2">
-                  <span>📤</span>
-                  <span>{isUploadingManualSlip ? "កំពុងបញ្ជូន Slip..." : "បញ្ជូន Slip ជូន Admin ពិនិត្យ & Approve"}</span>
+                  {isUploadingManualSlip ? (
+                    <>
+                      <span className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                      <span>
+                        {lang === 'kh'
+                          ? `កំពុងបញ្ជូន & ផ្ទៀងផ្ទាត់ Slip... (${uploadElapsedSec}s)`
+                          : `Uploading & Verifying Slip... (${uploadElapsedSec}s)`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span>📤</span>
+                      <span>
+                        {lang === 'kh'
+                          ? 'បញ្ជូន Slip ជូន Admin ពិនិត្យ & Approve'
+                          : 'Submit Slip for Verification & Approval'}
+                      </span>
+                    </>
+                  )}
                 </span>
               </button>
             </form>
@@ -830,6 +882,230 @@ export default function PaymentsTab({
         invoiceData={selectedInvoice}
         theme={theme}
       />
+
+      {/* 🚀 Modern Glassmorphic Slip Upload & AI Verification Pop-up Overlay */}
+      {isSlipProcessing && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const steps = [
+            {
+              kh: 'កំពុងបញ្ជូនរូបភាព Slip ទៅកាន់ម៉ាស៊ីនមេ...',
+              en: 'Uploading payment slip securely...',
+              icon: '📤',
+            },
+            {
+              kh: 'AI កំពុងស្កេន និងអានទិន្នន័យវិក្កយបត្រ...',
+              en: 'AI scanning receipt & transaction ID...',
+              icon: '🤖',
+            },
+            {
+              kh: 'កំពុងផ្ទៀងផ្ទាត់ប្រតិបត្តិការធនាគារ & ពិនិត្យ Slip ស្ទួន...',
+              en: 'Verifying bank transaction & duplicate check...',
+              icon: '🔍',
+            },
+            {
+              kh: 'កំពុងបញ្ចប់ & បញ្ជូនទៅកាន់ប្រព័ន្ធ...',
+              en: 'Finalizing & activating your account...',
+              icon: '⚡',
+            },
+          ];
+
+          const activeStepIdx =
+            uploadElapsedSec < 2 ? 0 : uploadElapsedSec < 6 ? 1 : uploadElapsedSec < 11 ? 2 : 3;
+
+          const progressPct = Math.min(94, 18 + Math.round(uploadElapsedSec * 5.2));
+          const isDark = theme === 'dark';
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-live="assertive"
+              className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md"
+            >
+              <div
+                className={`animate-modal-pop-in relative w-full max-w-md overflow-hidden rounded-3xl border shadow-2xl ${
+                  isDark
+                    ? 'bg-[#0F172A]/95 border-slate-700/80 text-white shadow-indigo-950/60'
+                    : 'bg-white/95 border-slate-200/90 text-slate-900 shadow-slate-900/20'
+                }`}
+              >
+                {/* Top animated gradient accent bar */}
+                <div className="h-1.5 w-full bg-gradient-to-r from-rose-500 via-indigo-500 to-sky-500 animate-slip-progress-flow" />
+
+                {/* Subtle ambient glow */}
+                <div className="pointer-events-none absolute -top-24 -right-24 h-48 w-48 rounded-full bg-indigo-500/20 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 -left-24 h-48 w-48 rounded-full bg-rose-500/15 blur-3xl" />
+
+                <div className="relative p-6 sm:p-7">
+                  {/* Top live status badge + timer */}
+                  <div className="flex items-center justify-between gap-2 mb-5">
+                    <span
+                      className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold border ${
+                        isDark
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      }`}
+                    >
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                      </span>
+                      <span>{lang === 'kh' ? 'ប្រព័ន្ធកំពុងដំណើរការ' : 'Processing Live'}</span>
+                    </span>
+
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
+                        isDark
+                          ? 'bg-slate-800/80 border-slate-700 text-slate-200'
+                          : 'bg-slate-100 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      ⏱ {uploadElapsedSec}s
+                    </span>
+                  </div>
+
+                  {/* Center Visual: Slip Thumbnail with AI Scan Beam OR Glowing Dual-Ring Spinner */}
+                  <div className="flex flex-col items-center text-center">
+                    {activeSlipPreview ? (
+                      <div className="relative mb-5">
+                        <div className="absolute -inset-2 rounded-2xl bg-gradient-to-tr from-rose-500/30 via-indigo-500/30 to-sky-500/30 blur-lg animate-pulse" />
+                        <div className="relative w-28 h-28 rounded-2xl overflow-hidden border-2 border-indigo-400/60 bg-slate-900 shadow-lg">
+                          <img
+                            src={activeSlipPreview}
+                            alt="Uploading slip"
+                            className="w-full h-full object-cover opacity-85"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-b from-indigo-500/15 via-transparent to-rose-500/15" />
+                          {/* Laser scanning beam */}
+                          <div className="animate-slip-scan-line absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_12px_2px_rgba(34,211,238,0.85)]" />
+                        </div>
+                        <span className="absolute -bottom-2.5 -right-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 text-white shadow-lg ring-4 ring-white dark:ring-[#0F172A]">
+                          <span className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="relative mb-5 flex h-20 w-20 items-center justify-center">
+                        <div className="absolute inset-0 rounded-full border-4 border-indigo-500/20" />
+                        <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-rose-500 border-r-indigo-500 animate-spin" />
+                        <span className="text-2xl animate-pulse">🧾</span>
+                      </div>
+                    )}
+
+                    {/* Title & Subtitle */}
+                    <h3 className={`text-lg sm:text-xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                      {lang === 'kh' ? 'កំពុងបញ្ជូន & ផ្ទៀងផ្ទាត់ Slip...' : 'Verifying Your Payment Slip...'}
+                    </h3>
+                    <p className={`mt-1.5 text-xs sm:text-[13px] leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                      {lang === 'kh'
+                        ? 'សូមអតិថិជនរង់ចាំមួយភ្លែត កុំបិទ ឬ Refresh ទំព័រនេះ។ ប្រព័ន្ធ AI កំពុងដំណើរការផ្ទៀងផ្ទាត់ជូនអ្នក មិនបានគាំងឡើយ!'
+                        : 'Please wait a moment and do not close or refresh this page. Our system is actively verifying your slip — it is not frozen.'}
+                    </p>
+
+                    {/* Plan & Amount Pill */}
+                    <div
+                      className={`mt-3.5 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border ${
+                        isDark
+                          ? 'bg-slate-800/70 border-slate-700 text-slate-200'
+                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      <span className="truncate max-w-[180px]">{selectedPlan.name}</span>
+                      <span className="text-slate-400">•</span>
+                      <span className="text-rose-500 dark:text-rose-400 font-black">
+                        ${selectedPlan.amount.toFixed(2)} USD
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Smooth Progress Bar */}
+                  <div className="mt-5">
+                    <div className="flex items-center justify-between text-[11px] font-bold mb-1.5">
+                      <span className={isDark ? 'text-slate-300' : 'text-slate-600'}>
+                        {lang === 'kh' ? 'វឌ្ឍនភាព' : 'Progress'}
+                      </span>
+                      <span className="text-indigo-500 dark:text-indigo-400 font-mono">
+                        {progressPct}%
+                      </span>
+                    </div>
+                    <div className={`h-2.5 w-full overflow-hidden rounded-full ${isDark ? 'bg-slate-800' : 'bg-slate-200/80'}`}>
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-rose-500 via-indigo-500 to-sky-500 animate-slip-progress-flow transition-all duration-700 ease-out"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Step-by-step live checklist */}
+                  <div className="mt-5 space-y-2">
+                    {steps.map((step, idx) => {
+                      const isDone = idx < activeStepIdx;
+                      const isActive = idx === activeStepIdx;
+                      return (
+                        <div
+                          key={idx}
+                          className={`flex items-center gap-3 px-3 py-2 rounded-xl border text-xs transition-all duration-300 ${
+                            isActive
+                              ? isDark
+                                ? 'bg-indigo-500/15 border-indigo-400/40 text-white shadow-xs'
+                                : 'bg-indigo-50 border-indigo-200 text-indigo-950 shadow-xs'
+                              : isDone
+                                ? isDark
+                                  ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                                  : 'bg-emerald-50/70 border-emerald-200/80 text-emerald-800'
+                                : isDark
+                                  ? 'bg-slate-800/30 border-slate-800 text-slate-500'
+                                  : 'bg-slate-50/60 border-slate-100 text-slate-400'
+                          }`}
+                        >
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold">
+                            {isDone ? (
+                              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white text-[10px]">
+                                ✓
+                              </span>
+                            ) : isActive ? (
+                              <span className="h-4 w-4 rounded-full border-2 border-indigo-400/40 border-t-indigo-500 animate-spin" />
+                            ) : (
+                              <span className="opacity-60">{step.icon}</span>
+                            )}
+                          </span>
+                          <span className="font-semibold leading-snug">
+                            {lang === 'kh' ? step.kh : step.en}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Gentle reassurance banner */}
+                  <div
+                    className={`mt-4 flex items-start gap-2.5 rounded-2xl border px-3.5 py-2.5 text-[11px] leading-relaxed ${
+                      uploadElapsedSec >= 10
+                        ? isDark
+                          ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                          : 'bg-amber-50 border-amber-200 text-amber-800'
+                        : isDark
+                          ? 'bg-slate-800/60 border-slate-700/80 text-slate-300'
+                          : 'bg-slate-50 border-slate-200/80 text-slate-600'
+                    }`}
+                  >
+                    <span className="text-sm shrink-0 mt-0.5">{uploadElapsedSec >= 10 ? '⏳' : '🛡️'}</span>
+                    <span>
+                      {uploadElapsedSec >= 10
+                        ? lang === 'kh'
+                          ? 'កំពុងចំណាយពេលបន្តិចដោយសារ AI កំពុងអានរូបភាព Slip យ៉ាងលម្អិត (ធម្មតាប្រហែល ១៥–៣០ វិនាទី)។ សូមរង់ចាំបន្តិចទៀត...'
+                          : 'AI verification can take 15–30 seconds to carefully read your receipt. Still working normally — thank you for your patience!'
+                        : lang === 'kh'
+                          ? 'ប្រព័ន្ធកំពុងរក្សាទុក និងផ្ទៀងផ្ទាត់ដោយសុវត្ថិភាព។ ទំព័រនេះនឹងបិទដោយស្វ័យប្រវត្តិភ្លាមៗនៅពេលរួចរាល់!'
+                          : 'Your slip is being securely uploaded & verified. This popup will close automatically once complete.'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })(),
+        document.body
+      )}
     </div>
   );
 }
