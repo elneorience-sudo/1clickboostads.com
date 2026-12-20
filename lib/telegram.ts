@@ -17,13 +17,16 @@ const DEFAULT_BOT_TOKEN = "9236028615:AAFdHtVck66228YhbaCHtFVR7ZAqh2wG4Ts";
 
 export async function sendTelegramMessage(
   text: string, 
-  options?: TelegramOptions & { parseMode?: 'HTML' | 'Markdown' }
+  options?: TelegramOptions & { parseMode?: 'HTML' | 'Markdown'; skipAdminFallback?: boolean }
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const token = options?.botToken || process.env.TELEGRAM_BOT_TOKEN || DEFAULT_BOT_TOKEN;
-    const chatId = options?.chatId || process.env.TELEGRAM_CHAT_ID;
+    const chatId = options?.chatId || (options?.skipAdminFallback ? undefined : process.env.TELEGRAM_CHAT_ID);
 
     if (!token || !chatId) {
+      if (options?.skipAdminFallback) {
+        return { success: false, error: "Client Telegram Chat ID not configured" };
+      }
       console.warn("⚠️ Telegram Bot Token ឬ Chat ID មិនទាន់ត្រូវបានកំណត់");
       return { success: false, error: "Telegram credentials missing" };
     }
@@ -79,7 +82,7 @@ export async function notifyAdDisapproved(params: {
 ━━━━━━━━━━━━━━━━━━━━━
 👉 <i>ចូលពិនិត្យ និងកែសម្រួលភ្លាមៗនៅ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId });
+  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -106,7 +109,7 @@ export async function notifyPaymentFailed(params: {
 💡 <i>សូមបញ្ចូលលុយក្នុងកាតធនាគាររបស់អ្នកជាបន្ទាន់ ដើម្បីកុំឱ្យ Ad ផ្អាកដំណើរការ!</i>
 👉 <i>ចូលពិនិត្យ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId });
+  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -130,7 +133,7 @@ export async function notifyExpiryWarning(params: {
 ⚡ <i>សូមចូលទៅកាន់ 1Click Boost Ads រួចស្កេន KHQR (Bakong) ដើម្បីបន្តសុពលភាព +៣០ ថ្ងៃស្វ័យប្រវត្តិ កុំឱ្យដាច់ការផ្សាយពាណិជ្ជកម្ម!</i>
 👉 <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId });
+  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -241,7 +244,7 @@ export async function notifySmartRuleZeroMsgPaused(params: {
 💡 <i>ការផ្អាកនេះជួយសន្សំប្រាក់អ្នកកុំឱ្យខាតបង់ពេលគេងយប់!</i>
 👉 <i>ចូលពិនិត្យ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId });
+  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -283,7 +286,7 @@ export async function notifySmartRuleHighCpaTriggered(params: {
 ━━━━━━━━━━━━━━━━━━━━━
 👉 <i>ចូលពិនិត្យ និងកែសម្រួលនៅ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId });
+  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -309,7 +312,7 @@ ${params.adName ? `📝 <b>ឈ្មោះ Ad:</b> <code>${escapeHtml(params.adN
 💡 <i>Facebook កំពុងពិនិត្យ Ad របស់អ្នក (ជាទូទៅចន្លោះពី ៥ ទៅ ៦០ នាទី)។ ប្រព័ន្ធនឹងផ្ញើសារប្រាប់អ្នកតាម Telegram នេះភ្លាមៗនៅពេល Facebook បាន Approved យល់ព្រម!</i>
 👉 <i>ចូលពិនិត្យ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId });
+  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -336,7 +339,7 @@ ${params.campaignName ? `🎯 <b>Campaign:</b> <code>${escapeHtml(params.campaig
 🚀 <i>ការផ្សាយពាណិជ្ជកម្មរបស់អ្នកបានចាប់ផ្ដើមដំណើរការ និងទៅដល់អតិថិជនពិតៗហើយ! សូមរង់ចាំទទួលសារឆាតចូល។</i>
 👉 <i>ចូលតាមដាន Results &amp; Messages:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId });
+  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
