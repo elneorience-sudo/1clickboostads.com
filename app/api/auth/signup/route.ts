@@ -65,7 +65,8 @@ export async function POST(request: Request) {
       throw new Error(dbError.message);
     }
 
-    notifyNewUserRegistered({
+    // ត្រូវ await ដើម្បីកុំឱ្យ Vercel Serverless បិទមុនពេល Telegram ផ្ញើសារចូល Group រួច
+    await notifyNewUserRegistered({
       clientName: String(clientName).trim(),
       email: cleanEmail,
       phone: String(phone || ''),
