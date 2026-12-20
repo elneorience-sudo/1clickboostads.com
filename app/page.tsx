@@ -11,6 +11,7 @@ import SmartRulesModal from "@/components/SmartRulesModal";
 import DigitalInvoiceModal, { InvoiceData } from "@/components/DigitalInvoiceModal";
 import TradingViewAnalytics from "@/components/TradingViewAnalytics";
 import RecoveryPasswordModal from "@/components/RecoveryPasswordModal";
+import BankTransactionsPanel from "@/components/BankTransactionsPanel";
 
 
 const translations = {
@@ -6095,6 +6096,9 @@ const handleOpenDuplicateModal = () => {
                     </div>
                   </div>
                 )}
+
+                {/* 🏦 តារាងមើលលុយចូលកុង (Bank Transactions: Unmatched vs Matched) */}
+                {isAdmin && <BankTransactionsPanel theme={theme} lang={lang} />}
 
                 {/* Header Section (Glassmorphism & Action Buttons) */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-7 pb-6 border-b border-slate-200 dark:border-slate-800">
