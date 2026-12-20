@@ -12,6 +12,7 @@ import DigitalInvoiceModal, { InvoiceData } from "@/components/DigitalInvoiceMod
 import TradingViewAnalytics from "@/components/TradingViewAnalytics";
 import RecoveryPasswordModal from "@/components/RecoveryPasswordModal";
 import BankTransactionsPanel from "@/components/BankTransactionsPanel";
+import RevenueHistoryModal from "@/components/RevenueHistoryModal";
 
 
 const translations = {
@@ -1088,6 +1089,7 @@ export default function Home() {
 
   // 🌟 ប្រកាស State សម្រាប់ Pop-up កែប្រែប្រាក់ចំណូលសរុប
   const [isRevenueModalOpen, setIsRevenueModalOpen] = useState(false);
+  const [isRevenueHistoryOpen, setIsRevenueHistoryOpen] = useState(false);
   const [customRevenueInput, setCustomRevenueInput] = useState("");
   
   // 🌟 បន្ថែម State សម្រាប់គ្រប់គ្រង Page Menu Dropdown
@@ -6257,24 +6259,41 @@ const handleOpenDuplicateModal = () => {
                         </div>
                       </div>
 
-                      {/* 4. ប្រាក់ចំណូលសរុប (TOTAL REVENUE) */}
-                      <div className={`p-4 sm:p-5 rounded-2xl border shadow-sm flex flex-col justify-between transition-all hover:translate-y-[-2px] relative group ${theme === 'dark' ? 'bg-[#0E1420]/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                        <div className="flex items-center justify-between mb-2">
+                      {/* 4. ប្រាក់ចំណូលសរុប (TOTAL REVENUE) — ចុចដើម្បីមើលប្រវត្តិ Full Option */}
+                      <div
+                        onClick={() => setIsRevenueHistoryOpen(true)}
+                        className={`p-4 sm:p-5 rounded-2xl border shadow-sm flex flex-col justify-between transition-all hover:translate-y-[-2px] hover:border-amber-500/60 cursor-pointer relative group ${theme === 'dark' ? 'bg-[#0E1420]/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-2">
                           <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
                             {lang === 'kh' ? 'ចំណូលសរុប' : 'Total Revenue'}
                           </span>
-                          <button 
-                            type="button"
-                            onClick={() => {
-                              const currentVal = localStorage.getItem("admin_custom_revenue") || totalRevenue.toString();
-                              setCustomRevenueInput(currentVal);
-                              setIsRevenueModalOpen(true);
-                            }}
-                            className="text-[10px] bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white px-2 py-0.5 rounded-full font-bold transition shadow-xs cursor-pointer flex items-center gap-1"
-                            title={lang === 'kh' ? 'កែប្រែប្រាក់ចំណូលសរុប' : 'Edit Total Revenue'}
-                          >
-                            <span>✏️</span> {lang === 'kh' ? 'កែ' : 'Edit'}
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setIsRevenueHistoryOpen(true);
+                              }}
+                              className="text-[10px] bg-amber-500 hover:bg-amber-600 text-white px-2 py-0.5 rounded-full font-bold transition shadow-xs cursor-pointer flex items-center gap-0.5"
+                              title={lang === 'kh' ? 'មើលប្រវត្តិចំណូលលម្អិត (Full Option)' : 'View Revenue History'}
+                            >
+                              <span>📊</span> {lang === 'kh' ? 'ប្រវត្តិ' : 'History'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const currentVal = localStorage.getItem("admin_custom_revenue") || totalRevenue.toString();
+                                setCustomRevenueInput(currentVal);
+                                setIsRevenueModalOpen(true);
+                              }}
+                              className="text-[10px] bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white px-2 py-0.5 rounded-full font-bold transition shadow-xs cursor-pointer flex items-center gap-1"
+                              title={lang === 'kh' ? 'កែប្រែប្រាក់ចំណូលសរុប' : 'Edit Total Revenue'}
+                            >
+                              <span>✏️</span> {lang === 'kh' ? 'កែ' : 'Edit'}
+                            </button>
+                          </div>
                         </div>
                         <div>
                           <div className="text-2xl sm:text-3xl font-black text-amber-400 font-mono">
@@ -14059,6 +14078,15 @@ const handleOpenDuplicateModal = () => {
         onClose={() => setIsAdminInvoiceModalOpen(false)}
         invoiceData={selectedAdminInvoice}
         theme={theme}
+      />
+
+      {/* 💰 Full-Option Revenue History Modal (សម្រាប់ Admin CRM) */}
+      <RevenueHistoryModal
+        isOpen={isRevenueHistoryOpen}
+        onClose={() => setIsRevenueHistoryOpen(false)}
+        clients={clients}
+        theme={theme}
+        lang={lang}
       />
 
 
