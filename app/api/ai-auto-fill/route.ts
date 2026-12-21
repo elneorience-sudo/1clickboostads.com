@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
-import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireAuthUser(req);
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(req);
-  if (!checkRateLimit(`ai-autofill:${user.email}:${ip}`, 15, 60000)) {
+  if (!(await checkRateLimitDistributed(`ai-autofill:${user.email}:${ip}`, 15, 60000))) {
     return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
   }
 

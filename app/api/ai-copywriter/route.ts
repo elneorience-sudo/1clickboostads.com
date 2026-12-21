@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
-import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { checkAndIncrementAiUsage } from '@/lib/ai-usage';
 
 export async function POST(req: Request) {
@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(req);
-  if (!checkRateLimit(`ai-copy:${user.email}:${ip}`, 15, 60000)) {
+  if (!(await checkRateLimitDistributed(`ai-copy:${user.email}:${ip}`, 15, 60000))) {
     return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
   }
 

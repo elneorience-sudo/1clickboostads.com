@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Ignore separate sub-project scripts & their node_modules
+    "scripts/**/node_modules/**",
+    "scripts/**",
   ]),
 ]);
 

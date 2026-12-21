@@ -94,11 +94,11 @@ export async function requireAdminUser(request: Request): Promise<AuthResult> {
 }
 
 function getOAuthStateSecret(): string {
-  return (
-    process.env.FACEBOOK_APP_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    'fallback-hmac-secret-rotate-in-env'
-  );
+  const secret = process.env.FACEBOOK_APP_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) {
+    throw new Error('Missing OAuth state secret: set FACEBOOK_APP_SECRET or SUPABASE_SERVICE_ROLE_KEY');
+  }
+  return secret;
 }
 
 /**

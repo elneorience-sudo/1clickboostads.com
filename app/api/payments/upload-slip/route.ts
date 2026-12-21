@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { notifyNewSlipUploaded, sendTelegramMessage } from '@/lib/telegram';
 import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
-import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import {
   computeSlipSha256,
   extractSlipWithGemini,
@@ -93,7 +93,7 @@ export async function POST(req: Request) {
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(req);
-  if (!checkRateLimit(`upload-slip:${user.email}:${ip}`, 10, 60000)) {
+  if (!(await checkRateLimitDistributed(`upload-slip:${user.email}:${ip}`, 10, 60000))) {
     return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
   }
 

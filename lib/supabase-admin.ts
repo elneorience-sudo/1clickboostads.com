@@ -1,7 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
 
-export const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ktffbvofphhstlnjgjjo.supabase.co';
-export const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt0ZmZidm9mcGhoc3RsbmpnampvIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4ODk2NDY1MiwiZXhwIjoyMTA0NTQwNjUyfQ.Ju_mWgk_HfVvSchY0kbjE5yDyny5RcnBzNVZMbfFUNY';
+const rawSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const rawSupabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!rawSupabaseUrl || !rawSupabaseServiceKey) {
+  throw new Error(
+    'Missing required Supabase server environment variables: NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY'
+  );
+}
+
+export const supabaseUrl: string = rawSupabaseUrl;
+export const supabaseServiceKey: string = rawSupabaseServiceKey;
 
 // SERVER-SIDE ONLY: Service role client that bypasses RLS for administrative tasks
 export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {

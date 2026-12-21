@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getClientIp } from '@/lib/auth-guard';
 import { supabaseAdmin, supabaseUrl } from '@/lib/supabase-admin';
 import { supabaseKey } from '@/lib/supabase';
-import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 
 // លិង្កប្ដូរលេខសម្ងាត់មានសុពលភាពខ្លីត្រឹម ១៥ នាទី ដើម្បីសុវត្ថិភាពខ្ពស់
 const RESET_LINK_TTL_MS = 15 * 60 * 1000;
@@ -22,8 +22,8 @@ export async function POST(request: Request) {
 
     const ip = getClientIp(request);
     if (
-      !checkRateLimit(`forgot-pw-ip:${ip}`, 5, 15 * 60 * 1000) ||
-      !checkRateLimit(`forgot-pw-email:${cleanEmail}`, 3, 15 * 60 * 1000)
+      !(await checkRateLimitDistributed(`forgot-pw-ip:${ip}`, 5, 15 * 60 * 1000)) ||
+      !(await checkRateLimitDistributed(`forgot-pw-email:${cleanEmail}`, 3, 15 * 60 * 1000))
     ) {
       return NextResponse.json(
         {

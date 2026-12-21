@@ -223,7 +223,7 @@ export default function AICopywriterTab({
                   {aiMedia?.type.startsWith('video') ? (
                     <video src={aiMediaPreview} className="h-14 w-14 object-cover rounded-xl border shadow-sm" />
                   ) : (
-                    <img src={aiMediaPreview} alt="Preview" className="h-14 w-14 object-cover rounded-xl border shadow-sm" />
+                    <img loading="lazy" decoding="async" src={aiMediaPreview} alt="Preview" className="h-14 w-14 object-cover rounded-xl border shadow-sm" />
                   )}
                   <button onClick={removeAiMedia} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] shadow cursor-pointer">✕</button>
                 </div>
@@ -272,7 +272,7 @@ export default function AICopywriterTab({
                 theme === 'dark' ? 'bg-[#161B22] border-slate-700/80 text-white' : 'bg-slate-100 border-slate-200 text-[#050505]'
               }`}>
                 {aiMediaPreview && (
-                  <img src={aiMediaPreview} className="max-w-[250px] max-h-[250px] object-cover rounded-xl mb-3 border shadow-sm" alt="Uploaded" />
+                  <img loading="lazy" decoding="async" src={aiMediaPreview} className="max-w-[250px] max-h-[250px] object-cover rounded-xl mb-3 border shadow-sm" alt="Uploaded" />
                 )}
                 <div className="whitespace-pre-line font-medium">
                   {aiInput || "ជួយសរសេរអត្ថបទលក់ផលិតផលក្នុងរូបភាពនេះឱ្យបានទាក់ទាញបំផុត"}
@@ -374,7 +374,7 @@ export default function AICopywriterTab({
                       {aiMedia?.type.startsWith('video') ? (
                         <video src={aiMediaPreview} className="h-14 w-14 object-cover rounded-xl border shadow-sm" />
                       ) : (
-                        <img src={aiMediaPreview} alt="Preview" className="h-14 w-14 object-cover rounded-xl border shadow-sm" />
+                        <img loading="lazy" decoding="async" src={aiMediaPreview} alt="Preview" className="h-14 w-14 object-cover rounded-xl border shadow-sm" />
                       )}
                       <button onClick={removeAiMedia} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] shadow cursor-pointer">✕</button>
                     </div>

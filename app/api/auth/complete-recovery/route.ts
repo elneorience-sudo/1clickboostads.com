@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { validateNewPasswordPolicy } from '@/lib/password-policy';
 import { notifyPasswordChanged } from '@/lib/telegram';
 
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   }
 
   const ip = getClientIp(request);
-  if (!checkRateLimit(`complete-recovery:${user.id}:${ip}`, 8, 60 * 1000)) {
+  if (!(await checkRateLimitDistributed(`complete-recovery:${user.id}:${ip}`, 8, 60 * 1000))) {
     return NextResponse.json(
       { success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំ ១ នាទីសិន!' },
       { status: 429 }

@@ -48,8 +48,27 @@ export default function BankTransactionsPanel({ theme, lang = 'kh' }: BankTransa
   }, []);
 
   useEffect(() => {
-    loadTransactions();
-  }, [loadTransactions]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await authFetch('/api/admin/bank-transactions');
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Failed to load bank transactions');
+        }
+        setTransactions(data.transactions || []);
+        setError(null);
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to load bank transactions');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const unmatchedCount = transactions.filter((t) => t.status === 'unmatched').length;
   const matchedCount = transactions.filter((t) => t.status === 'matched').length;

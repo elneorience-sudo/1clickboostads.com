@@ -4,10 +4,10 @@ const ALGORITHM = 'aes-256-gcm';
 const PREFIX = 'enc:v1:';
 
 function getEncryptionKey(): Buffer {
-  const secret =
-    process.env.TOKEN_ENCRYPTION_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    'fallback-dev-only-change-in-production';
+  const secret = process.env.TOKEN_ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) {
+    throw new Error('Missing encryption key: set TOKEN_ENCRYPTION_KEY or SUPABASE_SERVICE_ROLE_KEY');
+  }
   return crypto.createHash('sha256').update(secret).digest();
 }
 

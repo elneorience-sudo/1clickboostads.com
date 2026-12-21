@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { translateFBError } from '@/lib/fb-errors';
+import { requireAuthUser } from '@/lib/auth-guard';
 
 // 🌟 មុខងារបកប្រែ Error របស់ Facebook មកជាភាសាខ្មែរឱ្យងាយយល់
 
 export async function POST(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const body = await request.json();
     const { 

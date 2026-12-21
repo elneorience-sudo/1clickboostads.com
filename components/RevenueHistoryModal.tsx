@@ -91,10 +91,23 @@ export default function RevenueHistoryModal({
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      fetchBankTxs();
-    }
-  }, [isOpen, fetchBankTxs]);
+    if (!isOpen) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await authFetch('/api/admin/bank-transactions');
+        const data = await res.json();
+        if (!cancelled && data.success && Array.isArray(data.transactions)) {
+          setBankTxs(data.transactions);
+        }
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   const todayKey = useMemo(() => toPPDateKey(new Date()), []);
   const monthKey = todayKey.slice(0, 7);

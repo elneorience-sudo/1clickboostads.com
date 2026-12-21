@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { verifyOAuthState } from '@/lib/auth-guard';
+import { encryptToken } from '@/lib/crypto';
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
@@ -30,8 +31,11 @@ export async function GET(request: Request) {
     }
     const userEmail = verified.email;
 
-    const clientId = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID || "3463496460525295";
-    const clientSecret = process.env.FACEBOOK_APP_SECRET || "a7150463c426ab6829c9c2351087701f";
+    const clientId = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID;
+    const clientSecret = process.env.FACEBOOK_APP_SECRET;
+    if (!clientId || !clientSecret) {
+      throw new Error("Missing Facebook OAuth configuration on server.");
+    }
     const redirectUri = `${origin}/api/auth/facebook/callback`;
 
     // 1. ប្តូរយក Access Token ពី Facebook
@@ -63,12 +67,12 @@ export async function GET(request: Request) {
 
     // 5. ប្រើប្រាស់ Supabase Admin Client ដែលមានសុវត្ថិភាព
 
-    // 6. Update Token ចូល database
+    // 6. Update Token ចូល database (Encrypt ជាមួយ AES-256-GCM)
     const { error: dbError } = await supabaseAdmin
       .from('customer_subscriptions')
       .update({
         facebook_user_id: String(facebookUserId),
-        access_token: fbAccessToken, 
+        access_token: encryptToken(fbAccessToken), 
         page_id: firstPage ? String(firstPage.id) : null,
         page_name: firstPage ? firstPage.name : null,
         ad_account_id: firstAdAccount ? String(firstAdAccount.id) : null
@@ -79,8 +83,10 @@ export async function GET(request: Request) {
       console.warn("DB Update warning (Continuing redirect):", dbError.message);
     }
 
-    // 7. Redirect ត្រឡប់ទៅ Website វិញដោយរលូន (Client-side ក្នុង page.tsx នឹងចាប់យក Token នេះដាក់ចូល localStorage ស្វ័យប្រវត្តិ)
-    return NextResponse.redirect(new URL(`/?connected=true&token=${fbAccessToken}`, origin));
+    // 7. Redirect ត្រឡប់ទៅ Website វិញដោយប្រើ URL fragment (#) ដើម្បីកុំឱ្យ Token ជាប់ក្នុង Server Logs ឬ Referer Header
+    return NextResponse.redirect(
+      new URL(`/?connected=true#fb_token=${encodeURIComponent(fbAccessToken)}`, origin)
+    );
 
   } catch (error: any) {
     console.error("Facebook Callback Error:", error);

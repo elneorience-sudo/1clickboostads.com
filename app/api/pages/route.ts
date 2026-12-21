@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
+import { requireAuthUser } from '@/lib/auth-guard';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const { searchParams } = new URL(request.url);
     // ១. ចាប់យក Token ពី Frontend (Customer Token)
-    const clientToken = searchParams.get('access_token');
+    const clientToken = request.headers.get('x-fb-access-token') || searchParams.get('access_token');
     
     // ២. ប្រើ Token អតិថិជនជាចម្បង បើអត់មាន ទើបប្រើ Admin Token ក្នុង .env
     const accessToken = clientToken || process.env.FACEBOOK_ACCESS_TOKEN;

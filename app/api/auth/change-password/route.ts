@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
 import { supabaseAdmin, supabaseUrl } from '@/lib/supabase-admin';
 import { supabaseKey } from '@/lib/supabase';
-import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { validateNewPasswordPolicy } from '@/lib/password-policy';
 import { notifyPasswordChanged } from '@/lib/telegram';
 
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
 
   const ip = getClientIp(request);
   // Burst protection against parallel race requests
-  if (!checkRateLimit(`change-pw-burst:${user.id}:${ip}`, 10, 60 * 1000)) {
+  if (!(await checkRateLimitDistributed(`change-pw-burst:${user.id}:${ip}`, 10, 60 * 1000))) {
     return NextResponse.json(
       {
         success: false,

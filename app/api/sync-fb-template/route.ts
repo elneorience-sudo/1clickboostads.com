@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
+import { requireAuthUser } from '@/lib/auth-guard';
 
 export async function POST(req: Request) {
+  const { errorResponse } = await requireAuthUser(req);
+  if (errorResponse) return errorResponse;
+
   try {
     const body = await req.json();
     const { greeting, questions, pageId } = body;

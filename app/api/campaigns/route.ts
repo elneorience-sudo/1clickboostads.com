@@ -1,13 +1,20 @@
 import { NextResponse } from 'next/server';
+import { requireAuthUser } from '@/lib/auth-guard';
 
 // 🌟 Helper function សម្រាប់ទាញយក Token (គាំទ្រទាំង Query Parameters និង Request Body)
 function getAccessToken(request: Request, body?: any) {
   const { searchParams } = new URL(request.url);
-  const clientToken = searchParams.get('access_token') || body?.access_token;
+  const clientToken =
+    request.headers.get('x-fb-access-token') ||
+    searchParams.get('access_token') ||
+    body?.access_token;
   return clientToken || process.env.FACEBOOK_ACCESS_TOKEN;
 }
 
 export async function GET(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const accessToken = getAccessToken(request);
     const defaultAdAccountId = process.env.FACEBOOK_AD_ACCOUNT_ID;
@@ -79,6 +86,9 @@ export async function GET(request: Request) {
 
 // 🌟 មុខងារ POST វៃឆ្លាត៖ គាំទ្រទាំង CBO និង ABO
 export async function POST(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const body = await request.json();
     const { campaignId, adsetId, budget, stopTime, name } = body;
@@ -190,6 +200,9 @@ export async function POST(request: Request) {
 
 // មុខងារសម្រាប់ Update Status (On/Off) Campaign
 export async function PUT(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const body = await request.json();
     const { id, status } = body;
@@ -214,6 +227,9 @@ export async function PUT(request: Request) {
 
 // មុខងារសម្រាប់លុប Campaign
 export async function DELETE(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const accessToken = getAccessToken(request);
     const { searchParams } = new URL(request.url);

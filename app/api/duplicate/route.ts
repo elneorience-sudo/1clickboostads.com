@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
-import { checkRateLimit } from '../middleware/rateLimit';
+import { checkRateLimitDistributed } from '../middleware/rateLimit';
+import { requireAuthUser } from '@/lib/auth-guard';
 
 export async function POST(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
-    if (!checkRateLimit(ip, 15, 60000)) { 
+    if (!(await checkRateLimitDistributed(ip, 15, 60000))) { 
       return NextResponse.json({ success: false, error: "⚠️ សំណូមពរច្រើនហួសហេតុពេក!" }, { status: 429 });
     }
 

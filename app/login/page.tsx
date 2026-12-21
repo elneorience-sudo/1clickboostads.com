@@ -100,41 +100,12 @@ export default function LoginPage() {
         console.warn("Session check warning:", err);
       }
 
-      // ២. ឆែកមើលព័ត៌មានដែលបានចងចាំទុក (Remember Me 30 ថ្ងៃ)
+      // ២. ឆែកមើល Email ដែលបានចងចាំទុក (សុវត្ថិភាព៖ ឈប់រក្សាទុក Password ជាអក្សរធម្មតាក្នុង localStorage)
+      localStorage.removeItem("remembered_password");
       const savedEmail = localStorage.getItem("remembered_email");
-      const savedPassword = localStorage.getItem("remembered_password");
-      const expiry = localStorage.getItem("remember_session_expiry");
 
       if (savedEmail) {
         setEmail(savedEmail);
-      }
-      if (savedPassword) {
-        setPassword(savedPassword);
-      }
-
-      // ៣. ប្រសិនបើមាន Password ចងចាំទុក ហើយមិនទាន់ហួសកំណត់ ៣០ ថ្ងៃ (១ ខែ) -> ធ្វើការ Auto Login ដោយស្វ័យប្រវត្តិ
-      if (savedEmail && savedPassword) {
-        const isNotExpired = !expiry || parseInt(expiry, 10) > Date.now();
-        if (isNotExpired) {
-          setAutoLoggingIn(true);
-          try {
-            const { data, error } = await supabase.auth.signInWithPassword({
-              email: savedEmail.trim(),
-              password: savedPassword,
-            });
-            if (data?.session && isMounted) {
-              // ពន្យារយៈពេល 30 ថ្ងៃបន្ថែមទៀតរាល់ពេល Login ជោគជ័យ
-              const newExpiry = Date.now() + 30 * 24 * 60 * 60 * 1000;
-              localStorage.setItem("remember_session_expiry", String(newExpiry));
-              router.replace("/");
-              return;
-            }
-          } catch (autoErr) {
-            console.warn("Auto login silent error:", autoErr);
-          } finally {
-            if (isMounted) setAutoLoggingIn(false);
-          }
-        }
       }
     };
 
@@ -166,13 +137,14 @@ export default function LoginPage() {
       if (error) throw error;
 
       if (data.session) {
+        // សម្អាត password ចាស់ចេញពី localStorage ជានិច្ច (Supabase Auth session រក្សាទុកស្វ័យប្រវត្តិ)
+        localStorage.removeItem("remembered_password");
         if (rememberMe) {
-          // រក្សាទុក Login រយៈពេល ៣០ ថ្ងៃ (១ ខែ) ពេញ
+          // រក្សាទុកតែ Email និងរយៈពេល Session (មិនរក្សាទុក Password ទេ)
           const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
           const expiryTimestamp = Date.now() + thirtyDaysMs;
           
           localStorage.setItem("remembered_email", trimmedEmail);
-          localStorage.setItem("remembered_password", formPassword);
           localStorage.setItem("remember_session_expiry", String(expiryTimestamp));
           
           // រក្សាទុកក្នុង Document Cookie ផងដែរ (30 ថ្ងៃ)
@@ -181,7 +153,6 @@ export default function LoginPage() {
           }
         } else {
           localStorage.removeItem("remembered_email");
-          localStorage.removeItem("remembered_password");
           localStorage.removeItem("remember_session_expiry");
           if (typeof document !== "undefined") {
             document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax`;

@@ -2,13 +2,13 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { notifyNewUserRegistered } from '@/lib/telegram';
 import { getClientIp } from '@/lib/auth-guard';
-import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { evaluatePasswordStrength } from '@/lib/password-policy';
 
 export async function POST(request: Request) {
   try {
     const ip = getClientIp(request);
-    if (!checkRateLimit(`signup:${ip}`, 5, 60000)) {
+    if (!(await checkRateLimitDistributed(`signup:${ip}`, 5, 60000))) {
       return NextResponse.json(
         { success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំ ១ នាទីសិន!' },
         { status: 429 }

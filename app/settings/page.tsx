@@ -151,11 +151,8 @@ export default function SettingsPage() {
         }
       }
 
-      if (typeof window !== "undefined" && localStorage.getItem("remembered_password")) {
-        localStorage.setItem("remembered_password", newPassword);
-      }
-
       if (typeof window !== "undefined") {
+        localStorage.removeItem("remembered_password");
         sessionStorage.removeItem("sb_recovery_mode");
       }
       setCurrentPassword("");

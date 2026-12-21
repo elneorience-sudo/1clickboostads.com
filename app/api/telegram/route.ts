@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
-import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { 
   sendTelegramMessage, 
   notifyAdDisapproved, 
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(req);
-  if (!checkRateLimit(`telegram:${user.email}:${ip}`, 30, 60000)) {
+  if (!(await checkRateLimitDistributed(`telegram:${user.email}:${ip}`, 30, 60000))) {
     return NextResponse.json({ success: false, error: 'Too many Telegram notifications' }, { status: 429 });
   }
 

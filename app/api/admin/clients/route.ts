@@ -16,7 +16,11 @@ export async function GET(request: Request) {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    return NextResponse.json({ success: true, clients: data || [] });
+    const sanitizedClients = (data || []).map(({ access_token, ...rest }) => ({
+      ...rest,
+      has_fb_connected: Boolean(access_token),
+    }));
+    return NextResponse.json({ success: true, clients: sanitizedClients });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

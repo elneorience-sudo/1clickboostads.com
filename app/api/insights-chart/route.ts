@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
-import { checkRateLimit } from '@/app/api/middleware/rateLimit';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 
 function extractMessages(actions?: any[]): number {
   if (!Array.isArray(actions)) return 0;
@@ -29,14 +29,17 @@ export async function GET(request: Request) {
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(request);
-  if (!checkRateLimit(`insights-chart:${user.email}:${ip}`, 40, 60000)) {
+  if (!(await checkRateLimitDistributed(`insights-chart:${user.email}:${ip}`, 40, 60000))) {
     return NextResponse.json({ success: false, error: 'Too many requests' }, { status: 429 });
   }
 
   try {
     const { searchParams } = new URL(request.url);
     const rawAdAccountId = searchParams.get('adAccountId');
-    const accessToken = searchParams.get('access_token') || process.env.FACEBOOK_ACCESS_TOKEN;
+    const accessToken =
+      request.headers.get('x-fb-access-token') ||
+      searchParams.get('access_token') ||
+      process.env.FACEBOOK_ACCESS_TOKEN;
     const granularity = (searchParams.get('granularity') || 'daily') as 'hourly' | 'daily' | 'monthly' | 'yearly';
     const interval = (searchParams.get('interval') || '1h') as '10m' | '30m' | '1h' | '4h';
     const range = searchParams.get('range') || '30d';

@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
+import { requireAuthUser } from '@/lib/auth-guard';
 
 export async function GET(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("q") || "";

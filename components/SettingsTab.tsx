@@ -546,8 +546,8 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               return;
             }
 
-            if (typeof window !== "undefined" && localStorage.getItem("remembered_password")) {
-              localStorage.setItem("remembered_password", newPass);
+            if (typeof window !== "undefined") {
+              localStorage.removeItem("remembered_password");
             }
 
             const okMsg = "✅ បានផ្លាស់ប្ដូរលេខសម្ងាត់ថ្មីដោយជោគជ័យ!";

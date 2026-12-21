@@ -1,12 +1,19 @@
 import { NextResponse } from 'next/server';
+import { requireAuthUser } from '@/lib/auth-guard';
 
 function getAccessToken(request: Request, body?: any) {
   const { searchParams } = new URL(request.url);
-  const clientToken = searchParams.get('access_token') || body?.access_token;
+  const clientToken =
+    request.headers.get('x-fb-access-token') ||
+    searchParams.get('access_token') ||
+    body?.access_token;
   return clientToken || process.env.FACEBOOK_ACCESS_TOKEN;
 }
 
 export async function GET(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const { searchParams } = new URL(request.url);
     const accessToken = getAccessToken(request);
@@ -110,9 +117,12 @@ export async function GET(request: Request) {
 
 // 🌟 មុខងារ POST ឆ្លាតវៃកម្រិតខ្ពស់ ១០០%៖ Auto-Detect Campaign ID & CBO vs ABO Routing
 export async function POST(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const body = await request.json();
-    let { campaignId, adsetId, budget, stopTime, name } = body;
+    let { campaignId, adsetId, budget, stopTime, name, targetingConfig } = body;
     const accessToken = getAccessToken(request, body);
 
     if (!campaignId && !adsetId) {
@@ -129,8 +139,8 @@ export async function POST(request: Request) {
     if (targetAdSetIds.length === 0) throw new Error("No Ad Sets found to update");
 
     for (const tId of targetAdSetIds) {
-      // 🌟 ១. ទាញយកព័ត៌មាន Ad Set ព្រមទាំង campaign_id ផ្ទាល់ពី Facebook Graph API
-      const infoRes = await fetch(`https://graph.facebook.com/v18.0/${tId}?fields=daily_budget,lifetime_budget,campaign_id&access_token=${accessToken}`);
+      // 🌟 ១. ទាញយកព័ត៌មាន Ad Set ព្រមទាំង campaign_id និង targeting ដើមផ្ទាល់ពី Facebook Graph API
+      const infoRes = await fetch(`https://graph.facebook.com/v18.0/${tId}?fields=daily_budget,lifetime_budget,campaign_id,targeting&access_token=${accessToken}`);
       const infoData = await infoRes.json();
 
       if (infoData.error) {
@@ -157,7 +167,7 @@ export async function POST(request: Request) {
         }
       }
 
-      // 🌟 ៣. Update ឈ្មោះ និង ពេលវេលា (Basic Update)
+      // 🌟 ៣. Update ឈ្មោះ, ពេលវេលា និង Targeting/Placements (Basic + Targeting Update)
       let hasBasicUpdate = false;
       const basicPayload: any = { access_token: accessToken };
 
@@ -173,6 +183,154 @@ export async function POST(request: Request) {
         }
       }
 
+      if (targetingConfig && typeof targetingConfig === 'object') {
+        const mergedTargeting: any = { ...(infoData.targeting || {}) };
+        // Ensure geo_locations exists so Facebook never rejects partial targeting updates
+        if (!mergedTargeting.geo_locations) {
+          mergedTargeting.geo_locations = { countries: ['KH'] };
+        }
+
+        if (targetingConfig.ageMin) {
+          mergedTargeting.age_min = Math.max(13, Math.min(65, Number(targetingConfig.ageMin) || 18));
+        }
+        if (targetingConfig.ageMax) {
+          mergedTargeting.age_max = Math.max(13, Math.min(65, Number(targetingConfig.ageMax) || 65));
+        }
+
+        if (targetingConfig.gender === 'MALE') {
+          mergedTargeting.genders = [1];
+        } else if (targetingConfig.gender === 'FEMALE') {
+          mergedTargeting.genders = [2];
+        } else if (targetingConfig.gender === 'ALL') {
+          delete mergedTargeting.genders;
+        }
+
+        // Update Interests (Detailed Targeting)
+        if (typeof targetingConfig.targeting === 'string') {
+          const interestText = targetingConfig.targeting.trim();
+          if (interestText === '') {
+            delete mergedTargeting.flexible_spec;
+            delete mergedTargeting.interests;
+          } else {
+            const interestNames = interestText.split(',').map((item: string) => item.trim()).filter(Boolean);
+            if (interestNames.length > 0) {
+              const existingInterests: any[] = [];
+              if (Array.isArray(infoData.targeting?.flexible_spec)) {
+                infoData.targeting.flexible_spec.forEach((spec: any) => {
+                  if (Array.isArray(spec.interests)) existingInterests.push(...spec.interests);
+                });
+              }
+              if (Array.isArray(infoData.targeting?.interests)) {
+                existingInterests.push(...infoData.targeting.interests);
+              }
+
+              const validInterests: Array<{ id: string; name: string }> = [];
+              for (const keyword of interestNames) {
+                const matchedExisting = existingInterests.find(
+                  (i: any) => String(i.name || '').toLowerCase() === keyword.toLowerCase() && i.id
+                );
+                if (matchedExisting) {
+                  validInterests.push({ id: String(matchedExisting.id), name: matchedExisting.name });
+                  continue;
+                }
+                try {
+                  const searchRes = await fetch(
+                    `https://graph.facebook.com/v18.0/search?type=adinterest&q=${encodeURIComponent(keyword)}&limit=5&access_token=${accessToken}`
+                  );
+                  const searchData = await searchRes.json();
+                  if (searchData?.data?.[0]?.id) {
+                    validInterests.push({ id: String(searchData.data[0].id), name: searchData.data[0].name });
+                  }
+                } catch {
+                  // Ignore lookup failure for individual interest keyword
+                }
+              }
+
+              if (validInterests.length > 0) {
+                mergedTargeting.flexible_spec = [{ interests: validInterests }];
+                delete mergedTargeting.interests;
+              }
+            }
+          }
+        }
+
+        // Update Placements & Device Platforms
+        if (targetingConfig.placementType === 'ADVANTAGE') {
+          delete mergedTargeting.publisher_platforms;
+          delete mergedTargeting.facebook_positions;
+          delete mergedTargeting.instagram_positions;
+          delete mergedTargeting.messenger_positions;
+          delete mergedTargeting.audience_network_positions;
+          delete mergedTargeting.device_platforms;
+        } else if (targetingConfig.placementType === 'MANUAL') {
+          if (targetingConfig.deviceType === 'MOBILE') mergedTargeting.device_platforms = ['mobile'];
+          else if (targetingConfig.deviceType === 'DESKTOP') mergedTargeting.device_platforms = ['desktop'];
+          else mergedTargeting.device_platforms = ['mobile', 'desktop'];
+
+          const p = targetingConfig.platforms || {};
+          const pubPlatforms: string[] = [];
+          if (p.facebook) pubPlatforms.push('facebook');
+          if (p.instagram) pubPlatforms.push('instagram');
+          if (p.audienceNetwork) pubPlatforms.push('audience_network');
+          if (p.messenger) pubPlatforms.push('messenger');
+          mergedTargeting.publisher_platforms = pubPlatforms.length > 0 ? pubPlatforms : ['facebook'];
+
+          const dp = targetingConfig.detailedPlacements || {};
+          const fbPos: string[] = [];
+          const igPos: string[] = [];
+          const msgPos: string[] = [];
+          const anPos: string[] = [];
+
+          if (dp.fb_feed) fbPos.push('feed');
+          if (dp.fb_profile) fbPos.push('profile_feed');
+          if (dp.fb_marketplace) fbPos.push('marketplace');
+          if (dp.fb_right_col) fbPos.push('right_hand_column');
+          if (dp.fb_stories) fbPos.push('story');
+          if (dp.fb_reels) fbPos.push('facebook_reels');
+          if (dp.fb_search) fbPos.push('search');
+          if (dp.fb_notifications) fbPos.push('notification');
+          if (dp.instream_reels) fbPos.push('instream_video');
+          if (dp.fb_reels_ads) fbPos.push('facebook_reels_overlay');
+
+          if (dp.ig_feed) igPos.push('stream');
+          if (dp.ig_profile) igPos.push('profile_feed');
+          if (dp.ig_explore) { igPos.push('explore'); igPos.push('explore_home'); }
+          if (dp.ig_stories) igPos.push('story');
+          if (dp.ig_reels) igPos.push('reels');
+          if (dp.ig_search) igPos.push('search');
+
+          if (p.messenger) msgPos.push('messenger_home');
+          if (dp.msg_stories) msgPos.push('story');
+
+          if (dp.an_native) anPos.push('classic');
+          if (dp.an_rewarded) anPos.push('rewarded_video');
+
+          if (mergedTargeting.publisher_platforms.includes('facebook') && fbPos.length > 0) {
+            mergedTargeting.facebook_positions = fbPos;
+          } else {
+            delete mergedTargeting.facebook_positions;
+          }
+          if (mergedTargeting.publisher_platforms.includes('instagram') && igPos.length > 0) {
+            mergedTargeting.instagram_positions = igPos;
+          } else {
+            delete mergedTargeting.instagram_positions;
+          }
+          if (mergedTargeting.publisher_platforms.includes('messenger') && msgPos.length > 0) {
+            mergedTargeting.messenger_positions = msgPos;
+          } else {
+            delete mergedTargeting.messenger_positions;
+          }
+          if (mergedTargeting.publisher_platforms.includes('audience_network') && anPos.length > 0) {
+            mergedTargeting.audience_network_positions = anPos;
+          } else {
+            delete mergedTargeting.audience_network_positions;
+          }
+        }
+
+        basicPayload.targeting = mergedTargeting;
+        hasBasicUpdate = true;
+      }
+
       if (hasBasicUpdate) {
         const upRes = await fetch(`https://graph.facebook.com/v18.0/${tId}`, {
           method: 'POST',
@@ -180,7 +338,10 @@ export async function POST(request: Request) {
           body: JSON.stringify(basicPayload)
         });
         const upData = await upRes.json();
-        if (upData.error) throw new Error(`[Update Name/Time Failed]: ${upData.error.message}`);
+        if (upData.error) {
+          const errMsg = upData.error.error_user_msg || upData.error.message;
+          throw new Error(`[Update Ad Set Failed]: ${errMsg}`);
+        }
       }
 
       // 🌟 ៤. កែប្រែថវិកា (Smart Routing: CBO vs ABO 100%)
@@ -234,6 +395,9 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const { errorResponse } = await requireAuthUser(request);
+  if (errorResponse) return errorResponse;
+
   try {
     const body = await request.json();
     const { id, status } = body;

@@ -845,7 +845,6 @@ export default function TradingViewAnalytics({
     try {
       const params = new URLSearchParams({
         adAccountId: selectedAdAccount,
-        access_token: token,
         granularity,
         interval: hourlyInterval,
         range,
@@ -855,7 +854,9 @@ export default function TradingViewAnalytics({
         params.append("until", customUntil);
       }
 
-      const res = await authFetch(`/api/insights-chart?${params.toString()}`);
+      const res = await authFetch(`/api/insights-chart?${params.toString()}`, {
+        headers: { 'x-fb-access-token': token },
+      });
       const json = await res.json();
       if (res.ok && json.success) {
         setSeries(json.series || []);
@@ -870,10 +871,42 @@ export default function TradingViewAnalytics({
   }, [selectedAdAccount, granularity, hourlyInterval, range, customSince, customUntil]);
 
   useEffect(() => {
-    if (isFbConnected && selectedAdAccount && isExpanded) {
-      fetchChartData();
-    }
-  }, [isFbConnected, selectedAdAccount, isExpanded, fetchChartData]);
+    if (!isFbConnected || !selectedAdAccount || !isExpanded) return;
+    let cancelled = false;
+    const token = typeof window !== "undefined" ? localStorage.getItem("fb_user_token") : null;
+    if (!token) return;
+
+    (async () => {
+      try {
+        const params = new URLSearchParams({
+          adAccountId: selectedAdAccount,
+          granularity,
+          interval: hourlyInterval,
+          range,
+        });
+        if (range === "custom" && customSince && customUntil) {
+          params.append("since", customSince);
+          params.append("until", customUntil);
+        }
+
+        const res = await authFetch(`/api/insights-chart?${params.toString()}`, {
+          headers: { 'x-fb-access-token': token },
+        });
+        const json = await res.json();
+        if (!cancelled && res.ok && json.success) {
+          setSeries(json.series || []);
+          setSpendDistribution(json.spendDistribution || []);
+          if (json.summary) setSummary(json.summary);
+        }
+      } catch (err) {
+        if (!cancelled) console.warn("Insights chart fetch warning:", err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isFbConnected, selectedAdAccount, isExpanded, granularity, hourlyInterval, range, customSince, customUntil]);
 
   const handleSelectRange = (r: RangePreset) => {
     setRange(r);

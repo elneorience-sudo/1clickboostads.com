@@ -77,15 +77,17 @@ export default function PaymentsTab({
   } | null>(null);
 
   useEffect(() => {
-    if (!isSlipProcessing) {
-      setUploadElapsedSec(0);
-      return;
-    }
-    setUploadElapsedSec(0);
+    if (!isSlipProcessing) return;
+    let elapsed = 0;
+    const resetTimer = window.setTimeout(() => setUploadElapsedSec(0), 0);
     const timer = window.setInterval(() => {
-      setUploadElapsedSec((prev) => prev + 1);
+      elapsed += 1;
+      setUploadElapsedSec(elapsed);
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(resetTimer);
+      window.clearInterval(timer);
+    };
   }, [isSlipProcessing]);
 
   // Lock body scroll while upload overlay is visible
@@ -431,7 +433,7 @@ export default function PaymentsTab({
                 : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border-amber-500/30'
             }`}
           >
-            Ref: {khqrSuccessData.trxId || khqrSuccessData.reference || `REF-${Date.now().toString().slice(-6)}`}
+            Ref: {khqrSuccessData.trxId || khqrSuccessData.reference || 'REF-PENDING'}
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
             {khqrSuccessData.autoApproved && (
@@ -509,6 +511,7 @@ export default function PaymentsTab({
             <div className="w-56 h-56 bg-white p-3 rounded-2xl shadow-inner border-2 border-red-100 flex items-center justify-center mb-4 relative">
               {adminQrUrl ? (
                 <img
+                  loading="lazy" decoding="async"
                   src={adminQrUrl}
                   alt="Bakong KHQR Code"
                   className="w-full h-full object-contain pointer-events-none"
@@ -565,7 +568,7 @@ export default function PaymentsTab({
               ) : (
                 <div className="flex items-center gap-3 p-1">
                   <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-slate-300 dark:border-slate-600 shrink-0 shadow-xs">
-                    <img src={slipPreview} alt="Slip" className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={slipPreview} alt="Slip" className="w-full h-full object-cover" />
                   </div>
                   <div className="text-left flex-1 min-w-0">
                     <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
@@ -702,7 +705,7 @@ export default function PaymentsTab({
             <h3 className="font-bold text-sm mb-4 text-blue-600 dark:text-blue-400">Scan to Pay (ABA / Bakong)</h3>
             <div className="w-48 h-48 bg-white p-3 rounded-2xl shadow-md border border-slate-200 flex items-center justify-center mb-4">
               {adminQrUrl ? (
-                <img src={adminQrUrl} alt="Admin QR" className="w-full h-full object-contain pointer-events-none" />
+                <img loading="lazy" decoding="async" src={adminQrUrl} alt="Admin QR" className="w-full h-full object-contain pointer-events-none" />
               ) : (
                 <div className="text-xs text-slate-400 p-4">⏳ កំពុងទាញយក QR Code...</div>
               )}
@@ -759,7 +762,7 @@ export default function PaymentsTab({
               {/* Preview នៃរូប Slip ដែលបានរើស */}
               {manualSlipPreview && (
                 <div className="p-3 rounded-xl border bg-white dark:bg-slate-900 flex items-center gap-3">
-                  <img src={manualSlipPreview} alt="Slip" className="w-14 h-14 object-cover rounded-lg border" />
+                  <img loading="lazy" decoding="async" src={manualSlipPreview} alt="Slip" className="w-14 h-14 object-cover rounded-lg border" />
                   <div className="text-left flex-1 min-w-0">
                     <span className="font-bold text-emerald-600 dark:text-emerald-400 block truncate">
                       ✅ រូបភាពត្រៀមបញ្ជូន: {manualSlipFile?.name}
@@ -1053,6 +1056,7 @@ export default function PaymentsTab({
                         <div className="absolute -inset-2 rounded-2xl bg-gradient-to-tr from-rose-500/30 via-indigo-500/30 to-sky-500/30 blur-lg animate-pulse" />
                         <div className="relative w-28 h-28 rounded-2xl overflow-hidden border-2 border-indigo-400/60 bg-slate-900 shadow-lg">
                           <img
+                            loading="lazy" decoding="async"
                             src={activeSlipPreview}
                             alt="Uploading slip"
                             className="w-full h-full object-cover opacity-85"

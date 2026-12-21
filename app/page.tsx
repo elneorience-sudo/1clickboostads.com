@@ -1,18 +1,21 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { supabase, authFetch } from "@/lib/supabase";
-import AICopywriterTab from "@/components/AICopywriterTab";
-import SettingsTab from "@/components/SettingsTab";
-import PaymentsTab from "@/components/PaymentsTab";
-import HelpCenterTab from "@/components/HelpCenterTab";
-import TelegramTab from "@/components/TelegramTab";
-import SmartRulesModal from "@/components/SmartRulesModal";
-import DigitalInvoiceModal, { InvoiceData } from "@/components/DigitalInvoiceModal";
-import TradingViewAnalytics from "@/components/TradingViewAnalytics";
-import RecoveryPasswordModal from "@/components/RecoveryPasswordModal";
-import BankTransactionsPanel from "@/components/BankTransactionsPanel";
-import RevenueHistoryModal from "@/components/RevenueHistoryModal";
+import type { InvoiceData } from "@/components/DigitalInvoiceModal";
+
+const AICopywriterTab = dynamic(() => import("@/components/AICopywriterTab"), { ssr: false });
+const SettingsTab = dynamic(() => import("@/components/SettingsTab"), { ssr: false });
+const PaymentsTab = dynamic(() => import("@/components/PaymentsTab"), { ssr: false });
+const HelpCenterTab = dynamic(() => import("@/components/HelpCenterTab"), { ssr: false });
+const TelegramTab = dynamic(() => import("@/components/TelegramTab"), { ssr: false });
+const SmartRulesModal = dynamic(() => import("@/components/SmartRulesModal"), { ssr: false });
+const DigitalInvoiceModal = dynamic(() => import("@/components/DigitalInvoiceModal"), { ssr: false });
+const TradingViewAnalytics = dynamic(() => import("@/components/TradingViewAnalytics"), { ssr: false });
+const RecoveryPasswordModal = dynamic(() => import("@/components/RecoveryPasswordModal"), { ssr: false });
+const BankTransactionsPanel = dynamic(() => import("@/components/BankTransactionsPanel"), { ssr: false });
+const RevenueHistoryModal = dynamic(() => import("@/components/RevenueHistoryModal"), { ssr: false });
 
 
 const translations = {
@@ -434,32 +437,54 @@ export default function Home() {
         throw new Error("រកមិនឃើញ Token ឬ Ad Account ID ទេ!");
       }
 
-      // ១. កែប្រែ Campaign (Name & Budget)
+      // ១. កែប្រែ Campaign (Name & Budget បើគ្មាន Ad Set)
       if (fullEditContext.campaignId) {
-        await authFetch('/api/campaigns', {
+        const campPayload: any = {
+          campaignId: fullEditContext.campaignId,
+          name: campaignName,
+          access_token: clientToken
+        };
+        if (!fullEditContext.adsetId) {
+          campPayload.budget = budget;
+        }
+        const campRes = await authFetch('/api/campaigns', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            campaignId: fullEditContext.campaignId,
-            name: campaignName,
-            budget: budget,
-            access_token: clientToken
-          })
+          body: JSON.stringify(campPayload)
         });
+        const campData = await campRes.json().catch(() => ({}));
+        if (!campRes.ok || campData?.success === false || campData?.error) {
+          throw new Error(campData?.error || "បរាជ័យក្នុងការកែប្រែ Campaign!");
+        }
       }
 
-      // ២. កែប្រែ Ad Set (Name & Budget)
+      // ២. កែប្រែ Ad Set (Name, Budget, Targeting & Placements)
       if (fullEditContext.adsetId) {
-        await authFetch('/api/adsets', {
+        const adsetRes = await authFetch('/api/adsets', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             adsetId: fullEditContext.adsetId,
+            campaignId: fullEditContext.campaignId || undefined,
             name: adsetName,
             budget: budget,
+            targetingConfig: {
+              ageMin,
+              ageMax,
+              gender,
+              targeting,
+              placementType,
+              deviceType,
+              platforms,
+              detailedPlacements
+            },
             access_token: clientToken
           })
         });
+        const adsetData = await adsetRes.json().catch(() => ({}));
+        if (!adsetRes.ok || adsetData?.success === false || adsetData?.error) {
+          throw new Error(adsetData?.error || "បរាជ័យក្នុងការកែប្រែ Ad Set!");
+        }
       }
 
       // ៣. កែប្រែ Ad (Name & Post Creative)
@@ -469,9 +494,16 @@ export default function Home() {
 
         if (postToUse) {
           const cleanPost = String(postToUse).trim();
-          const rawPostNumber = cleanPost.includes('_') ? cleanPost.split('_')[1] : cleanPost;
-          const postPageId = cleanPost.includes('_') ? cleanPost.split('_')[0] : selectedPage;
+          const parts = cleanPost.split('_');
+          const postPageId = parts.length >= 2 && parts[0] ? parts[0].trim() : String(selectedPage || '').trim();
+          const rawPostNumber = parts.length >= 2 && parts[1] ? parts[1].trim() : cleanPost;
+
+          if (!postPageId || !rawPostNumber) {
+            throw new Error("សូមជ្រើសរើស Facebook Page និង Post ឱ្យបានត្រឹមត្រូវ!");
+          }
+
           const fullStoryId = `${postPageId}_${rawPostNumber}`;
+          const normalizedCta = normalizeCallToAction(callToAction);
 
           const tryCreateEditCreative = async (payload: any) => {
             const r = await fetch(`https://graph.facebook.com/v18.0/act_${adAccountIdClean}/adcreatives`, {
@@ -482,11 +514,18 @@ export default function Home() {
             return await r.json();
           };
 
-          let cData = await tryCreateEditCreative({
-            name: `${adName || 'Ad'} - Creative ${Date.now()}`,
-            object_story_id: fullStoryId,
-            call_to_action: { type: callToAction || 'SEND_MESSAGE', value: { app_destination: 'MESSENGER' } }
-          });
+          let cData: any = null;
+          if (normalizedCta && normalizedCta !== 'NO_BUTTON') {
+            const ctaPayload = normalizedCta === 'SEND_MESSAGE'
+              ? { type: 'SEND_MESSAGE', value: { app_destination: 'MESSENGER' } }
+              : { type: normalizedCta };
+
+            cData = await tryCreateEditCreative({
+              name: `${adName || 'Ad'} - Creative ${Date.now()}`,
+              object_story_id: fullStoryId,
+              call_to_action: ctaPayload
+            });
+          }
 
           if (!cData?.id) {
             cData = await tryCreateEditCreative({
@@ -495,7 +534,12 @@ export default function Home() {
             });
           }
 
-          if (cData?.id) creativeIdToUse = String(cData.id);
+          if (!cData?.id) {
+            const creativeErr = cData?.error?.error_user_msg || cData?.error?.message || "មិនអាចបង្កើត Ad Creative ថ្មីបានទេ!";
+            throw new Error(`[Ad Creative Error]: ${creativeErr}`);
+          }
+
+          creativeIdToUse = String(cData.id);
         }
 
         const adUpdatePayload: any = { name: adName, access_token: clientToken };
@@ -503,19 +547,24 @@ export default function Home() {
           adUpdatePayload.creative = { creative_id: creativeIdToUse };
         }
 
-        await fetch(`https://graph.facebook.com/v18.0/${fullEditContext.adId}`, {
+        const adUpdateRes = await fetch(`https://graph.facebook.com/v18.0/${fullEditContext.adId}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(adUpdatePayload)
         });
+        const adUpdateData = await adUpdateRes.json().catch(() => ({}));
+        if (!adUpdateRes.ok || adUpdateData?.error) {
+          const adErr = adUpdateData?.error?.error_user_msg || adUpdateData?.error?.message || "បរាជ័យក្នុងការកែប្រែ Ad!";
+          throw new Error(`[Ad Update Error]: ${adErr}`);
+        }
       }
 
       showToast("✅ បានរក្សាទុកការកែប្រែទាំង ៣ ផ្នែកដោយជោគជ័យ!", "success");
       setIsFullEditModalOpen(false);
 
-      if (activeManageTab === 'CAMPAIGNS' && typeof fetchCampaigns === 'function') fetchCampaigns();
-      else if (activeManageTab === 'ADSETS' && typeof fetchAdsets === 'function') fetchAdsets();
-      else if (typeof fetchAds === 'function') fetchAds();
+      if (activeManageTab === 'CAMPAIGNS' && typeof fetchCampaigns === 'function') await fetchCampaigns();
+      else if (activeManageTab === 'ADSETS' && typeof fetchAdsets === 'function') await fetchAdsets();
+      else if (typeof fetchAds === 'function') await fetchAds();
 
     } catch (err: any) {
       alert("❌ បរាជ័យក្នុងការកែប្រែ: " + err.message);
@@ -589,11 +638,16 @@ export default function Home() {
       const isAdset = itemToDeleteData.type === 'ADSETS' || itemToDeleteData.type === 'ADSET';
 
       for (const item of targetItems) {
-        const endpoint = isCampaign
-          ? `/api/campaigns?id=${item.id}&access_token=${token}`
-          : `https://graph.facebook.com/v18.0/${item.id}?access_token=${token}`;
-
-        await fetch(endpoint, { method: 'DELETE' });
+        if (isCampaign) {
+          await authFetch(`/api/campaigns?id=${item.id}`, {
+            method: 'DELETE',
+            headers: { 'x-fb-access-token': token },
+          });
+        } else {
+          await fetch(`https://graph.facebook.com/v18.0/${item.id}?access_token=${token}`, {
+            method: 'DELETE',
+          });
+        }
       }
 
       const deletedIds = targetItems.map(i => String(i.id));
@@ -1023,41 +1077,80 @@ export default function Home() {
   // 🌟 State សម្រាប់ເກັບបញ្ជី Facebook Pages របស់អ្នកប្រើប្រាស់
   const [facebookPages, setFacebookPages] = useState<any[]>([]);
 
-  // 🌟 Function សម្រាប់ទាញយក Facebook Pages គ្រប់ប្រភពទាំងអស់ (Personal + BM + Ad Accounts)
-  const fetchFacebookPages = async (token: string) => {
+  // 🌟 Function សម្រាប់ទាញយក Facebook Pages គ្រប់ប្រភពទាំងអស់ (Parallel + 10-min Cache)
+  const fetchFacebookPages = async (token: string, forceRefresh = false) => {
     try {
-      let allPages: any[] = [];
+      const CACHE_KEY = "cached_fb_pages_v1";
+      const CACHE_TTL_MS = 10 * 60 * 1000; // 10 នាទី
+      const tokenKey = token.slice(-12);
 
-      // ១. ទាញពីគណនីផ្ទាល់ខ្លួន (/me/accounts) ដាក់ limit=100
-      const accountsRes = await fetch(`https://graph.facebook.com/v18.0/me/accounts?fields=id,name,picture{url},access_token&limit=100&access_token=${token}`);
-      const accountsData = await accountsRes.json();
-      if (accountsData.data) {
-        allPages = [...allPages, ...accountsData.data];
+      const applyPages = (uniquePages: any[]) => {
+        if (uniquePages.length === 0) return;
+        setFacebookPages(uniquePages);
+        setPages(uniquePages);
+
+        const savedPageId = localStorage.getItem("selectedPage");
+        const targetPage = (savedPageId && uniquePages.find((p: any) => p.id === savedPageId)) || uniquePages[0];
+        if (targetPage) {
+          setSelectedPage(targetPage.id);
+          localStorage.setItem("selectedPage", targetPage.id);
+          setFbPageName(targetPage.name);
+          localStorage.setItem("fbPageName", targetPage.name);
+        }
+      };
+
+      // ⚡ 0. FAST CACHE: បើមាន cache ក្នុង 10 នាទីចុងក្រោយ ប្រើភ្លាមៗមិនបាច់ហៅ Facebook ដដែលៗ
+      if (!forceRefresh && typeof window !== "undefined") {
+        try {
+          const rawCache = localStorage.getItem(CACHE_KEY);
+          if (rawCache) {
+            const parsed = JSON.parse(rawCache);
+            if (
+              parsed &&
+              parsed.tokenKey === tokenKey &&
+              Array.isArray(parsed.pages) &&
+              parsed.pages.length > 0 &&
+              Date.now() - Number(parsed.timestamp || 0) < CACHE_TTL_MS
+            ) {
+              applyPages(parsed.pages);
+              return;
+            }
+          }
+        } catch {}
       }
 
-      // ២. ទាញពីក្នុង Business Managers (/me/businesses)
-      const bmRes = await fetch(`https://graph.facebook.com/v18.0/me/businesses?limit=100&access_token=${token}`);
-      const bmData = await bmRes.json();
-      if (bmData.data && bmData.data.length > 0) {
-        for (const bm of bmData.data) {
-          // Owned Pages ក្នុង BM
-          const ownedRes = await fetch(`https://graph.facebook.com/v18.0/${bm.id}/owned_pages?fields=id,name,picture{url},access_token&limit=100&access_token=${token}`);
-          const ownedData = await ownedRes.json();
-          if (ownedData.data) allPages = [...allPages, ...ownedData.data];
+      const encodedToken = encodeURIComponent(token);
+      let allPages: any[] = [];
 
-          // Client Pages ក្នុង BM
-          const clientRes = await fetch(`https://graph.facebook.com/v18.0/${bm.id}/client_pages?fields=id,name,picture{url},access_token&limit=100&access_token=${token}`);
-          const clientData = await clientRes.json();
-          if (clientData.data) allPages = [...allPages, ...clientData.data];
+      // ១. ទាញ /me/accounts, /me/businesses, និង /me/adaccounts?fields=promote_pages ស្របគ្នា
+      const [accountsRes, bmRes, adAccRes] = await Promise.allSettled([
+        fetch(`https://graph.facebook.com/v18.0/me/accounts?fields=id,name,picture{url},access_token&limit=100&access_token=${encodedToken}`).then(r => r.json()),
+        fetch(`https://graph.facebook.com/v18.0/me/businesses?limit=25&access_token=${encodedToken}`).then(r => r.json()),
+        fetch(`https://graph.facebook.com/v18.0/me/adaccounts?fields=promote_pages{id,name,picture{url},access_token}&limit=50&access_token=${encodedToken}`).then(r => r.json()),
+      ]);
+
+      if (accountsRes.status === "fulfilled" && accountsRes.value?.data) {
+        allPages = [...allPages, ...accountsRes.value.data];
+      }
+
+      // ២. ទាញ owned_pages & client_pages ពី Business Managers ទាំងអស់ស្របគ្នា (Promise.allSettled)
+      if (bmRes.status === "fulfilled" && Array.isArray(bmRes.value?.data) && bmRes.value.data.length > 0) {
+        const bmRequests = bmRes.value.data.flatMap((bm: any) => [
+          fetch(`https://graph.facebook.com/v18.0/${bm.id}/owned_pages?fields=id,name,picture{url},access_token&limit=100&access_token=${encodedToken}`).then(r => r.json()),
+          fetch(`https://graph.facebook.com/v18.0/${bm.id}/client_pages?fields=id,name,picture{url},access_token&limit=100&access_token=${encodedToken}`).then(r => r.json()),
+        ]);
+        const bmResults = await Promise.allSettled(bmRequests);
+        for (const result of bmResults) {
+          if (result.status === "fulfilled" && Array.isArray(result.value?.data)) {
+            allPages = [...allPages, ...result.value.data];
+          }
         }
       }
 
-      // ៣. ទាញផេកដែលភ្ជាប់ជាមួយ Ad Accounts (promote_pages) ក្រែងលោផេកខ្លះស្ថិតក្នុង BM ផ្សេង
-      const adAccRes = await fetch(`https://graph.facebook.com/v18.0/me/adaccounts?fields=promote_pages{id,name,picture{url},access_token}&limit=50&access_token=${token}`);
-      const adAccData = await adAccRes.json();
-      if (adAccData.data) {
-        for (const acc of adAccData.data) {
-          if (acc.promote_pages && acc.promote_pages.data) {
+      // ៣. បន្ថែម promote_pages ពី Ad Accounts
+      if (adAccRes.status === "fulfilled" && Array.isArray(adAccRes.value?.data)) {
+        for (const acc of adAccRes.value.data) {
+          if (acc.promote_pages?.data) {
             allPages = [...allPages, ...acc.promote_pages.data];
           }
         }
@@ -1075,17 +1168,13 @@ export default function Home() {
       const uniquePages = Array.from(pageMap.values());
 
       if (uniquePages.length > 0) {
-        setFacebookPages(uniquePages);
-        setPages(uniquePages);
-
-        const savedPageId = localStorage.getItem("selectedPage");
-        const targetPage = (savedPageId && uniquePages.find((p: any) => p.id === savedPageId)) || uniquePages[0];
-        if (targetPage) {
-          setSelectedPage(targetPage.id);
-          localStorage.setItem("selectedPage", targetPage.id);
-          setFbPageName(targetPage.name);
-          localStorage.setItem("fbPageName", targetPage.name);
-        }
+        applyPages(uniquePages);
+        try {
+          localStorage.setItem(
+            CACHE_KEY,
+            JSON.stringify({ tokenKey, timestamp: Date.now(), pages: uniquePages })
+          );
+        } catch {}
       }
     } catch (err) {
       console.error("Error fetching all Facebook pages:", err);
@@ -1552,33 +1641,10 @@ export default function Home() {
           return;
         }
 
-        // ២. ប្រសិនបើ Session អត់ទាន់មាន ឬ Access Token ផុតកំណត់ (ពេលបិទ Browser លើសពី 24 ម៉ោង):
-        // ឆែកមើលទិន្នន័យ Remember Me 30 ថ្ងៃ (១ ខែ)
-        const savedEmail = localStorage.getItem("remembered_email");
-        const savedPassword = localStorage.getItem("remembered_password");
-        const expiry = localStorage.getItem("remember_session_expiry");
+        // ២. សម្អាត remembered_password ចាស់ចេញពី localStorage (ប្រើតែ Supabase Auth session ប៉ុណ្ណោះ)
+        localStorage.removeItem("remembered_password");
 
-        if (savedEmail && savedPassword) {
-          const isNotExpired = !expiry || parseInt(expiry, 10) > Date.now();
-          if (isNotExpired) {
-            try {
-              // ធ្វើការ silent re-login ឡើងវិញភ្លាមៗដោយស្វ័យប្រវត្តិ
-              const { data: reAuthData } = await supabase.auth.signInWithPassword({
-                email: savedEmail.trim(),
-                password: savedPassword,
-              });
-              if (reAuthData?.session) {
-                const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
-                localStorage.setItem("remember_session_expiry", String(Date.now() + thirtyDaysMs));
-                return; // Re-authenticated ជោគជ័យ! បន្តនៅផ្ទាំង Dashboard ដោយមិនរំខាន
-              }
-            } catch (silentErr) {
-              console.warn("Silent re-auth issue:", silentErr);
-            }
-          }
-        }
-
-        // ៣. ប្រសិនបើគ្មាន Session និងគ្មាន Remember Me ពិតប្រាកដ ទើបបញ្ជូនទៅ Login
+        // ៣. ប្រសិនបើគ្មាន Supabase Session ពិតប្រាកដ ទើបបញ្ជូនទៅ Login
         if (isMounted) {
           window.location.href = '/login';
         }
@@ -1628,7 +1694,7 @@ export default function Home() {
   useEffect(() => {
     const checkSupabaseConnection = async () => {
       try {
-        const res = await authFetch('/api/facebook/get-account');
+        const res = await authFetch('/api/auth/facebook/get-account');
         const contentType = res.headers.get("content-type");
 
         if (contentType && contentType.includes("application/json")) {
@@ -1678,21 +1744,52 @@ export default function Home() {
   });
 
   const [userProfilePic, setUserProfilePic] = useState("");
+  const fbBootstrappedTokenRef = useRef<string | null>(null);
+
+  // 🌟 1. ចាប់យក Token ពី URL (បើមាន) និងធ្វើ Initial FB Hydration តែម្តងគត់ (កុំឱ្យហៅ API ស្ទួន)
   useEffect(() => {
-  const token = localStorage.getItem('fb_user_token');
-  if (!token) return;
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const tokenFromHash = hashParams.get('fb_token');
+    const urlParams = new URLSearchParams(window.location.search);
+    const tokenFromQuery = urlParams.get('token');
+    const tokenFromUrl = tokenFromHash || tokenFromQuery;
 
-  fetch(`https://graph.facebook.com/v18.0/me?fields=id,name,picture&access_token=${token}`)
-    .then(res => res.json())
-    .then(data => {
-      if (data.picture?.data?.url) {
-        setUserProfilePic(data.picture.data.url);
-      }
-    })
-    .catch(err => console.error("Error fetching user profile:", err));
-}, [isFbConnected]);
+    if (tokenFromUrl) {
+      localStorage.setItem('fb_user_token', tokenFromUrl);
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
 
-  // 🌟 2. មុខងារពេលចុចប្ដូរ Page ក្នុង Dropdown (ចងចាំទុកអចិន្ត្រៃយ៍ និងរក្សាទុកចូល Supabase តាមអ៊ីមែលអតិថិជន)
+    const token = localStorage.getItem('fb_user_token');
+    if (token) {
+      setIsFbConnected(true);
+    }
+  }, []);
+
+  // 🌟 2. ទាញយក Profile, Ad Accounts, និង Pages តែម្តងគត់ក្នុងមួយ Token (ជំនួសការហៅស្ទួន 5 ដង)
+  useEffect(() => {
+    const token = localStorage.getItem('fb_user_token');
+    if (!token || !isFbConnected) return;
+    if (fbBootstrappedTokenRef.current === token) return;
+    fbBootstrappedTokenRef.current = token;
+
+    // 2a. User Profile Picture
+    fetch(`https://graph.facebook.com/v18.0/me?fields=id,name,picture&access_token=${encodeURIComponent(token)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.picture?.data?.url) {
+          setUserProfilePic(data.picture.data.url);
+        }
+      })
+      .catch(err => console.error("Error fetching user profile:", err));
+
+    // 2b. Ad Accounts (មាន localStorage cache + Telegram alert រួចស្រេច)
+    fetchAdAccounts();
+
+    // 2c. Facebook Pages គ្រប់ប្រភព (Personal + BM + promote_pages)
+    fetchFacebookPages(token);
+  }, [isFbConnected]);
+
+  // 🌟 3. មុខងារពេលចុចប្ដូរ Page ក្នុង Dropdown (ចងចាំទុកអចិន្ត្រៃយ៍ និងរក្សាទុកចូល Supabase តាមអ៊ីមែលអតិថិជន)
   const handlePageSelect = async (pageId: string) => {
     setSelectedPage(pageId);
     localStorage.setItem("selectedPage", pageId);
@@ -1720,80 +1817,6 @@ export default function Home() {
     }
     setIsPageMenuOpen(false);
   };
-
-  // 🌟 វិធីសាស្ត្រចាក់សោរដាច់ខាត៖ ហាមរំលោភបំពាន Account ដែល User បានជ្រើសរើសរួច
-  useEffect(() => {
-    const token = localStorage.getItem('fb_user_token');
-    if (!token) return;
-
-    fetch(`https://graph.facebook.com/v18.0/me/adaccounts?fields=account_id,name&access_token=${token}`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.data && data.data.length > 0) {
-          const accList = data.data.map((acc: any) => ({
-            account_id: (acc.account_id || acc.id || "").replace('act_', ''),
-            name: acc.name || `Ad Account`
-          }));
-          
-          setAdAccountsList(accList);
-
-          // 🌟 ពិនិត្យមើលសិន៖ បើមានការរើស Account រួចហើយ គឺរក្សាទុកវាដាច់ខាត មិនត្រូវអោយប្ដូរទៅណាទេ
-          const currentSelected = localStorage.getItem("selectedAdAccount");
-          if (currentSelected) {
-            setSelectedAdAccount(currentSelected.replace('act_', ''));
-          } else {
-            setSelectedAdAccount(accList[0].account_id);
-            localStorage.setItem("selectedAdAccount", accList[0].account_id);
-          }
-        }
-      })
-      .catch(err => console.error("API Error:", err));
-  }, [isFbConnected]);
-
- useEffect(() => {
-    // 1. ចាប់យក Token ពី URL ពេលទើប Login មកវិញ
-    const urlParams = new URLSearchParams(window.location.search);
-    const tokenFromUrl = urlParams.get('token');
-
-    if (tokenFromUrl) {
-      localStorage.setItem('fb_user_token', tokenFromUrl);
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-
-    // 2. ឆែកមើល Token ក្នុង localStorage ហើយប្តូរ State ព្រមទាំងហៅ API ភ្លាមៗ
-    const token = localStorage.getItem('fb_user_token');
-    if (token) {
-      setIsFbConnected(true);
-      fetchAdAccounts();
-
-      // ទាញយកឈ្មោះ Page មកបង្ហាញលើប៊ូតុងបៃតង
-      authFetch(`/api/auth/facebook/pages?access_token=${token}`)
-        .then(res => res.json())
-        .then(data => {
-          if (data.success && data.pages && data.pages.length > 0) {
-            // ✅ កែត្រង់នេះ៖ ហាមយក Page ទី១ [0] មកជាន់ពីលើរាល់ដង!
-            const savedPageId = localStorage.getItem("selectedPage");
-            const targetPage = savedPageId 
-               ? data.pages.find((p: any) => p.id === savedPageId) 
-               : data.pages[0];
-               
-            if (targetPage) {
-               setFbPageName(targetPage.name);
-               localStorage.setItem("fbPageName", targetPage.name);
-            }
-          }
-        })
-        .catch(err => console.log("API Error:", err));
-    }
-  }, []);
-
-  // 🌟 ទាញយក Facebook Pages ទាំងអស់ដោយស្វ័យប្រវត្តិពេលបើកទំព័រ ឬពេល Connect រួច
-  useEffect(() => {
-    const token = localStorage.getItem('fb_user_token');
-    if (token) {
-      fetchFacebookPages(token);
-    }
-  }, [isFbConnected]);
 
 
   const [adsList, setAdsList] = useState<any[]>([]);
@@ -2101,7 +2124,9 @@ export default function Home() {
   if (!token) return;
 
   try {
-    const response = await authFetch(`/api/adaccounts?access_token=${token}`);
+    const response = await authFetch('/api/adaccounts', {
+      headers: { 'x-fb-access-token': token },
+    });
     const data = await response.json();
 
     if (data.success && data.accounts) {
@@ -2972,7 +2997,9 @@ export default function Home() {
         checkAdsReviewNotifications(allInnerAds);
       } else {
         // Fallback ទៅកាន់ API ខាងក្រោយបើចាំបាច់
-        const response = await authFetch(`/api/campaigns?adAccountId=${cleanAccountId}&datePreset=${apiDatePreset}&access_token=${clientToken}`);
+        const response = await authFetch(`/api/campaigns?adAccountId=${cleanAccountId}&datePreset=${apiDatePreset}`, {
+          headers: { 'x-fb-access-token': clientToken },
+        });
         const data = await response.json();
         if (data.success) {
           setCampaignsList(data.campaigns);
@@ -3408,14 +3435,15 @@ export default function Home() {
     if (isInitialLoad) setLoadingClients(false);
   };
 
-  // 🌟 មុខងារ Auto-Fetch៖ ឆែកមើលអតិថិជនថ្មីរៀងរាល់ ៥ វិនាទី តែសម្រាប់ Admin ប៉ុណ្ណោះ
+  // 🌟 មុខងារ Auto-Fetch៖ ឆែកមើលអតិថិជនថ្មីរៀងរាល់ ៣០ វិនាទី (ផ្អាកពេល tab លាក់) តែសម្រាប់ Admin ប៉ុណ្ណោះ
   useEffect(() => {
     if (!isAdmin) return;
     fetchClients(true);
     
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       fetchClients(false);
-    }, 5000);
+    }, 30000);
 
     return () => clearInterval(interval);
   }, [isAdmin]);
@@ -4338,16 +4366,15 @@ const handleDeleteItem = async (targetId: string, itemName: string) => {
       return;
     }
 
-    let endpoint = '';
-    if (activeManageTab === 'CAMPAIGNS') {
-      endpoint = `/api/campaigns?id=${targetId}&access_token=${token}`;
-    } else if (activeManageTab === 'ADSETS') {
-      endpoint = `https://graph.facebook.com/v18.0/${targetId}?access_token=${token}`;
-    } else if (activeManageTab === 'ADS') {
-      endpoint = `https://graph.facebook.com/v18.0/${targetId}?access_token=${token}`;
-    }
-
-    const res = await fetch(endpoint, { method: 'DELETE' });
+    const res =
+      activeManageTab === 'CAMPAIGNS'
+        ? await authFetch(`/api/campaigns?id=${targetId}`, {
+            method: 'DELETE',
+            headers: { 'x-fb-access-token': token },
+          })
+        : await fetch(`https://graph.facebook.com/v18.0/${targetId}?access_token=${token}`, {
+            method: 'DELETE',
+          });
     const data = await res.json();
 
     if (res.ok || data.success) {
@@ -4895,21 +4922,28 @@ const fetchAdsets = async () => {
     }
   }, [activeManageTab, selectedCampaigns, selectedAdSets]);
 
-  // 🔄 Background Poller ស្វ័យប្រវត្តិតាមដានស្ថានភាព Ad Approved ពី Facebook (រៀងរាល់ ៣០ វិនាទី)
+  // 🔄 Background Poller ស្វ័យប្រវត្តិតាមដានស្ថានភាព Ad Approved ពី Facebook (រៀងរាល់ ៣០ វិនាទី, មិន reset interval)
+  const pendingPollerRef = useRef({ fetchCampaigns, fetchAds, activeManageTab });
+  useEffect(() => {
+    pendingPollerRef.current = { fetchCampaigns, fetchAds, activeManageTab };
+  });
+
   useEffect(() => {
     const checkPendingInterval = setInterval(() => {
       try {
-        if (typeof window === 'undefined') return;
+        if (typeof window === 'undefined' || document.hidden) return;
         const stored = localStorage.getItem('pending_review_ads');
         const pending = stored ? JSON.parse(stored) : [];
         if (pending && pending.length > 0) {
-          fetchCampaigns();
-          if (activeManageTab === 'ADS') fetchAds();
+          pendingPollerRef.current.fetchCampaigns();
+          if (pendingPollerRef.current.activeManageTab === 'ADS') {
+            pendingPollerRef.current.fetchAds();
+          }
         }
       } catch (e) {}
     }, 30000);
     return () => clearInterval(checkPendingInterval);
-  }, [selectedCampaigns, campaignsList, activeManageTab]);
+  }, []);
   
 
   // 🌟 មុខងារសម្រាប់បញ្ជូនទិន្នន័យទៅ Save (Update ទៅកាន់ Facebook ពិតប្រាកដ)
@@ -5263,7 +5297,7 @@ const handleOpenDuplicateModal = () => {
           {/* Logo និង ទឹកប្រាក់ជំពាក់សម្រាប់ Mobile */}
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-2xl p-1 bg-gradient-to-br from-blue-500/15 via-indigo-500/15 to-purple-500/15 border border-indigo-500/25 shadow-sm flex items-center justify-center shrink-0 overflow-hidden backdrop-blur-md">
-              <img src="/logo.png" alt="1 Click Boost Logo" className="w-[85%] h-[85%] object-contain pointer-events-none drop-shadow-xs" />
+              <img loading="lazy" decoding="async" src="/logo.png" alt="1 Click Boost Logo" className="w-[85%] h-[85%] object-contain pointer-events-none drop-shadow-xs" />
             </div>
             <div className="flex flex-col min-w-0">
               <h1 className="text-sm sm:text-lg font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 truncate drop-shadow-xs">
@@ -5295,6 +5329,7 @@ const handleOpenDuplicateModal = () => {
                     {/* ១. រូប Profile ផ្ទាល់ខ្លួនរបស់ User */}
                     <div className="relative inline-block" title="User Profile">
                       <img 
+                        loading="lazy" decoding="async" 
                         src={userProfilePic || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&q=80"} 
                         alt="User Profile" 
                         className="w-7 h-7 rounded-full object-cover border-2 border-white dark:border-[#0D1117] shadow-xs" 
@@ -5305,6 +5340,7 @@ const handleOpenDuplicateModal = () => {
                     <div className="relative inline-block" title="Facebook Page Logo">
                       {selectedPageData?.picture?.data?.url ? (
                         <img 
+                          loading="lazy" decoding="async" 
                           src={selectedPageData.picture.data.url} 
                           alt="Facebook Page Profile" 
                           className="w-8 h-8 rounded-full object-cover border-2 border-white dark:border-[#0D1117] shadow-sm" 
@@ -6523,6 +6559,7 @@ const handleOpenDuplicateModal = () => {
                                           return fbPic ? (
                                             <div className="relative w-10 h-10 shrink-0">
                                               <img 
+                                                loading="lazy" decoding="async" 
                                                 src={fbPic} 
                                                 alt={item.client_name} 
                                                 className="w-10 h-10 rounded-2xl object-cover border-2 border-blue-500/30 shadow-md hover:scale-105 transition-transform" 
@@ -6609,12 +6646,13 @@ const handleOpenDuplicateModal = () => {
 
                                     {/* 3. Linked Facebook Page & Logo ពី Facebook */}
                                     <td className="py-4 px-4">
-                                      {(item.page_name || item.linked_fb_page || item.access_token) ? (
+                                      {(item.page_name || item.linked_fb_page || item.has_fb_connected) ? (
                                         <div className="flex items-center gap-2.5">
                                           {(() => {
                                             const pageLogo = getClientFbPicture(item);
                                             return pageLogo ? (
                                               <img 
+                                                loading="lazy" decoding="async" 
                                                 src={pageLogo} 
                                                 alt="Page Logo" 
                                                 className="w-7 h-7 rounded-full object-cover shrink-0 border border-blue-400/40 shadow-xs" 
@@ -6818,6 +6856,7 @@ const handleOpenDuplicateModal = () => {
                                     return fbPic ? (
                                       <div className="relative w-10 h-10 shrink-0">
                                         <img 
+                                          loading="lazy" decoding="async" 
                                           src={fbPic} 
                                           alt={item.client_name} 
                                           className="w-10 h-10 rounded-2xl object-cover border-2 border-blue-500/30 shadow-xs" 
@@ -6894,7 +6933,7 @@ const handleOpenDuplicateModal = () => {
                                     {(() => {
                                       const pageLogo = getClientFbPicture(item);
                                       return pageLogo ? (
-                                        <img src={pageLogo} alt="Logo" className="w-4 h-4 rounded-full object-cover shrink-0 border border-blue-400/40" />
+                                        <img loading="lazy" decoding="async" src={pageLogo} alt="Logo" className="w-4 h-4 rounded-full object-cover shrink-0 border border-blue-400/40" />
                                       ) : (
                                         <span className="w-4 h-4 rounded-full bg-[#1877F2] text-white text-[8px] font-bold flex items-center justify-center shrink-0">f</span>
                                       );
@@ -7174,6 +7213,7 @@ const handleOpenDuplicateModal = () => {
                             {selectedClientSlip.slip_url ? (
                               <>
                                 <img 
+                                  loading="lazy" decoding="async" 
                                   src={selectedClientSlip.slip_url} 
                                   alt="Bank Slip" 
                                   className="w-full h-full object-contain p-2 group-hover:scale-[1.01] transition-transform duration-300" 
@@ -7430,6 +7470,7 @@ const handleOpenDuplicateModal = () => {
                     {/* Centered Large High-Res Image */}
                     <div className="flex-1 w-full flex items-center justify-center p-2 sm:p-4 overflow-hidden" onClick={e => e.stopPropagation()}>
                       <img 
+                        loading="lazy" decoding="async" 
                         src={fullscreenSlipUrl} 
                         alt="Bank Slip Fullscreen" 
                         className="max-h-[86vh] max-w-[96vw] object-contain rounded-2xl shadow-[0_0_60px_rgba(0,0,0,0.9)] border border-white/10"
@@ -8266,7 +8307,7 @@ const handleOpenDuplicateModal = () => {
                           {(() => {
                             const currentSelectedPage = pages.find(p => p.id === selectedPage) || facebookPages.find(p => p.id === selectedPage);
                             return currentSelectedPage?.picture?.data?.url ? (
-                              <img src={currentSelectedPage.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border" alt="Page Logo" />
+                              <img loading="lazy" decoding="async" src={currentSelectedPage.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border" alt="Page Logo" />
                             ) : (
                               <div className="w-7 h-7 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs font-bold shrink-0">f</div>
                             );
@@ -8298,7 +8339,7 @@ const handleOpenDuplicateModal = () => {
                                   className={`p-2.5 rounded-lg flex items-center gap-3 cursor-pointer transition ${selectedPage === page.id ? 'bg-blue-600 text-white font-bold' : (theme === 'dark' ? 'hover:bg-[#1C2128]' : 'hover:bg-slate-100')}`}
                                 >
                                   {page.picture?.data?.url ? (
-                                    <img src={page.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200" alt="Page Logo" />
+                                    <img loading="lazy" decoding="async" src={page.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200" alt="Page Logo" />
                                   ) : (
                                     <div className="w-7 h-7 bg-[#1877F2] text-white rounded-full flex items-center justify-center text-xs font-bold shrink-0">f</div>
                                   )}
@@ -8319,7 +8360,7 @@ const handleOpenDuplicateModal = () => {
                                   className={`p-2.5 rounded-lg flex items-center gap-3 cursor-pointer transition ${selectedPage === page.id ? 'bg-blue-600 text-white font-bold' : (theme === 'dark' ? 'hover:bg-[#1C2128]' : 'hover:bg-slate-100')}`}
                                 >
                                   {page.picture?.data?.url ? (
-                                    <img src={page.picture.data.url} className="w-8 h-8 rounded-full object-cover shrink-0 border" alt="Logo" />
+                                    <img loading="lazy" decoding="async" src={page.picture.data.url} className="w-8 h-8 rounded-full object-cover shrink-0 border" alt="Logo" />
                                   ) : (
                                     <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs font-bold shrink-0">f</div>
                                   )}
@@ -8345,7 +8386,7 @@ const handleOpenDuplicateModal = () => {
                               ) : (
                                 <>
                                   {selectedPostData?.full_picture ? (
-                                    <img src={selectedPostData.full_picture} className="w-12 h-12 object-cover rounded-xl shrink-0 border" />
+                                    <img loading="lazy" decoding="async" src={selectedPostData.full_picture} className="w-12 h-12 object-cover rounded-xl shrink-0 border" />
                                   ) : (
                                     <div className="w-12 h-12 rounded-xl shrink-0 flex items-center justify-center text-[10px] border bg-slate-100 text-slate-400">No Img</div>
                                   )}
@@ -8514,7 +8555,7 @@ const handleOpenDuplicateModal = () => {
                             <div className={`w-[280px] shrink-0 rounded-2xl shadow border overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200 mx-auto ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700' : 'bg-white border-gray-200'}`}>
                               <div className="p-3.5 flex justify-between items-start">
                                 <div className="flex items-center gap-2.5">
-                                  {selectedPageData?.picture?.data?.url ? <img src={selectedPageData.picture.data.url} className={`w-9 h-9 rounded-full object-cover border ${theme === 'dark' ? 'border-slate-600' : 'border-gray-100'}`} /> : <div className="w-9 h-9 bg-gray-400 rounded-full"></div>}
+                                  {selectedPageData?.picture?.data?.url ? <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className={`w-9 h-9 rounded-full object-cover border ${theme === 'dark' ? 'border-slate-600' : 'border-gray-100'}`} /> : <div className="w-9 h-9 bg-gray-400 rounded-full"></div>}
                                   <div>
                                     <div className={`font-bold text-[13px] leading-tight ${theme === 'dark' ? 'text-white' : 'text-[#050505]'}`}>{selectedPageData?.name || "Page Name"}</div>
                                     <div className={`text-[11px] flex items-center gap-1 ${theme === 'dark' ? 'text-slate-400' : 'text-[#65676B]'}`}>Sponsored <span className="text-[5px]">●</span> 🌎</div>
@@ -8529,23 +8570,23 @@ const handleOpenDuplicateModal = () => {
                               {selectedPostData?.attachments?.data?.[0]?.subattachments?.data ? (
                                 <div className={`grid grid-cols-2 gap-0.5 w-full max-h-[280px] overflow-hidden relative ${theme === 'dark' ? 'bg-slate-800' : 'bg-gray-200'}`}>
                                   {selectedPostData.attachments.data[0].subattachments.data.slice(0, 3).map((sub: any, idx: number) => (
-                                    <img key={idx} src={sub.media?.image?.src || selectedPostData.full_picture} className="w-full h-[135px] object-cover" alt="Ad sub" />
+                                    <img loading="lazy" decoding="async" key={idx} src={sub.media?.image?.src || selectedPostData.full_picture} className="w-full h-[135px] object-cover" alt="Ad sub" />
                                   ))}
                                   {selectedPostData.attachments.data[0].subattachments.data.length > 3 ? (
                                     <div className="relative w-full h-[135px]">
-                                      <img src={selectedPostData.attachments.data[0].subattachments.data[3].media?.image?.src || selectedPostData.full_picture} className="w-full h-full object-cover brightness-75" alt="Ad extra" />
+                                      <img loading="lazy" decoding="async" src={selectedPostData.attachments.data[0].subattachments.data[3].media?.image?.src || selectedPostData.full_picture} className="w-full h-full object-cover brightness-75" alt="Ad extra" />
                                       <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-white font-bold text-xl">
                                         +{selectedPostData.attachments.data[0].subattachments.data.length - 3}
                                       </div>
                                     </div>
                                   ) : (
                                     selectedPostData.attachments.data[0].subattachments.data[2] && (
-                                      <img src={selectedPostData.attachments.data[0].subattachments.data[2].media?.image?.src} className="w-full h-[135px] object-cover" alt="Ad 3" />
+                                      <img loading="lazy" decoding="async" src={selectedPostData.attachments.data[0].subattachments.data[2].media?.image?.src} className="w-full h-[135px] object-cover" alt="Ad 3" />
                                     )
                                   )}
                                 </div>
                               ) : selectedPostData?.full_picture ? (
-                                <img src={selectedPostData.full_picture} className="w-full object-cover max-h-[300px]" alt="Ad single" />
+                                <img loading="lazy" decoding="async" src={selectedPostData.full_picture} className="w-full object-cover max-h-[300px]" alt="Ad single" />
                               ) : (
                                 <div className={`w-full h-[200px] flex items-center justify-center text-xs ${theme === 'dark' ? 'bg-[#0B0F17] text-slate-500' : 'bg-gray-100 text-gray-400'}`}>No Image</div>
                               )}
@@ -8581,13 +8622,13 @@ const handleOpenDuplicateModal = () => {
                             <div className={`w-[280px] shrink-0 rounded-2xl shadow border overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200 mx-auto ${theme === 'dark' ? 'bg-[#000000] border-slate-800' : 'bg-white border-gray-200'}`}>
                               <div className={`p-3.5 flex justify-between items-center border-b ${theme === 'dark' ? 'border-slate-800' : 'border-gray-100'}`}>
                                 <div className="flex items-center gap-2.5">
-                                  {selectedPageData?.picture?.data?.url ? <img src={selectedPageData.picture.data.url} className="w-7 h-7 rounded-full object-cover" /> : <div className="w-7 h-7 bg-gray-400 rounded-full"></div>}
+                                  {selectedPageData?.picture?.data?.url ? <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-7 h-7 rounded-full object-cover" /> : <div className="w-7 h-7 bg-gray-400 rounded-full"></div>}
                                   <span className={`font-bold text-[12px] ${theme === 'dark' ? 'text-white' : 'text-[#262626]'}`}>{selectedPageData?.name || "Page Name"}</span>
                                 </div>
                                 <span className={`text-[16px] font-bold ${theme === 'dark' ? 'text-white' : 'text-[#262626]'}`}>⋮</span>
                               </div>
                               {selectedPostData?.full_picture ? (
-                                <img src={selectedPostData.full_picture} className="w-full aspect-square object-cover" alt="Ad" />
+                                <img loading="lazy" decoding="async" src={selectedPostData.full_picture} className="w-full aspect-square object-cover" alt="Ad" />
                               ) : (
                                 <div className={`w-full aspect-square flex items-center justify-center text-xs ${theme === 'dark' ? 'bg-[#0B0F17] text-slate-500' : 'bg-gray-100 text-slate-400'}`}>No Image</div>
                               )}
@@ -8606,12 +8647,12 @@ const handleOpenDuplicateModal = () => {
                           {previewMode === "stories" && (
                             <div className="w-[240px] h-[426px] shrink-0 bg-black rounded-2xl shadow-lg border border-slate-700 overflow-hidden flex flex-col relative animate-in fade-in zoom-in-95 duration-200 mx-auto">
                                 {selectedPostData?.full_picture ? (
-                                  <img src={selectedPostData.full_picture} className="absolute inset-0 w-full h-full object-cover opacity-85" alt="Ad" />
+                                  <img loading="lazy" decoding="async" src={selectedPostData.full_picture} className="absolute inset-0 w-full h-full object-cover opacity-85" alt="Ad" />
                                 ) : (
                                   <div className="absolute inset-0 w-full h-full bg-slate-800 flex items-center justify-center text-slate-500 text-xs">No Image</div>
                                 )}
                                 <div className="absolute top-0 left-0 right-0 p-3.5 flex items-center gap-2.5 bg-gradient-to-b from-black/60 to-transparent">
-                                  {selectedPageData?.picture?.data?.url ? <img src={selectedPageData.picture.data.url} className="w-8 h-8 rounded-full object-cover border border-white/50" /> : <div className="w-8 h-8 bg-gray-400 rounded-full border border-white/50"></div>}
+                                  {selectedPageData?.picture?.data?.url ? <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-8 h-8 rounded-full object-cover border border-white/50" /> : <div className="w-8 h-8 bg-gray-400 rounded-full border border-white/50"></div>}
                                   <div className="text-white">
                                       <div className="font-bold text-[12px] shadow-sm">{selectedPageData?.name || "Page Name"}</div>
                                       <div className="text-[10px] font-medium opacity-80">Sponsored</div>
@@ -8637,7 +8678,7 @@ const handleOpenDuplicateModal = () => {
                                 </div>
                                 <div className="aspect-square w-full relative">
                                   {selectedPostData?.full_picture ? (
-                                      <img src={selectedPostData.full_picture} className="w-full h-full object-cover" alt="Ad" />
+                                      <img loading="lazy" decoding="async" src={selectedPostData.full_picture} className="w-full h-full object-cover" alt="Ad" />
                                   ) : (
                                       <div className={`w-full h-full flex items-center justify-center text-xs ${theme === 'dark' ? 'bg-[#0B0F17] text-slate-500' : 'bg-gray-100 text-slate-400'}`}>No Image</div>
                                   )}
@@ -8872,7 +8913,7 @@ const handleOpenDuplicateModal = () => {
                                   <td className="p-3 align-middle border-r border-slate-200 dark:border-slate-700">
                                     <div className="flex items-start gap-3">
                                       {post.full_picture ? (
-                                        <img src={post.full_picture} className="w-[50px] h-[50px] object-cover rounded shadow-sm shrink-0" alt="Thumbnail" />
+                                        <img loading="lazy" decoding="async" src={post.full_picture} className="w-[50px] h-[50px] object-cover rounded shadow-sm shrink-0" alt="Thumbnail" />
                                       ) : (
                                         <div className="w-[50px] h-[50px] bg-slate-200 rounded shrink-0 flex items-center justify-center text-[10px] text-slate-500">No Img</div>
                                       )}
@@ -10456,7 +10497,7 @@ const handleOpenDuplicateModal = () => {
                                         >
                                           <div className="w-10 h-10 rounded bg-slate-800 flex items-center justify-center text-white text-xs overflow-hidden shrink-0 shadow-xs border border-slate-300 dark:border-slate-600">
                                             {ad.creative?.thumbnail_url || ad.creative?.image_url ? (
-                                              <img src={ad.creative.thumbnail_url || ad.creative.image_url} className="w-full h-full object-cover" alt="Ad thumb" />
+                                              <img loading="lazy" decoding="async" src={ad.creative.thumbnail_url || ad.creative.image_url} className="w-full h-full object-cover" alt="Ad thumb" />
                                             ) : (
                                               '👟'
                                             )}
@@ -10532,7 +10573,7 @@ const handleOpenDuplicateModal = () => {
                                             <div className="p-3.5 flex justify-between items-start bg-white dark:bg-[#0D1117]">
                                               <div className="flex items-center gap-2.5">
                                                 {selectedPageData?.picture?.data?.url ? (
-                                                  <img src={selectedPageData.picture.data.url} className="w-9 h-9 rounded-full object-cover border border-slate-100 dark:border-slate-600" />
+                                                  <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-9 h-9 rounded-full object-cover border border-slate-100 dark:border-slate-600" />
                                                 ) : (
                                                   <div className="w-9 h-9 bg-gray-400 rounded-full flex items-center justify-center text-white font-bold">W</div>
                                                 )}
@@ -10605,32 +10646,32 @@ const handleOpenDuplicateModal = () => {
                                                     return <div className="w-full h-[200px] flex items-center justify-center text-xs text-slate-400">គ្មានរូបភាពបង្ហាញ</div>;
                                                 }
 
-                                                if (adImages.length === 1) return <img src={adImages[0]} className="w-full object-cover max-h-[300px]" alt="Ad Preview" />;
+                                                if (adImages.length === 1) return <img loading="lazy" decoding="async" src={adImages[0]} className="w-full object-cover max-h-[300px]" alt="Ad Preview" />;
                                                 
                                                 if (adImages.length === 2) return (
                                                     <div className="grid grid-cols-2 gap-0.5 w-full h-[300px]">
-                                                      <img src={adImages[0]} className="w-full h-full object-cover" alt="Img 1"/>
-                                                      <img src={adImages[1]} className="w-full h-full object-cover" alt="Img 2"/>
+                                                      <img loading="lazy" decoding="async" src={adImages[0]} className="w-full h-full object-cover" alt="Img 1"/>
+                                                      <img loading="lazy" decoding="async" src={adImages[1]} className="w-full h-full object-cover" alt="Img 2"/>
                                                     </div>
                                                 );
 
                                                 if (adImages.length === 3) return (
                                                     <div className="flex flex-col gap-0.5 w-full h-[300px]">
-                                                      <img src={adImages[0]} className="w-full h-[150px] object-cover" alt="Img 1" />
+                                                      <img loading="lazy" decoding="async" src={adImages[0]} className="w-full h-[150px] object-cover" alt="Img 1" />
                                                       <div className="grid grid-cols-2 gap-0.5 h-[148px]">
-                                                        <img src={adImages[1]} className="w-full h-full object-cover" alt="Img 2" />
-                                                        <img src={adImages[2]} className="w-full h-full object-cover" alt="Img 3" />
+                                                        <img loading="lazy" decoding="async" src={adImages[1]} className="w-full h-full object-cover" alt="Img 2" />
+                                                        <img loading="lazy" decoding="async" src={adImages[2]} className="w-full h-full object-cover" alt="Img 3" />
                                                       </div>
                                                     </div>
                                                 );
 
                                                 if (adImages.length >= 4) return (
                                                     <div className="grid grid-cols-2 gap-0.5 w-full h-[300px]">
-                                                      <img src={adImages[0]} className="w-full h-[149px] object-cover" alt="Img 1" />
-                                                      <img src={adImages[1]} className="w-full h-[149px] object-cover" alt="Img 2" />
-                                                      <img src={adImages[2]} className="w-full h-[149px] object-cover" alt="Img 3" />
+                                                      <img loading="lazy" decoding="async" src={adImages[0]} className="w-full h-[149px] object-cover" alt="Img 1" />
+                                                      <img loading="lazy" decoding="async" src={adImages[1]} className="w-full h-[149px] object-cover" alt="Img 2" />
+                                                      <img loading="lazy" decoding="async" src={adImages[2]} className="w-full h-[149px] object-cover" alt="Img 3" />
                                                       <div className="relative w-full h-[149px]">
-                                                        <img src={adImages[3]} className={`w-full h-full object-cover ${adImages.length > 4 ? 'brightness-[0.55]' : ''}`} alt="Img 4" />
+                                                        <img loading="lazy" decoding="async" src={adImages[3]} className={`w-full h-full object-cover ${adImages.length > 4 ? 'brightness-[0.55]' : ''}`} alt="Img 4" />
                                                         {adImages.length > 4 && (
                                                           <div className="absolute inset-0 flex items-center justify-center text-white font-bold text-3xl drop-shadow-lg">
                                                             +{adImages.length - 3}
@@ -11078,7 +11119,7 @@ const handleOpenDuplicateModal = () => {
                     <div className="px-3 py-2 border-b border-slate-100 flex justify-between items-center bg-white shadow-sm z-10">
                       <div className="flex items-center gap-2.5 min-w-0">
                          <div className="relative shrink-0">
-                           {selectedPageData?.picture?.data?.url ? <img src={selectedPageData.picture.data.url} className="w-8 h-8 rounded-full object-cover border border-slate-100" /> : <div className="w-8 h-8 bg-slate-200 rounded-full"></div>}
+                           {selectedPageData?.picture?.data?.url ? <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-8 h-8 rounded-full object-cover border border-slate-100" /> : <div className="w-8 h-8 bg-slate-200 rounded-full"></div>}
                            <div className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-[#31A24C] border-[1.5px] border-white rounded-full"></div>
                          </div>
                          <div className="flex flex-col min-w-0">
@@ -11103,7 +11144,7 @@ const handleOpenDuplicateModal = () => {
                       
                       {/* Greeting Message Bubble */}
                       <div className="flex items-end gap-2 mt-1">
-                         {selectedPageData?.picture?.data?.url ? <img src={selectedPageData.picture.data.url} className="w-6 h-6 rounded-full object-cover shrink-0" /> : <div className="w-6 h-6 bg-slate-200 rounded-full shrink-0"></div>}
+                         {selectedPageData?.picture?.data?.url ? <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-6 h-6 rounded-full object-cover shrink-0" /> : <div className="w-6 h-6 bg-slate-200 rounded-full shrink-0"></div>}
                          <div className="flex flex-col gap-1.5 max-w-[80%]">
                            <div className="bg-[#E4E6EB] text-[#050505] text-[13.5px] px-3.5 py-2.5 rounded-2xl rounded-bl-sm leading-[1.4] break-words whitespace-pre-wrap">
                               {msgGreeting ? (
@@ -11117,7 +11158,7 @@ const handleOpenDuplicateModal = () => {
                            {greetingType !== 'text' && greetingMediaUrl && (
                              <div className="rounded-xl overflow-hidden border border-[#CED0D4]">
                                {greetingType === 'image' ? (
-                                 <img src={greetingMediaUrl} alt="Media" className="w-full h-auto object-cover max-h-[160px]" />
+                                 <img loading="lazy" decoding="async" src={greetingMediaUrl} alt="Media" className="w-full h-auto object-cover max-h-[160px]" />
                                ) : (
                                  <video src={greetingMediaUrl} className="w-full h-auto object-cover max-h-[160px]" controls />
                                )}
@@ -11131,10 +11172,10 @@ const handleOpenDuplicateModal = () => {
                         <div className="mt-1 w-[85%] self-end bg-white border border-[#CED0D4] rounded-xl overflow-hidden shadow-sm relative group cursor-pointer">
                           <div className="h-[140px] flex w-full relative">
                             <div className="w-1/2 bg-black flex items-center justify-center overflow-hidden">
-                                <img src="https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=300&q=80" className="object-cover h-full w-full opacity-90" alt="Ad 1" />
+                                <img loading="lazy" decoding="async" src="https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=300&q=80" className="object-cover h-full w-full opacity-90" alt="Ad 1" />
                             </div>
                             <div className="w-1/2 bg-black flex items-center justify-center overflow-hidden border-l border-white/20">
-                                <img src="https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?w=300&q=80" className="object-cover h-full w-full opacity-90" alt="Ad 2" />
+                                <img loading="lazy" decoding="async" src="https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?w=300&q=80" className="object-cover h-full w-full opacity-90" alt="Ad 2" />
                             </div>
                             <div className="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 bg-white rounded-full shadow flex items-center justify-center">
                                <span className="text-[#050505] text-[10px] ml-0.5">▶</span>
@@ -11153,7 +11194,7 @@ const handleOpenDuplicateModal = () => {
                             <div className="bg-[#0084FF] text-white text-[13.5px] px-3.5 py-2.5 rounded-2xl rounded-br-sm max-w-[85%] break-words">{chat.text}</div>
                           ) : (
                             <div className="flex items-end gap-2.5">
-                              {selectedPageData?.picture?.data?.url ? <img src={selectedPageData.picture.data.url} className="w-6 h-6 rounded-full object-cover shrink-0" /> : <div className="w-6 h-6 bg-slate-200 rounded-full shrink-0"></div>}
+                              {selectedPageData?.picture?.data?.url ? <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-6 h-6 rounded-full object-cover shrink-0" /> : <div className="w-6 h-6 bg-slate-200 rounded-full shrink-0"></div>}
                               <div className="bg-[#E4E6EB] text-[#050505] text-[13.5px] px-3.5 py-2.5 rounded-2xl rounded-bl-sm max-w-[85%] break-words">{chat.text}</div>
                             </div>
                           )}
@@ -11242,7 +11283,7 @@ const handleOpenDuplicateModal = () => {
               {/* Profile Context */}
               <div className="flex items-center gap-3">
                 {selectedPageData?.picture?.data?.url ? (
-                  <img src={selectedPageData.picture.data.url} className="w-10 h-10 rounded-full object-cover border border-slate-200" alt="Page Profile" />
+                  <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-10 h-10 rounded-full object-cover border border-slate-200" alt="Page Profile" />
                 ) : (
                   <div className="w-10 h-10 bg-slate-200 rounded-full"></div>
                 )}
@@ -11269,7 +11310,7 @@ const handleOpenDuplicateModal = () => {
                   {selectedFile?.type.startsWith("video/") ? (
                     <video src={previewUrl} controls className="w-full max-h-[250px] object-contain rounded-md" />
                   ) : (
-                    <img src={previewUrl} alt="Preview" className="w-full max-h-[250px] object-contain rounded-md" />
+                    <img loading="lazy" decoding="async" src={previewUrl} alt="Preview" className="w-full max-h-[250px] object-contain rounded-md" />
                   )}
                   <button 
                     onClick={() => { setPreviewUrl(""); setSelectedFile(null); }} 
@@ -11283,7 +11324,7 @@ const handleOpenDuplicateModal = () => {
               {/* បង្ហាញរូបពី Link ប្រសិនបើមាន */}
               {!previewUrl && newPostImage && (
                 <div className="relative mt-2 border border-slate-200 rounded-lg p-1 bg-slate-50">
-                  <img src={newPostImage} alt="Preview Link" className="w-full max-h-[250px] object-contain rounded-md" />
+                  <img loading="lazy" decoding="async" src={newPostImage} alt="Preview Link" className="w-full max-h-[250px] object-contain rounded-md" />
                   <button 
                     onClick={() => setNewPostImage("")} 
                     className="absolute top-2 right-2 bg-white/90 hover:bg-white text-slate-700 rounded-full w-8 h-8 flex items-center justify-center font-bold shadow-md transition"
@@ -11607,7 +11648,7 @@ const handleOpenDuplicateModal = () => {
                   <div className="p-3.5 flex justify-between items-start">
                     <div className="flex items-center gap-2.5">
                       {selectedPageData?.picture?.data?.url ? (
-                        <img src={selectedPageData.picture.data.url} className="w-9 h-9 rounded-full object-cover border" alt="Page Logo" />
+                        <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-9 h-9 rounded-full object-cover border" alt="Page Logo" />
                       ) : (
                         <div className="w-9 h-9 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-xs">f</div>
                       )}
@@ -11634,22 +11675,22 @@ const handleOpenDuplicateModal = () => {
                       return (
                         <div className="grid grid-cols-2 gap-0.5 w-full max-h-[260px] overflow-hidden bg-slate-200 dark:bg-slate-800 relative">
                           {subAtts.slice(0, 3).map((sub: any, idx: number) => (
-                            <img key={idx} src={sub.media?.image?.src || matchedPost.full_picture} className="w-full h-[125px] object-cover" alt="Sub" />
+                            <img loading="lazy" decoding="async" key={idx} src={sub.media?.image?.src || matchedPost.full_picture} className="w-full h-[125px] object-cover" alt="Sub" />
                           ))}
                           {subAtts.length > 3 ? (
                             <div className="relative w-full h-[125px]">
-                              <img src={subAtts[3].media?.image?.src || matchedPost.full_picture} className="w-full h-full object-cover brightness-75" alt="Extra" />
+                              <img loading="lazy" decoding="async" src={subAtts[3].media?.image?.src || matchedPost.full_picture} className="w-full h-full object-cover brightness-75" alt="Extra" />
                               <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-white font-bold text-xl">
                                 +{subAtts.length - 3}
                               </div>
                             </div>
                           ) : (
-                            subAtts[2] && <img src={subAtts[2].media?.image?.src} className="w-full h-[125px] object-cover" alt="Img 3" />
+                            subAtts[2] && <img loading="lazy" decoding="async" src={subAtts[2].media?.image?.src} className="w-full h-[125px] object-cover" alt="Img 3" />
                           )}
                         </div>
                       );
                     } else if (matchedPost.full_picture) {
-                      return <img src={matchedPost.full_picture} className="w-full object-cover max-h-[260px]" alt="Full picture" />;
+                      return <img loading="lazy" decoding="async" src={matchedPost.full_picture} className="w-full object-cover max-h-[260px]" alt="Full picture" />;
                     } else {
                       return <div className="w-full h-[160px] bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs text-slate-400">No Image</div>;
                     }
@@ -12282,9 +12323,12 @@ const handleOpenDuplicateModal = () => {
                     }
 
                     for (const campaignId of selectedCampaigns) {
-                      const res = await authFetch(`/api/campaigns?id=${campaignId}&access_token=${token}`, {
+                      const res = await authFetch(`/api/campaigns?id=${campaignId}`, {
                         method: 'DELETE',
-                        headers: { 'Content-Type': 'application/json' }
+                        headers: {
+                          'Content-Type': 'application/json',
+                          'x-fb-access-token': token,
+                        }
                       });
                       const data = await res.json();
                       if (!data.success) {
@@ -12932,7 +12976,7 @@ const handleOpenDuplicateModal = () => {
                       {(() => {
                         const currentSelectedPage = pages.find(p => p.id === selectedPage) || facebookPages.find(p => p.id === selectedPage);
                         return currentSelectedPage?.picture?.data?.url ? (
-                          <img src={currentSelectedPage.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border" alt="Page Logo" />
+                          <img loading="lazy" decoding="async" src={currentSelectedPage.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border" alt="Page Logo" />
                         ) : (
                           <div className="w-7 h-7 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs font-bold shrink-0">f</div>
                         );
@@ -12964,7 +13008,7 @@ const handleOpenDuplicateModal = () => {
                               className={`p-2.5 rounded-lg flex items-center gap-3 cursor-pointer transition ${selectedPage === page.id ? 'bg-blue-600 text-white font-bold' : (theme === 'dark' ? 'hover:bg-[#1C2128]' : 'hover:bg-slate-100')}`}
                             >
                               {page.picture?.data?.url ? (
-                                <img src={page.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200" alt="Page Logo" />
+                                <img loading="lazy" decoding="async" src={page.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200" alt="Page Logo" />
                               ) : (
                                 <div className="w-7 h-7 bg-[#1877F2] text-white rounded-full flex items-center justify-center text-xs font-bold shrink-0">f</div>
                               )}
@@ -12985,7 +13029,7 @@ const handleOpenDuplicateModal = () => {
                               className={`p-2.5 rounded-lg flex items-center gap-3 cursor-pointer transition ${selectedPage === page.id ? 'bg-blue-600 text-white font-bold' : (theme === 'dark' ? 'hover:bg-[#1C2128]' : 'hover:bg-slate-100')}`}
                             >
                               {page.picture?.data?.url ? (
-                                <img src={page.picture.data.url} className="w-8 h-8 rounded-full object-cover shrink-0 border" alt="Logo" />
+                                <img loading="lazy" decoding="async" src={page.picture.data.url} className="w-8 h-8 rounded-full object-cover shrink-0 border" alt="Logo" />
                               ) : (
                                 <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs font-bold shrink-0">f</div>
                               )}
@@ -13018,7 +13062,7 @@ const handleOpenDuplicateModal = () => {
                             <>
                               {selectedPostData?.full_picture ? (
                                 <div className="relative shrink-0 group">
-                                  <img src={selectedPostData.full_picture} className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded-2xl border border-purple-500/30 shadow-md group-hover:scale-105 transition-transform" alt="Live Post" />
+                                  <img loading="lazy" decoding="async" src={selectedPostData.full_picture} className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded-2xl border border-purple-500/30 shadow-md group-hover:scale-105 transition-transform" alt="Live Post" />
                                   <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-xs text-[9px] font-mono text-purple-300">Live</span>
                                 </div>
                               ) : (
@@ -13232,7 +13276,7 @@ const handleOpenDuplicateModal = () => {
                 <div className={`p-3 rounded-2xl border flex items-center justify-between ${theme === 'dark' ? 'bg-[#1C2128] border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'}`}>
                   <div className="flex items-center gap-2.5 truncate">
                     {selectedPageData?.picture?.data?.url ? (
-                      <img src={selectedPageData.picture.data.url} className="w-7 h-7 rounded-full object-cover border" alt="Page Logo" />
+                      <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-7 h-7 rounded-full object-cover border" alt="Page Logo" />
                     ) : (
                       <div className="w-7 h-7 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-[11px]">f</div>
                     )}
@@ -13254,7 +13298,7 @@ const handleOpenDuplicateModal = () => {
                       const matchedPost = posts.find(p => p.id === duplicatePostId);
                       return matchedPost?.full_picture ? (
                         <div className="relative shrink-0 group">
-                          <img src={matchedPost.full_picture} className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded-2xl border border-purple-500/30 shadow-md group-hover:scale-105 transition-transform" alt="Live Post" />
+                          <img loading="lazy" decoding="async" src={matchedPost.full_picture} className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded-2xl border border-purple-500/30 shadow-md group-hover:scale-105 transition-transform" alt="Live Post" />
                           <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-xs text-[9px] font-mono text-purple-300">Live</span>
                         </div>
                       ) : (
@@ -13928,7 +13972,7 @@ const handleOpenDuplicateModal = () => {
                       {(() => {
                         const currentSelectedPage = pages.find(p => p.id === selectedPage) || facebookPages.find(p => p.id === selectedPage);
                         return currentSelectedPage?.picture?.data?.url ? (
-                          <img src={currentSelectedPage.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border" alt="Page Logo" />
+                          <img loading="lazy" decoding="async" src={currentSelectedPage.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border" alt="Page Logo" />
                         ) : (
                           <div className="w-7 h-7 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs font-bold shrink-0">f</div>
                         );
@@ -13957,7 +14001,7 @@ const handleOpenDuplicateModal = () => {
                             className={`p-2.5 rounded-lg flex items-center gap-3 cursor-pointer transition ${selectedPage === page.id ? 'bg-blue-600 text-white font-bold' : (theme === 'dark' ? 'hover:bg-[#1C2128]' : 'hover:bg-slate-100')}`}
                           >
                             {page.picture?.data?.url ? (
-                              <img src={page.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200" alt="Page Logo" />
+                              <img loading="lazy" decoding="async" src={page.picture.data.url} className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200" alt="Page Logo" />
                             ) : (
                               <div className="w-7 h-7 bg-[#1877F2] text-white rounded-full flex items-center justify-center text-xs font-bold shrink-0">f</div>
                             )}
@@ -13988,7 +14032,7 @@ const handleOpenDuplicateModal = () => {
                             <>
                               {selectedPostData?.full_picture ? (
                                 <div className="relative shrink-0 group">
-                                  <img src={selectedPostData.full_picture} className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded-2xl border border-blue-500/30 shadow-md group-hover:scale-105 transition-transform" alt="Live Post" />
+                                  <img loading="lazy" decoding="async" src={selectedPostData.full_picture} className="w-20 h-20 sm:w-24 sm:h-24 object-cover rounded-2xl border border-blue-500/30 shadow-md group-hover:scale-105 transition-transform" alt="Live Post" />
                                   <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-xs text-[9px] font-mono text-blue-300">Live</span>
                                 </div>
                               ) : (
