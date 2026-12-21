@@ -3288,6 +3288,7 @@ export default function Home() {
   const [clientFbLogos, setClientFbLogos] = useState<{ [key: string]: string }>({});
 
   // 🌟 មុខងារទាញយក ឬស្វែងរករូបភាព Logo / Profile Picture ពី Facebook សម្រាប់អតិថិជន
+  const attemptedFbLogoIdsRef = useRef<Set<string>>(new Set());
   const getClientFbPicture = (item: any): string | null => {
     if (!item) return null;
     if (clientFbLogos[item.id]) return clientFbLogos[item.id];
@@ -3383,9 +3384,18 @@ export default function Home() {
     const adminToken = localStorage.getItem('fb_user_token');
     if (adminToken) {
       clients.forEach(async (client) => {
-        if (client.page_id && (!newLogos[client.id] || newLogos[client.id].includes('graph.facebook.com'))) {
+        const pageId = client.page_id ? String(client.page_id) : '';
+        if (
+          pageId &&
+          !attemptedFbLogoIdsRef.current.has(pageId) &&
+          (!newLogos[client.id] || newLogos[client.id].includes('graph.facebook.com'))
+        ) {
+          attemptedFbLogoIdsRef.current.add(pageId);
           try {
-            const res = await fetch(`https://graph.facebook.com/v18.0/${client.page_id}?fields=picture{url}&access_token=${adminToken}`);
+            const res = await fetch(
+              `https://graph.facebook.com/v18.0/${encodeURIComponent(pageId)}?fields=picture{url}&access_token=${encodeURIComponent(adminToken)}`
+            );
+            if (!res.ok) return;
             const data = await res.json();
             if (data?.picture?.data?.url) {
               setClientFbLogos(prev => {
@@ -5330,7 +5340,7 @@ const handleOpenDuplicateModal = () => {
                     <div className="relative inline-block" title="User Profile">
                       <img 
                         loading="lazy" decoding="async" 
-                        src={userProfilePic || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&q=80"} 
+                        src={userProfilePic || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%232563eb'/%3E%3Ccircle cx='32' cy='25' r='11' fill='%23ffffff' fill-opacity='0.9'/%3E%3Cpath d='M14 56c2-11 10-17 18-17s16 6 18 17' fill='%23ffffff' fill-opacity='0.9'/%3E%3C/svg%3E"} 
                         alt="User Profile" 
                         className="w-7 h-7 rounded-full object-cover border-2 border-white dark:border-[#0D1117] shadow-xs" 
                       />
