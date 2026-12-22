@@ -3410,21 +3410,56 @@ export default function Home() {
     }
   }, [clients, pages]);
 
-  const handleQuickExtendClient = async (item: any, additionalDays: number = 30) => {
-    if (!confirm(`តើបងពិតជាចង់បន្តសុពលភាព +${additionalDays} ថ្ងៃជូន "${item.client_name}" មែនទេ?`)) return;
+  const [quickExtendTarget, setQuickExtendTarget] = useState<{ item: any; additionalDays: number } | null>(null);
+  const [quickExtendPassword, setQuickExtendPassword] = useState('');
+  const [quickExtendError, setQuickExtendError] = useState('');
+  const [quickExtendSubmitting, setQuickExtendSubmitting] = useState(false);
+
+  const handleQuickExtendClient = (item: any, additionalDays: number = 30) => {
+    setQuickExtendTarget({ item, additionalDays });
+    setQuickExtendPassword('');
+    setQuickExtendError('');
+    setQuickExtendSubmitting(false);
+  };
+
+  const handleConfirmQuickExtend = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!quickExtendTarget) return;
+    const { item, additionalDays } = quickExtendTarget;
+    if (!quickExtendPassword.trim()) {
+      setQuickExtendError('សូមបញ្ចូលលេខសម្ងាត់ Admin!');
+      return;
+    }
+
+    setQuickExtendSubmitting(true);
+    setQuickExtendError('');
     try {
       const res = await authFetch('/api/admin/clients', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: item.id, action: 'extend_client', additionalDays })
+        body: JSON.stringify({
+          id: item.id,
+          action: 'extend_client',
+          additionalDays,
+          adminPassword: quickExtendPassword
+        })
       });
       const json = await res.json();
-      if (!res.ok || !json.success) throw new Error(json.error || 'បរាជ័យ');
+      if (!res.ok || !json.success) {
+        setQuickExtendError(json.error || 'បរាជ័យក្នុងការផ្ទៀងផ្ទាត់');
+        setQuickExtendSubmitting(false);
+        return;
+      }
 
+      setQuickExtendTarget(null);
+      setQuickExtendPassword('');
+      setQuickExtendError('');
       showToast(`✅ បានបន្តសុពលភាព +${additionalDays} ថ្ងៃជូន ${item.client_name}!`, "success");
       fetchClients(false);
     } catch (err: any) {
-      alert("❌ បរាជ័យ: " + err.message);
+      setQuickExtendError(err.message || 'បរាជ័យ');
+    } finally {
+      setQuickExtendSubmitting(false);
     }
   };
 
@@ -14170,6 +14205,100 @@ const handleOpenDuplicateModal = () => {
         lang={lang}
       />
 
+
+      {/* 🔒 Admin Password Confirmation Modal for Quick Extend (+30 ថ្ងៃ) */}
+      {quickExtendTarget && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => {
+            if (!quickExtendSubmitting) {
+              setQuickExtendTarget(null);
+              setQuickExtendPassword('');
+              setQuickExtendError('');
+            }
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 ${
+              theme === 'dark'
+                ? 'bg-slate-900 border-slate-700 text-slate-100'
+                : 'bg-white border-slate-200 text-slate-800'
+            }`}
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center text-xl">
+                🔒
+              </div>
+              <div>
+                <h3 className="text-base font-bold">
+                  បញ្ជាក់លេខសម្ងាត់ Admin
+                </h3>
+                <p className="text-xs text-slate-400">
+                  បន្តសុពលភាព +{quickExtendTarget.additionalDays} ថ្ងៃជូន{' '}
+                  <span className="font-semibold text-emerald-500">
+                    {quickExtendTarget.item?.client_name || 'អតិថិជន'}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmQuickExtend} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5 text-slate-500 dark:text-slate-400">
+                  លេខសម្ងាត់ Admin (Admin Password)
+                </label>
+                <input
+                  type="password"
+                  autoFocus
+                  value={quickExtendPassword}
+                  onChange={(e) => {
+                    setQuickExtendPassword(e.target.value);
+                    if (quickExtendError) setQuickExtendError('');
+                  }}
+                  placeholder="បញ្ចូលលេខសម្ងាត់ Admin..."
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-emerald-500/50 ${
+                    theme === 'dark'
+                      ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
+                      : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'
+                  }`}
+                />
+                {quickExtendError && (
+                  <p className="mt-2 text-xs font-semibold text-rose-500">
+                    ❌ {quickExtendError}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={quickExtendSubmitting}
+                  onClick={() => {
+                    setQuickExtendTarget(null);
+                    setQuickExtendPassword('');
+                    setQuickExtendError('');
+                  }}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    theme === 'dark'
+                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  បោះបង់
+                </button>
+                <button
+                  type="submit"
+                  disabled={quickExtendSubmitting}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white transition shadow-sm cursor-pointer flex items-center gap-1.5"
+                >
+                  {quickExtendSubmitting ? 'កំពុងផ្ទៀងផ្ទាត់...' : `⚡ បញ្ជាក់ +${quickExtendTarget.additionalDays} ថ្ងៃ`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <RecoveryPasswordModal theme={theme} />
 

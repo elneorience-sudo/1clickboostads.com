@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireAdminUser } from '@/lib/auth-guard';
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 const SAFE_CLIENT_COLUMNS =
   'id, client_name, email, phone, package_name, start_date, expiry_date, amount, status, created_at, linked_fb_page, user_id, facebook_user_id, access_token, page_id, page_name, ad_account_id, billing_cycle, slip_status, slip_url, payment_history';
@@ -27,7 +31,7 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const { errorResponse } = await requireAdminUser(request);
+  const { user, errorResponse } = await requireAdminUser(request);
   if (errorResponse) return errorResponse;
 
   try {
@@ -39,6 +43,48 @@ export async function PATCH(request: Request) {
     }
 
     if (action === 'extend_client') {
+      const adminPassword = typeof body.adminPassword === 'string' ? body.adminPassword : '';
+      if (!adminPassword.trim()) {
+        return NextResponse.json(
+          { success: false, error: 'សូមបញ្ចូលលេខសម្ងាត់ Admin ដើម្បីបញ្ជាក់ការបន្តសុពលភាព' },
+          { status: 400 }
+        );
+      }
+
+      if (!user?.email) {
+        return NextResponse.json(
+          { success: false, error: 'រកមិនឃើញអ៊ីមែលគណនី Admin ទេ' },
+          { status: 401 }
+        );
+      }
+
+      // ផ្ទៀងផ្ទាត់លេខសម្ងាត់ Admin លើ Ephemeral Client ដាច់ដោយឡែក
+      const verifyClient = createClient(supabaseUrl, supabaseAnonKey, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+
+      const { data: verifyData, error: verifyError } = await verifyClient.auth.signInWithPassword({
+        email: user.email.trim().toLowerCase(),
+        password: adminPassword,
+      });
+
+      if (verifyData?.session?.access_token) {
+        await supabaseAdmin.auth.admin
+          .signOut(verifyData.session.access_token, 'local')
+          .catch(() => {});
+      }
+
+      if (verifyError || !verifyData?.user) {
+        return NextResponse.json(
+          { success: false, error: 'លេខសម្ងាត់ Admin មិនត្រឹមត្រូវទេ!' },
+          { status: 401 }
+        );
+      }
+
       const days = Math.max(1, Math.min(3650, Number(body.additionalDays) || 30));
       const { data: current, error: fetchErr } = await supabaseAdmin
         .from('customer_subscriptions')
