@@ -2293,6 +2293,8 @@ export default function Home() {
   // 🌟 State សម្រាប់ Enter Post ID
   const [isEnterPostIdModalOpen, setIsEnterPostIdModalOpen] = useState(false);
   const [manualPostId, setManualPostId] = useState("");
+  const [isFetchingManualPost, setIsFetchingManualPost] = useState(false);
+  const [manualPostError, setManualPostError] = useState("");
 
   // 🌟 State សម្រាប់ Real Switcher 
   const [previewMode, setPreviewMode] = useState("fb_feed");
@@ -2329,6 +2331,34 @@ export default function Home() {
   const [isFollowUpEnabled, setIsFollowUpEnabled] = useState(true);
   const [msgFollowUp, setMsgFollowUp] = useState("Hi Seng! We wanted to follow up. Do you have any questions?");
   const [msgTemplateName, setMsgTemplateName] = useState("Start conversations 08/29/26");
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  const [savedMsgTemplates, setSavedMsgTemplates] = useState<Array<{
+    id: string;
+    name: string;
+    greeting: string;
+    questions: Array<{ q: string; a: string }>;
+    creativeId?: string;
+    updatedAt: string;
+  }>>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("savedConversationTemplates");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("savedConversationTemplates", JSON.stringify(savedMsgTemplates));
+      } catch (e) {}
+    }
+  }, [savedMsgTemplates]);
 
   // 🌟 ធ្វើឱ្យប្រព័ន្ធចងចាំ Campaign ដែលបានជ្រើសរើស (Tick) ទោះ Refresh ក៏មិនបាត់
   const [selectedCampaigns, setSelectedCampaigns] = useState<string[]>(() => {
@@ -2475,16 +2505,94 @@ export default function Home() {
   const [adButtonText, setAdButtonText] = useState('Ask for availability');
   const [adAutoResponse, setAdAutoResponse] = useState("Thanks for your interest. We'll get back to you with availability of this product.");
 
-  // Update Function Save ឱ្យបាញ់ទិន្នន័យទៅបង្កើត Ad Creative API ផ្លូវការ
+  // 🌟 Save template ទុកក្នុង localStorage (Saved templates)
+  const upsertSavedConversationTemplate = (creativeId?: string) => {
+    const cleanName = (msgTemplateName || "").trim() || `Template ${new Date().toLocaleDateString()}`;
+    const cleanQuestions = msgQuestions.map((item) => ({ q: String(item.q || ""), a: String(item.a || "") }));
+    const templateId = editingTemplateId || `tpl_${Date.now()}`;
+    const nextEntry = {
+      id: templateId,
+      name: cleanName,
+      greeting: msgGreeting,
+      questions: cleanQuestions,
+      ...(creativeId ? { creativeId } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    setSavedMsgTemplates((prev) => {
+      const idx = prev.findIndex((t) => t.id === templateId);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = { ...copy[idx], ...nextEntry };
+        return copy;
+      }
+      return [nextEntry, ...prev];
+    });
+    setEditingTemplateId(templateId);
+    return nextEntry;
+  };
+
+  const handleOpenCreateTemplate = () => {
+    setEditingTemplateId(null);
+    setMsgTemplateName(`Template ${savedMsgTemplates.length + 1}`);
+    setMsgGreeting(lang === "kh" ? "សួស្តី! តើបងចង់សួរព័ត៌មានអំពីផលិតផលអ្វីដែរ?" : "Hi! How can we help you today?");
+    setMsgQuestions([
+      { q: lang === "kh" ? "តម្លៃប៉ុន្មាន?" : "How much does it cost?", a: "" },
+      { q: lang === "kh" ? "មានស្តុកអត់?" : "Is this available?", a: "" },
+      { q: lang === "kh" ? "សេវាដឹកជញ្ជូនប៉ុន្មាន?" : "How much is delivery?", a: "" },
+    ]);
+    setIsEditingConversations(true);
+  };
+
+  const handleApplySavedTemplate = (tpl: {
+    id: string;
+    name: string;
+    greeting: string;
+    questions: Array<{ q: string; a: string }>;
+  }) => {
+    setEditingTemplateId(tpl.id);
+    setMsgTemplateName(tpl.name);
+    setMsgGreeting(tpl.greeting);
+    setMsgQuestions(
+      Array.isArray(tpl.questions) && tpl.questions.length > 0
+        ? tpl.questions
+        : [{ q: "", a: "" }]
+    );
+    setTemplateTab("suggested");
+  };
+
+  const handleDeleteSavedTemplate = (id: string) => {
+    setSavedMsgTemplates((prev) => prev.filter((t) => t.id !== id));
+    if (editingTemplateId === id) setEditingTemplateId(null);
+  };
+
+  // Update Function Save ឱ្យប្រើ selectedAdAccount & selectedPage ពិត + Save ទុកក្នុង localStorage ជានិច្ច
   const handleSaveToFacebook = async () => {
     setIsSavingToFb(true);
     try {
+      // 1) Save locally first so user never loses their template
+      upsertSavedConversationTemplate();
+
+      const realAdAccountId = String(selectedAdAccount || "").replace(/^act_/, "").trim();
+      const realPageId = String(selectedPageData?.id || selectedPage || "").trim();
+
+      if (!realAdAccountId || !realPageId) {
+        alert(
+          lang === "kh"
+            ? "✅ បានរក្សាទុកក្នុង Saved templates រួចរាល់!\n⚠️ មិនទាន់បានបញ្ជូនទៅ Facebook ទេ ព្រោះបងមិនទាន់ជ្រើសរើស Ad Account ឬ Page។"
+            : "✅ Saved to Saved templates!\n⚠️ Skipped Facebook sync because Ad Account or Page is not selected."
+        );
+        setIsEditingConversations(false);
+        return;
+      }
+
       const res = await authFetch('/api/create-ad-creative', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          adAccountId: "123456789012345", // ⚠️ បញ្ចូលលេខ Ad Account ID របស់បងទីនេះ (កុំមានពាក្យ act_ ពីមុខ)
-          pageId: selectedPageData?.id || "YOUR_PAGE_ID_HERE",
+          adAccountId: realAdAccountId,
+          pageId: realPageId,
+          selectedPostId: selectedPost || "",
+          pageAccessToken: selectedPageData?.access_token || "",
           greeting: msgGreeting,
           questions: msgQuestions,
           includeAdImages: includeAdImages,
@@ -2492,16 +2600,33 @@ export default function Home() {
           adAutoResponse: adAutoResponse
         })
       });
-      
+
       const result = await res.json();
       if (result.success) {
-        alert("✅ " + result.message + "\nCreative ID: " + result.creative_id);
+        upsertSavedConversationTemplate(result.creative_id);
+        alert(
+          (lang === "kh"
+            ? "✅ បានរក្សាទុកក្នុង Saved templates និងបញ្ជូនទៅ Facebook ជោគជ័យ!\n"
+            : "✅ Saved locally & synced to Facebook Ads Manager!\n") +
+            (result.message ? result.message + "\n" : "") +
+            "Creative ID: " + result.creative_id
+        );
         setIsEditingConversations(false);
       } else {
-        alert("❌ បរាជ័យក្នុងការភ្ជាប់ទៅ Facebook: " + result.error);
+        alert(
+          lang === "kh"
+            ? `✅ បានរក្សាទុកក្នុង Saved templates ក្នុង browser រួចរាល់!\n⚠️ ប៉ុន្តែបញ្ជូនទៅ Facebook មិនជោគជ័យ៖ ${result.error || "Unknown error"}`
+            : `✅ Saved locally in Saved templates!\n⚠️ Facebook sync failed: ${result.error || "Unknown error"}`
+        );
+        setIsEditingConversations(false);
       }
     } catch (error) {
-      alert("❌ មានបញ្ហាប្រព័ន្ធពេលកំពុងភ្ជាប់។");
+      alert(
+        lang === "kh"
+          ? "✅ បានរក្សាទុកក្នុង Saved templates ក្នុង browser រួចរាល់!\n❌ មានបញ្ហាប្រព័ន្ធពេលភ្ជាប់ទៅ Facebook API។"
+          : "✅ Saved locally in Saved templates!\n❌ Network error syncing to Facebook API."
+      );
+      setIsEditingConversations(false);
     } finally {
       setIsSavingToFb(false);
     }
@@ -3190,34 +3315,58 @@ export default function Home() {
   };
 
   // 🌟 មុខងារ Submit Enter Post ID ថ្មី (ទាញយកទិន្នន័យមកបង្ហាញ Preview ភ្លាមៗ)
-  const handleEnterPostIdSubmit = async () => {
-    if (!manualPostId.trim()) return;
-    
+  const handleEnterPostIdSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setManualPostError("");
+
     const postId = manualPostId.trim();
+    if (!postId) {
+      setManualPostError(
+        lang === "kh"
+          ? "សូមបញ្ចូល Post ID ជាមុនសិន។ (Please enter a Post ID.)"
+          : "Please enter a Post ID. (សូមបញ្ចូល Post ID ជាមុនសិន។)"
+      );
+      return;
+    }
+
+    if (!postId.includes("_") && !selectedPage) {
+      setManualPostError(
+        lang === "kh"
+          ? "សូមជ្រើសរើស Facebook Page ជាមុនសិន ឬបញ្ចូលទម្រង់ PageID_PostID។"
+          : "Please select a Facebook Page first, or enter PageID_PostID."
+      );
+      return;
+    }
+
     const pageInfo = pages.find(p => p.id === selectedPage);
     const token = pageInfo?.access_token || localStorage.getItem('fb_user_token');
 
     if (!token) {
-      alert("⚠️ រកមិនឃើញ Token ទេ។ សូមភ្ជាប់ Facebook ម្តងទៀត!");
+      setManualPostError(
+        lang === "kh"
+          ? "រកមិនឃើញ Token ទេ។ សូមភ្ជាប់ Facebook ម្តងទៀត! (Missing Facebook token.)"
+          : "Facebook token not found. Please reconnect Facebook."
+      );
       return;
     }
 
+    setIsFetchingManualPost(true);
     try {
-      // ផ្លាស់ប្តូរប៊ូតុងទៅជាស្ថានភាព Loading អាចឱ្យអតិថិជនដឹងថាប្រព័ន្ធកំពុងធ្វើការ
-      alert("កំពុងទាញយកទិន្នន័យ Post ពី Facebook...");
-
       // Facebook Graph API ភាគច្រើនទាមទារទម្រង់ PageID_PostID សម្រាប់ការអាន
-      let validFetchId = postId;
-      if (!postId.includes('_')) {
-        validFetchId = `${selectedPage}_${postId}`;
-      }
+      const validFetchId = postId.includes("_") ? postId : `${selectedPage}_${postId}`;
 
       // ហៅទាញយកទិន្នន័យ Post ផ្ទាល់ពី Facebook
-      const res = await fetch(`https://graph.facebook.com/v18.0/${validFetchId}?fields=id,message,created_time,full_picture,status_type,attachments,reactions.limit(0).summary(true),comments.limit(0).summary(true),shares&access_token=${token}`);
+      const res = await fetch(
+        `https://graph.facebook.com/v18.0/${encodeURIComponent(validFetchId)}?fields=id,message,created_time,full_picture,status_type,attachments,reactions.limit(0).summary(true),comments.limit(0).summary(true),shares&access_token=${encodeURIComponent(token)}`
+      );
       const data = await res.json();
 
       if (data.error) {
-        alert(`❌ មិនអាចទាញយក Post នេះបានទេ៖\n${data.error.message}\n(សូមប្រាកដថា Post ID នេះពិតជារបស់ Page នេះមែន)`);
+        setManualPostError(
+          lang === "kh"
+            ? `មិនអាចទាញយក Post នេះបានទេ៖ ${data.error.message} (សូមប្រាកដថា Post ID នេះពិតជារបស់ Page នេះមែន)`
+            : `Unable to fetch this post: ${data.error.message} (Please verify this Post ID belongs to the selected Page.)`
+        );
         return;
       }
 
@@ -3238,10 +3387,16 @@ export default function Home() {
       saveParam("selectedPost", data.id, setSelectedPost);
       setIsEnterPostIdModalOpen(false);
       setManualPostId("");
-      
+      setManualPostError("");
     } catch (error) {
       console.error("Fetch Post Error:", error);
-      alert("❌ មានបញ្ហាតភ្ជាប់ទៅកាន់ Facebook Graph API!");
+      setManualPostError(
+        lang === "kh"
+          ? "មានបញ្ហាតភ្ជាប់ទៅកាន់ Facebook Graph API! សូមព្យាយាមម្តងទៀត។"
+          : "Network error connecting to Facebook Graph API. Please try again."
+      );
+    } finally {
+      setIsFetchingManualPost(false);
     }
   };
 
@@ -7611,7 +7766,7 @@ const handleOpenDuplicateModal = () => {
 
                     <div>
                       <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>{lang === 'kh' ? 'ឈ្មោះយុទ្ធនាការ' : 'Campaign Name'}</label>
-                      <input type="text" value={campaignName} onChange={(e) => saveParam("campaignName", e.target.value, setCampaignName)} className={`w-full border rounded-xl p-3 outline-none focus:border-blue-500 font-semibold ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} />
+                      <input id="boost-field-campaign-name" type="text" value={campaignName} onChange={(e) => saveParam("campaignName", e.target.value, setCampaignName)} className={`w-full border rounded-xl p-3 outline-none focus:border-blue-500 font-semibold ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} />
                     </div>
                     
                     {showAdvancedSettings && (
@@ -7656,7 +7811,7 @@ const handleOpenDuplicateModal = () => {
                         </div>
                         <div className="flex-1 relative min-w-0">
                           <span className="absolute left-3.5 top-3 font-bold text-slate-500">$</span>
-                          <input type="number" min="1" step="0.5" value={budget} onChange={(e) => saveParam("budget", e.target.value, setBudget)} className={`w-full border rounded-xl p-3 pl-8 text-sm outline-none font-bold focus:border-blue-500 ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`} />
+                          <input id="boost-field-budget" type="number" min="1" step="0.5" value={budget} onChange={(e) => saveParam("budget", e.target.value, setBudget)} className={`w-full border rounded-xl p-3 pl-8 text-sm outline-none font-bold focus:border-blue-500 ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`} />
                         </div>
                       </div>
 
@@ -7977,7 +8132,7 @@ const handleOpenDuplicateModal = () => {
                     <div className="flex gap-4 flex-col sm:flex-row">
                       <div className="flex-1 min-w-0">
                         <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Locations</label>
-                        <select value={location} onChange={(e) => saveParam("location", e.target.value, setLocation)} className={`w-full border rounded-xl p-3 outline-none text-sm font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}>
+                        <select id="boost-field-location" value={location} onChange={(e) => saveParam("location", e.target.value, setLocation)} className={`w-full border rounded-xl p-3 outline-none text-sm font-medium ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}>
                           <option value="CAMBODIA">📍 ទូទាំងប្រទេសកម្ពុជា</option>
                           <option value="PHNOM_PENH">🏙️ រាជធានីភ្នំពេញ</option>
                           <option value="SIEM_REAP">🏛️ ខេត្តសៀមរាប</option>
@@ -8019,7 +8174,7 @@ const handleOpenDuplicateModal = () => {
                     <div>
                       <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Age</label>
                       <div className="flex items-center gap-3">
-                        <input type="number" min="13" max="65" value={ageMin} onChange={(e) => saveParam("ageMin", e.target.value, setAgeMin)} className={`w-full border rounded-xl p-3 outline-none text-center ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`} />
+                        <input id="boost-field-age" type="number" min="13" max="65" value={ageMin} onChange={(e) => saveParam("ageMin", e.target.value, setAgeMin)} className={`w-full border rounded-xl p-3 outline-none text-center ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`} />
                         <span className="text-slate-400 font-bold">-</span>
                         <input type="number" min="13" max="65" value={ageMax} onChange={(e) => saveParam("ageMax", e.target.value, setAgeMax)} className={`w-full border rounded-xl p-3 outline-none text-center ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`} />
                       </div>
@@ -8029,7 +8184,8 @@ const handleOpenDuplicateModal = () => {
                       <label className={`block text-sm font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>Detailed Targeting (Interests)</label>
                       
                       <div className="flex gap-2 flex-wrap sm:flex-nowrap">
-                        <input 
+                        <input
+                          id="boost-field-targeting"
                           type="text"
                           value={interestQuery}
                           onChange={(e) => {
@@ -8085,7 +8241,7 @@ const handleOpenDuplicateModal = () => {
                       {/* Placements Dropdown Header ជាមួយនឹង Smart Presets ធំជាងមុន */}
                       <div className={`p-3.5 border-b flex flex-wrap justify-between items-center select-none transition-colors gap-3 ${theme === 'dark' ? 'bg-[#1C2128] border-slate-700 text-white' : 'bg-slate-100 border-slate-200 text-slate-800'}`}>
                         
-                        <div onClick={() => setShowPlacementsSection(!showPlacementsSection)} className="flex items-center gap-2 cursor-pointer">
+                        <div id="boost-field-placement" onClick={() => setShowPlacementsSection(!showPlacementsSection)} className="flex items-center gap-2 cursor-pointer">
                           <label className="block text-[14px] font-extrabold cursor-pointer tracking-wide">
                             📍 Placements
                           </label>
@@ -8439,7 +8595,7 @@ const handleOpenDuplicateModal = () => {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-3 mb-2">
-                            <button type="button" onClick={() => { setPostSelectionContext('create'); setIsPostMenuOpen(true); }} className="flex-1 btn-futuristic btn-shimmer rounded-xl py-3 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-md">
+                            <button id="boost-field-post" type="button" onClick={() => { setPostSelectionContext('create'); setIsPostMenuOpen(true); }} className="flex-1 btn-futuristic btn-shimmer rounded-xl py-3 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-md">
                               <span className="relative z-10 flex items-center gap-2">
                                 <span className="text-lg leading-none mb-0.5">📄</span> <span>{lang === 'kh' ? 'ជ្រើសរើសផុស' : 'Select Post'}</span>
                               </span>
@@ -8456,7 +8612,7 @@ const handleOpenDuplicateModal = () => {
                     {/* Call to Action */}
                     <div>
                       <label className={`block text-[13px] font-bold mb-1.5 flex items-center gap-1 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>Call to action</label>
-                      <select value={normalizeCallToAction(callToAction)} onChange={(e) => saveParam("callToAction", e.target.value, setCallToAction)} className={`w-full border rounded-xl p-3 text-[14px] font-medium outline-none focus:border-[#1877F2] focus:ring-1 focus:ring-[#1877F2] shadow-sm cursor-pointer ${theme === 'dark' ? 'bg-[#0D1117] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
+                      <select id="boost-field-cta" value={normalizeCallToAction(callToAction)} onChange={(e) => saveParam("callToAction", e.target.value, setCallToAction)} className={`w-full border rounded-xl p-3 text-[14px] font-medium outline-none focus:border-[#1877F2] focus:ring-1 focus:ring-[#1877F2] shadow-sm cursor-pointer ${theme === 'dark' ? 'bg-[#0D1117] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-800'}`}>
                         <option value="SEND_MESSAGE">Send message</option>
                         <option value="LEARN_MORE">Learn more</option>
                         <option value="SHOP_NOW">Shop now</option>
@@ -8498,29 +8654,104 @@ const handleOpenDuplicateModal = () => {
                       {showConversationSection && (
                         <div className="p-5 border-t border-slate-200 dark:border-slate-700 animate-in fade-in duration-200 space-y-4">
                           
-                          <div className="flex gap-2 mb-4">
-                            <button type="button" onClick={() => setTemplateTab("suggested")} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition ${templateTab === "suggested" ? (theme === 'dark' ? 'bg-blue-900/50 text-blue-400' : 'bg-blue-50 text-[#1877F2]') : (theme === 'dark' ? 'text-slate-400 hover:bg-[#1C2128]' : 'text-slate-600 hover:bg-slate-100')}`}>Suggested template</button>
-                            <button type="button" onClick={() => setTemplateTab("saved")} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition ${templateTab === "saved" ? (theme === 'dark' ? 'bg-blue-900/50 text-blue-400' : 'bg-blue-50 text-[#1877F2]') : (theme === 'dark' ? 'text-slate-400 hover:bg-[#1C2128]' : 'text-slate-600 hover:bg-slate-100')}`}>Saved templates</button>
-                          </div>
-
-                          <div className={`border rounded-xl p-5 mb-4 shadow-sm min-w-0 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                            <div className={`font-bold text-sm mb-1.5 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>Greeting</div>
-                            <div className={`text-[13px] mb-4 break-words whitespace-normal ${theme === 'dark' ? 'text-slate-400' : 'text-slate-700'}`}>{msgGreeting}</div>
-
-                            <div className={`font-bold text-sm mb-1.5 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>Questions and responses</div>
-                            <div className={`text-[13px] flex flex-col gap-1.5 mb-4 break-words whitespace-normal ${theme === 'dark' ? 'text-slate-400' : 'text-slate-700'}`}>
-                              {msgQuestions.filter(q => q.q.trim() !== "").map((item, idx) => (
-                                <div key={idx}>{idx + 1}. {item.q}</div>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="flex gap-3">
-                            <button type="button" onClick={() => setIsEditingConversations(true)} className={`border rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2 transition cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-[#4E4F50]' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
-                              <span>✎</span> Edit
+                          <div className="flex gap-2 mb-4 flex-wrap">
+                            <button type="button" onClick={() => setTemplateTab("suggested")} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition cursor-pointer ${templateTab === "suggested" ? (theme === 'dark' ? 'bg-blue-900/50 text-blue-400' : 'bg-blue-50 text-[#1877F2]') : (theme === 'dark' ? 'text-slate-400 hover:bg-[#1C2128]' : 'text-slate-600 hover:bg-slate-100')}`}>
+                              {lang === 'kh' ? 'គំរូណែនាំ (Suggested)' : 'Suggested template'}
                             </button>
-                            <button type="button" className={`border rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2 transition cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-[#4E4F50]' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
-                              <span>+</span> Create template
+                            <button type="button" onClick={() => setTemplateTab("saved")} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition cursor-pointer flex items-center gap-1.5 ${templateTab === "saved" ? (theme === 'dark' ? 'bg-blue-900/50 text-blue-400' : 'bg-blue-50 text-[#1877F2]') : (theme === 'dark' ? 'text-slate-400 hover:bg-[#1C2128]' : 'text-slate-600 hover:bg-slate-100')}`}>
+                              <span>{lang === 'kh' ? 'គំរូបានរក្សាទុក (Saved)' : 'Saved templates'}</span>
+                              <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${templateTab === 'saved' ? 'bg-[#1877F2] text-white' : (theme === 'dark' ? 'bg-slate-700 text-slate-300' : 'bg-slate-200 text-slate-600')}`}>
+                                {savedMsgTemplates.length}
+                              </span>
+                            </button>
+                          </div>
+
+                          {templateTab === "suggested" ? (
+                            <div className={`border rounded-xl p-5 mb-4 shadow-sm min-w-0 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                              <div className={`font-bold text-sm mb-1.5 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>Greeting</div>
+                              <div className={`text-[13px] mb-4 break-words whitespace-normal ${theme === 'dark' ? 'text-slate-400' : 'text-slate-700'}`}>{msgGreeting}</div>
+
+                              <div className={`font-bold text-sm mb-1.5 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>Questions and responses</div>
+                              <div className={`text-[13px] flex flex-col gap-1.5 mb-2 break-words whitespace-normal ${theme === 'dark' ? 'text-slate-400' : 'text-slate-700'}`}>
+                                {msgQuestions.filter(q => q.q.trim() !== "").map((item, idx) => (
+                                  <div key={idx}>{idx + 1}. {item.q}</div>
+                                ))}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className={`border rounded-xl p-4 mb-4 shadow-sm min-w-0 space-y-2.5 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                              {savedMsgTemplates.length === 0 ? (
+                                <div className={`text-center py-6 text-[13px] ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  {lang === 'kh'
+                                    ? 'មិនទាន់មានគំរូរក្សាទុកទេ — ចុច "+ Create template" ដើម្បីបង្កើតថ្មី។'
+                                    : 'No saved templates yet — click "+ Create template" to create one.'}
+                                </div>
+                              ) : (
+                                savedMsgTemplates.map((tpl) => (
+                                  <div
+                                    key={tpl.id}
+                                    className={`p-3 rounded-xl border flex flex-col gap-2 ${
+                                      editingTemplateId === tpl.id
+                                        ? (theme === 'dark' ? 'border-blue-500 bg-blue-950/20' : 'border-[#1877F2] bg-blue-50/60')
+                                        : (theme === 'dark' ? 'border-slate-700 bg-[#1C2128]' : 'border-slate-200 bg-white')
+                                    }`}
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <div className={`font-bold text-[13px] truncate ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
+                                          {tpl.name}
+                                          {tpl.creativeId && (
+                                            <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                              FB Synced
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className={`text-[12px] truncate ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
+                                          {tpl.greeting}
+                                        </div>
+                                        <div className={`text-[11px] mt-0.5 ${theme === 'dark' ? 'text-slate-500' : 'text-slate-400'}`}>
+                                          {tpl.questions.filter((q) => q.q.trim() !== "").length} {lang === 'kh' ? 'សំណួរ' : 'questions'}
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleApplySavedTemplate(tpl)}
+                                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1877F2] hover:bg-[#166FE5] text-white cursor-pointer transition"
+                                        >
+                                          {lang === 'kh' ? 'ប្រើ' : 'Use'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            handleApplySavedTemplate(tpl);
+                                            setIsEditingConversations(true);
+                                          }}
+                                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition border ${theme === 'dark' ? 'border-slate-600 text-slate-200 hover:bg-slate-700' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+                                        >
+                                          ✎
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteSavedTemplate(tpl.id)}
+                                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 dark:text-rose-300 cursor-pointer transition"
+                                        >
+                                          🗑
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                          )}
+
+                          <div className="flex gap-3 flex-wrap">
+                            <button type="button" onClick={() => setIsEditingConversations(true)} className={`border rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2 transition cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-[#4E4F50]' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
+                              <span>✎</span> {lang === 'kh' ? 'កែប្រែ (Edit)' : 'Edit'}
+                            </button>
+                            <button type="button" onClick={handleOpenCreateTemplate} className={`border rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2 transition cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-[#4E4F50]' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
+                              <span>+</span> {lang === 'kh' ? 'បង្កើតគំរូថ្មី (Create template)' : 'Create template'}
                             </button>
                           </div>
 
@@ -8686,20 +8917,50 @@ const handleOpenDuplicateModal = () => {
                       ? "bg-amber-500"
                       : "bg-rose-500";
 
+                    const jumpToMissingField = (key: string) => {
+                      const targetMap: Record<string, string> = {
+                        account_page: "boost-field-campaign-name",
+                        post: "boost-field-post",
+                        campaign_name: "boost-field-campaign-name",
+                        budget: "boost-field-budget",
+                        location: "boost-field-location",
+                        age: "boost-field-age",
+                        targeting: "boost-field-targeting",
+                        cta_msg: "boost-field-cta",
+                        placement: "boost-field-placement",
+                      };
+
+                      if (key === "placement") setShowPlacementsSection(true);
+                      if (key === "cta_msg" && conversionLocation === "MESSAGES") setShowConversationSection(true);
+
+                      const targetId = targetMap[key];
+                      if (!targetId) return;
+
+                      window.setTimeout(() => {
+                        const el = document.getElementById(targetId);
+                        if (!el) return;
+                        el.scrollIntoView({ behavior: "smooth", block: "center" });
+                        if (typeof (el as HTMLElement).focus === "function") {
+                          try {
+                            (el as HTMLElement).focus({ preventScroll: true });
+                          } catch {}
+                        }
+                        el.classList.add("ring-4", "ring-[#1877F2]/50", "transition-shadow");
+                        window.setTimeout(() => {
+                          el.classList.remove("ring-4", "ring-[#1877F2]/50");
+                        }, 1600);
+                      }, 80);
+                    };
+
                     return (
                       <div className={`border rounded-2xl w-full shadow-sm overflow-hidden transition-colors ${cardTone}`}>
-                        <button
-                          type="button"
-                          onClick={() => setShowScoreDetails((prev) => !prev)}
-                          className="w-full p-4 flex items-center gap-3 text-left cursor-pointer hover:opacity-95 transition"
-                        >
+                        <div className="w-full p-4 flex items-center gap-3 text-left">
                           <div className={`w-11 h-11 shrink-0 rounded-full bg-white border-[3px] ${ringColor} flex items-center justify-center text-[13px] font-extrabold text-[#050505] shadow-sm`}>
                             {totalScore}
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className={`font-bold text-[14px] flex items-center gap-1.5 ${theme === "dark" ? "text-white" : "text-[#050505]"}`}>
                               <span>{lang === "kh" ? "ពិន្ទុយុទ្ធនាការ (Campaign Score)" : "Campaign Score"}</span>
-                              <span className="text-[12px] opacity-75">ⓘ</span>
                             </div>
                             <div className={`text-[12px] leading-snug ${theme === "dark" ? "text-slate-300" : "text-[#4B4F56]"}`}>
                               {isComplete
@@ -8707,60 +8968,50 @@ const handleOpenDuplicateModal = () => {
                                   ? "ល្អឥតខ្ចោះ! បងបានបំពេញគ្រប់លក្ខខណ្ឌ 100% ហើយ។"
                                   : "You're using our recommended setup (100% complete)."
                                 : lang === "kh"
-                                ? `នៅខ្វះ ${missingChecks.length} លក្ខខណ្ឌទៀត — ចុចមើលដើម្បីឡើងដល់ 100%`
-                                : `${missingChecks.length} item${missingChecks.length > 1 ? "s" : ""} missing — click to see what to complete`}
+                                ? `ចុចលើចំណុចខាងក្រោមដើម្បីទៅបំពេញឱ្យដល់ 100%`
+                                : `Click any missing item below to jump right to it`}
                             </div>
                           </div>
-                          <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0 ${theme === "dark" ? "bg-white/10 text-white" : "bg-white/80 text-slate-700 border border-slate-200"}`}>
-                            {showScoreDetails ? "▲" : "▼"}
-                          </span>
-                        </button>
+                        </div>
 
                         {/* Progress Bar */}
-                        <div className={`px-4 pb-3 ${showScoreDetails ? "" : ""}`}>
+                        <div className="px-4 pb-3">
                           <div className={`w-full h-1.5 rounded-full overflow-hidden ${theme === "dark" ? "bg-slate-700" : "bg-white/90"}`}>
                             <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${totalScore}%` }} />
                           </div>
                         </div>
 
-                        {/* Missing Summary / Full Bilingual Checklist */}
-                        {(showScoreDetails || !isComplete) && (
-                          <div className={`border-t px-4 py-3 flex flex-col gap-2 text-[12px] ${theme === "dark" ? "border-white/10 bg-[#0D1117]/60" : "border-black/5 bg-white/70"}`}>
-                            {(showScoreDetails ? scoreChecks : missingChecks.slice(0, 3)).map((item) => (
-                              <div key={item.key} className="flex items-start justify-between gap-2">
-                                <div className="flex items-start gap-2 min-w-0">
-                                  <span className="shrink-0 mt-0.5">{item.ok ? "✅" : "⚠️"}</span>
-                                  <div className="min-w-0">
-                                    <div className={`font-semibold leading-snug ${item.ok ? (theme === "dark" ? "text-emerald-300" : "text-emerald-700") : theme === "dark" ? "text-white" : "text-slate-800"}`}>
-                                      {lang === "kh" ? item.kh : item.en}
-                                      <span className={`ml-1 font-normal text-[11px] ${theme === "dark" ? "text-slate-400" : "text-slate-500"}`}>
-                                        ({lang === "kh" ? item.en : item.kh})
-                                      </span>
-                                    </div>
-                                    {!item.ok && (
-                                      <div className={`text-[11px] ${theme === "dark" ? "text-amber-300/90" : "text-amber-700"}`}>
-                                        {lang === "kh" ? item.hintKh : item.hintEn} — {lang === "kh" ? item.hintEn : item.hintKh}
-                                      </div>
-                                    )}
+                        {/* Only show missing items (no point numbers, click to scroll & focus) */}
+                        {!isComplete && (
+                          <div className={`border-t px-3 py-2.5 flex flex-col gap-1.5 text-[12px] ${theme === "dark" ? "border-white/10 bg-[#0D1117]/60" : "border-black/5 bg-white/75"}`}>
+                            {missingChecks.map((item) => (
+                              <button
+                                key={item.key}
+                                type="button"
+                                onClick={() => jumpToMissingField(item.key)}
+                                className={`w-full text-left flex items-start gap-2 rounded-xl px-2.5 py-2 cursor-pointer transition group ${
+                                  theme === "dark"
+                                    ? "hover:bg-white/10"
+                                    : "hover:bg-amber-100/70"
+                                }`}
+                              >
+                                <span className="shrink-0 mt-0.5">⚠️</span>
+                                <div className="min-w-0 flex-1">
+                                  <div className={`font-semibold leading-snug group-hover:underline ${theme === "dark" ? "text-white" : "text-slate-800"}`}>
+                                    {lang === "kh" ? item.kh : item.en}
+                                    <span className={`ml-1 font-normal text-[11px] ${theme === "dark" ? "text-slate-400" : "text-slate-500"}`}>
+                                      ({lang === "kh" ? item.en : item.kh})
+                                    </span>
+                                  </div>
+                                  <div className={`text-[11px] ${theme === "dark" ? "text-amber-300/90" : "text-amber-700"}`}>
+                                    {lang === "kh" ? item.hintKh : item.hintEn}
                                   </div>
                                 </div>
-                                <span className={`shrink-0 font-bold text-[11px] px-1.5 py-0.5 rounded ${item.ok ? (theme === "dark" ? "bg-emerald-900/50 text-emerald-300" : "bg-emerald-100 text-emerald-700") : theme === "dark" ? "bg-amber-900/40 text-amber-300" : "bg-amber-100 text-amber-700"}`}>
-                                  {item.ok ? `+${item.points}` : `-${item.points}`}
+                                <span className={`shrink-0 self-center text-[12px] opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition ${theme === "dark" ? "text-slate-200" : "text-slate-700"}`}>
+                                  →
                                 </span>
-                              </div>
-                            ))}
-
-                            {!showScoreDetails && missingChecks.length > 3 && (
-                              <button
-                                type="button"
-                                onClick={() => setShowScoreDetails(true)}
-                                className="text-left text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer pt-0.5"
-                              >
-                                {lang === "kh"
-                                  ? `មើលលក្ខខណ្ឌទាំងអស់ (${missingChecks.length} ខ្វះ) / Show all checks`
-                                  : `Show all checks (${missingChecks.length} missing)`}
                               </button>
-                            )}
+                            ))}
                           </div>
                         )}
                       </div>
@@ -13406,29 +13657,101 @@ const handleOpenDuplicateModal = () => {
                   {showConversationSection && (
                     <div className="p-5 border-t border-slate-200 dark:border-slate-700 animate-in fade-in duration-200 space-y-4">
                       
-                      <div className="flex gap-2 mb-4">
-                        <button type="button" onClick={() => setTemplateTab("suggested")} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition ${templateTab === "suggested" ? (theme === 'dark' ? 'bg-blue-900/50 text-blue-400' : 'bg-blue-50 text-[#1877F2]') : (theme === 'dark' ? 'text-slate-400 hover:bg-[#1C2128]' : 'text-slate-600 hover:bg-slate-100')}`}>Suggested template</button>
-                        <button type="button" onClick={() => setTemplateTab("saved")} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition ${templateTab === "saved" ? (theme === 'dark' ? 'bg-blue-900/50 text-blue-400' : 'bg-blue-50 text-[#1877F2]') : (theme === 'dark' ? 'text-slate-400 hover:bg-[#1C2128]' : 'text-slate-600 hover:bg-slate-100')}`}>Saved templates</button>
-                      </div>
-
-                      <div className={`border rounded-xl p-5 mb-4 shadow-sm min-w-0 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                        <div className={`font-bold text-sm mb-1.5 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>Greeting</div>
-                        <div className={`text-[13px] mb-4 break-words whitespace-normal ${theme === 'dark' ? 'text-slate-400' : 'text-slate-700'}`}>{msgGreeting}</div>
-
-                        <div className={`font-bold text-sm mb-1.5 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>Questions and responses</div>
-                        <div className={`text-[13px] flex flex-col gap-1.5 mb-4 break-words whitespace-normal ${theme === 'dark' ? 'text-slate-400' : 'text-slate-700'}`}>
-                          {msgQuestions.filter(q => q.q.trim() !== "").map((item, idx) => (
-                            <div key={idx}>{idx + 1}. {item.q}</div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3">
-                        <button type="button" onClick={() => setIsEditingConversations(true)} className={`border rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2 transition cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-[#4E4F50]' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
-                          <span>✎</span> Edit
+                      <div className="flex gap-2 mb-4 flex-wrap">
+                        <button type="button" onClick={() => setTemplateTab("suggested")} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition cursor-pointer ${templateTab === "suggested" ? (theme === 'dark' ? 'bg-blue-900/50 text-blue-400' : 'bg-blue-50 text-[#1877F2]') : (theme === 'dark' ? 'text-slate-400 hover:bg-[#1C2128]' : 'text-slate-600 hover:bg-slate-100')}`}>
+                          {lang === 'kh' ? 'គំរូណែនាំ (Suggested)' : 'Suggested template'}
                         </button>
-                        <button type="button" className={`border rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2 transition cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-[#4E4F50]' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
-                          <span>+</span> Create template
+                        <button type="button" onClick={() => setTemplateTab("saved")} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition cursor-pointer flex items-center gap-1.5 ${templateTab === "saved" ? (theme === 'dark' ? 'bg-blue-900/50 text-blue-400' : 'bg-blue-50 text-[#1877F2]') : (theme === 'dark' ? 'text-slate-400 hover:bg-[#1C2128]' : 'text-slate-600 hover:bg-slate-100')}`}>
+                          <span>{lang === 'kh' ? 'គំរូបានរក្សាទុក (Saved)' : 'Saved templates'}</span>
+                          <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${templateTab === 'saved' ? 'bg-[#1877F2] text-white' : (theme === 'dark' ? 'bg-slate-700 text-slate-300' : 'bg-slate-200 text-slate-600')}`}>
+                            {savedMsgTemplates.length}
+                          </span>
+                        </button>
+                      </div>
+
+                      {templateTab === "suggested" ? (
+                        <div className={`border rounded-xl p-5 mb-4 shadow-sm min-w-0 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className={`font-bold text-sm mb-1.5 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>Greeting</div>
+                          <div className={`text-[13px] mb-4 break-words whitespace-normal ${theme === 'dark' ? 'text-slate-400' : 'text-slate-700'}`}>{msgGreeting}</div>
+
+                          <div className={`font-bold text-sm mb-1.5 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>Questions and responses</div>
+                          <div className={`text-[13px] flex flex-col gap-1.5 mb-2 break-words whitespace-normal ${theme === 'dark' ? 'text-slate-400' : 'text-slate-700'}`}>
+                            {msgQuestions.filter(q => q.q.trim() !== "").map((item, idx) => (
+                              <div key={idx}>{idx + 1}. {item.q}</div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className={`border rounded-xl p-4 mb-4 shadow-sm min-w-0 space-y-2.5 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                          {savedMsgTemplates.length === 0 ? (
+                            <div className={`text-center py-6 text-[13px] ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                              {lang === 'kh'
+                                ? 'មិនទាន់មានគំរូរក្សាទុកទេ — ចុច "+ Create template" ដើម្បីបង្កើតថ្មី។'
+                                : 'No saved templates yet — click "+ Create template" to create one.'}
+                            </div>
+                          ) : (
+                            savedMsgTemplates.map((tpl) => (
+                              <div
+                                key={tpl.id}
+                                className={`p-3 rounded-xl border flex flex-col gap-2 ${
+                                  editingTemplateId === tpl.id
+                                    ? (theme === 'dark' ? 'border-blue-500 bg-blue-950/20' : 'border-[#1877F2] bg-blue-50/60')
+                                    : (theme === 'dark' ? 'border-slate-700 bg-[#1C2128]' : 'border-slate-200 bg-white')
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className={`font-bold text-[13px] truncate ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
+                                      {tpl.name}
+                                      {tpl.creativeId && (
+                                        <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                          FB Synced
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className={`text-[12px] truncate ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
+                                      {tpl.greeting}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApplySavedTemplate(tpl)}
+                                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#1877F2] hover:bg-[#166FE5] text-white cursor-pointer transition"
+                                    >
+                                      {lang === 'kh' ? 'ប្រើ' : 'Use'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        handleApplySavedTemplate(tpl);
+                                        setIsEditingConversations(true);
+                                      }}
+                                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition border ${theme === 'dark' ? 'border-slate-600 text-slate-200 hover:bg-slate-700' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}`}
+                                    >
+                                      ✎
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteSavedTemplate(tpl.id)}
+                                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 dark:text-rose-300 cursor-pointer transition"
+                                    >
+                                      🗑
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex gap-3 flex-wrap">
+                        <button type="button" onClick={() => setIsEditingConversations(true)} className={`border rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2 transition cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-[#4E4F50]' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
+                          <span>✎</span> {lang === 'kh' ? 'កែប្រែ (Edit)' : 'Edit'}
+                        </button>
+                        <button type="button" onClick={handleOpenCreateTemplate} className={`border rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2 transition cursor-pointer ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-slate-200 hover:bg-[#4E4F50]' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
+                          <span>+</span> {lang === 'kh' ? 'បង្កើតគំរូថ្មី (Create template)' : 'Create template'}
                         </button>
                       </div>
 
@@ -14506,6 +14829,130 @@ const handleOpenDuplicateModal = () => {
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white transition shadow-sm cursor-pointer flex items-center gap-1.5"
                 >
                   {quickExtendSubmitting ? 'កំពុងផ្ទៀងផ្ទាត់...' : `⚡ បញ្ជាក់ +${quickExtendTarget.additionalDays} ថ្ងៃ`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 🌟 Enter Post ID Modal (Bilingual + Loading + Inline Error) */}
+      {isEnterPostIdModalOpen && (
+        <div
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+          onClick={() => {
+            if (!isFetchingManualPost) {
+              setIsEnterPostIdModalOpen(false);
+              setManualPostError("");
+            }
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 ${
+              theme === 'dark'
+                ? 'bg-[#0D1117] border-slate-700 text-white'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h3 className="text-base font-extrabold flex items-center gap-2">
+                  <span>🆔</span>
+                  <span>
+                    {lang === 'kh' ? 'បញ្ចូល Post ID (Enter Post ID)' : 'Enter Post ID'}
+                  </span>
+                </h3>
+                <p className={`text-xs mt-1 leading-relaxed ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {lang === 'kh'
+                    ? 'បញ្ចូល Post ID ឬ PageID_PostID ដើម្បីទាញយក Post មកបង្ហាញ Preview។ (Enter a Post ID or PageID_PostID.)'
+                    : 'Enter a Post ID or PageID_PostID from the selected Facebook Page to load it into Ad preview.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isFetchingManualPost}
+                onClick={() => {
+                  setIsEnterPostIdModalOpen(false);
+                  setManualPostError("");
+                }}
+                aria-label="Close"
+                className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold cursor-pointer transition disabled:opacity-50 ${
+                  theme === 'dark' ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-100 text-slate-500'
+                }`}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleEnterPostIdSubmit} className="space-y-4">
+              <div>
+                <label className={`block text-xs font-semibold mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>
+                  {lang === 'kh' ? 'Post ID ឬ PageID_PostID' : 'Post ID or PageID_PostID'}
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  disabled={isFetchingManualPost}
+                  value={manualPostId}
+                  onChange={(e) => {
+                    setManualPostId(e.target.value);
+                    if (manualPostError) setManualPostError("");
+                  }}
+                  placeholder={selectedPage ? `e.g. ${selectedPage}_1234567890` : 'e.g. 123456789012345_987654321098765'}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-medium outline-none focus:ring-2 focus:ring-[#1877F2]/40 focus:border-[#1877F2] disabled:opacity-60 ${
+                    theme === 'dark'
+                      ? 'bg-[#1C2128] border-slate-600 text-white placeholder-slate-500'
+                      : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'
+                  }`}
+                />
+                {!selectedPage && (
+                  <p className="mt-1.5 text-[11px] font-medium text-amber-500">
+                    ⚠️ {lang === 'kh'
+                      ? 'បងមិនទាន់បានជ្រើសរើស Page ទេ — សូមជ្រើស Page ឬប្រើទម្រង់ PageID_PostID។'
+                      : 'No Page selected yet — select a Page or enter full PageID_PostID.'}
+                  </p>
+                )}
+                {manualPostError && (
+                  <div className={`mt-2.5 rounded-xl border px-3 py-2 text-xs font-semibold leading-snug ${
+                    theme === 'dark'
+                      ? 'bg-rose-950/40 border-rose-800 text-rose-300'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}>
+                    ❌ {manualPostError}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isFetchingManualPost}
+                  onClick={() => {
+                    setIsEnterPostIdModalOpen(false);
+                    setManualPostError("");
+                  }}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+                    theme === 'dark'
+                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {lang === 'kh' ? 'បោះបង់ (Cancel)' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isFetchingManualPost}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-60 text-white transition shadow-sm cursor-pointer flex items-center gap-2"
+                >
+                  {isFetchingManualPost ? (
+                    <>
+                      <span className="inline-block w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                      <span>{lang === 'kh' ? 'កំពុងទាញយក...' : 'Loading...'}</span>
+                    </>
+                  ) : (
+                    <span>{lang === 'kh' ? 'ទាញយក Post (Load Post)' : 'Load Post'}</span>
+                  )}
                 </button>
               </div>
             </form>

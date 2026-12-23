@@ -8,68 +8,117 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { 
-      adAccountId, 
-      pageId, 
-      greeting, 
-      questions, 
-      includeAdImages, 
-      adButtonText, 
-      adAutoResponse 
+    const {
+      adAccountId,
+      pageId,
+      selectedPostId,
+      greeting,
+      questions = [],
+      pageAccessToken,
+      adAutoResponse,
     } = body;
 
-    // 1. ទាញយក Client Token ពី Request headers ឬ fallback យកពី Database តាម pageId
-    // (ក្នុងករណីនេះ យើងទាញយក Token ដែលបាន Save ទុកក្នុង facebook_accounts ស្របតាម Client ម្នាក់ៗ)
-    const { data: accountData, error: dbError } = await supabaseAdmin
-      .from('facebook_accounts')
-      .select('access_token')
-      .eq('page_id', pageId)
-      .single();
+    const cleanAdAccountNum = String(adAccountId || "").replace(/^act_/, "").trim();
+    const cleanPageId = String(pageId || "").trim();
 
-    const ACCESS_TOKEN = accountData?.access_token || process.env.FACEBOOK_ACCESS_TOKEN;
-
-    if (!ACCESS_TOKEN || !pageId || !adAccountId) {
-      return NextResponse.json({ 
-        success: false, 
-        error: "Missing Access Token, Page ID, or Ad Account ID. Please reconnect Facebook." 
-      }, { status: 400 });
+    if (!cleanAdAccountNum || !cleanPageId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Missing real Ad Account ID or Page ID. Please select both before saving.",
+        },
+        { status: 400 }
+      );
     }
 
-    // 2. រៀបចំ cấu trúc Call-to-Action / Options សម្រាប់ Messenger តាមស្តង់ដារ Facebook Marketing API (Ad Creative)
-    const callToActionType = "SEND_MESSAGE";
-    
-    // រៀបចំ Quick Replies ឬ Options តាមសំណួរដែលអតិថិជនបានកំណត់
-    const options = questions
-      .filter((q: any) => q.q && q.q.trim() !== "")
-      .map((q: any) => ({
-        text: q.q.substring(0, 80), // Facebook limit កំណត់ត្រឹម 80 តួអក្សរសម្រាប់ Quick Reply
-      }));
+    // 1. ទាញយក Page Token ពី Database តាម pageId (ឬ fallback ពី request/env)
+    const { data: accountData } = await supabaseAdmin
+      .from('facebook_accounts')
+      .select('access_token')
+      .eq('page_id', cleanPageId)
+      .maybeSingle();
 
-    // 3. បង្កើត Ad Creative ផ្អែកលើ Messenger Template ផ្លូវការរបស់ Meta
-    // កែសម្រួល URL ឱ្យរត់ចំ Version 18.0 ឬ 19.0 របស់ Ad Account Creative Endpoint
-    const cleanAdAccountId = adAccountId.startsWith('act_') ? adAccountId : `act_${adAccountId}`;
+    const ACCESS_TOKEN =
+      accountData?.access_token ||
+      (typeof pageAccessToken === "string" && pageAccessToken.trim() ? pageAccessToken.trim() : "") ||
+      process.env.FACEBOOK_ACCESS_TOKEN;
+
+    if (!ACCESS_TOKEN) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Missing Access Token for this Page. Please reconnect Facebook.",
+        },
+        { status: 400 }
+      );
+    }
+
+    // 2. រៀបចំ Ice Breakers & page_welcome_message តាមស្តង់ដារ Meta Marketing API
+    const validQuestions = Array.isArray(questions)
+      ? questions
+          .filter((q: any) => q && typeof q.q === "string" && q.q.trim() !== "")
+          .slice(0, 4)
+      : [];
+
+    const greetingText =
+      (typeof greeting === "string" && greeting.trim()) ||
+      (typeof adAutoResponse === "string" && adAutoResponse.trim()) ||
+      "Hi! Please let us know how we can help you.";
+
+    const welcomePayload: any = {
+      type: "VISUAL_EDITOR",
+      version: 2,
+      landing_screen_type: "welcome_message",
+      media_type: "text",
+      text_format: {
+        customer_action_type: validQuestions.length > 0 ? "ice_breakers" : "autofill_message",
+        message: {
+          text: greetingText,
+          ...(validQuestions.length > 0
+            ? {
+                ice_breakers: validQuestions.map((q: any) => ({
+                  title: q.q.trim().substring(0, 80),
+                  payload: (q.a && String(q.a).trim() ? String(q.a).trim() : q.q.trim()).substring(0, 1000),
+                })),
+              }
+            : {}),
+        },
+      },
+    };
+
+    // 3. បង្កើត Ad Creative តាម act_<id>/adcreatives
+    const cleanAdAccountId = `act_${cleanAdAccountNum}`;
+    const cleanPostId = typeof selectedPostId === "string" ? selectedPostId.trim() : "";
 
     const creativePayload: any = {
-      name: `Ad Creative - ${new Date().toISOString()}`,
-      object_story_spec: {
-        page_id: pageId,
-        link_data: {
-          message: greeting || adAutoResponse || "Thanks for your interest! How can we help you today?",
-          call_to_action: {
-            type: callToActionType,
-            value: {
-              // បង្កើត Messenger Template ជាមួយ Welcome Message និង Options
-              welcome_message: greeting || "Hi! Please let us know how we can help you.",
-              ...(options.length > 0 ? { options: options } : {})
-            }
+      name: `Conversation Template - ${new Date().toISOString()}`,
+      page_welcome_message: JSON.stringify(welcomePayload),
+      ...(cleanPostId
+        ? {
+            object_story_id: cleanPostId.includes("_")
+              ? cleanPostId
+              : `${cleanPageId}_${cleanPostId}`,
           }
-        }
-      },
-      access_token: ACCESS_TOKEN
+        : {
+            object_story_spec: {
+              page_id: cleanPageId,
+              link_data: {
+                link: `https://www.facebook.com/${cleanPageId}`,
+                message: greetingText,
+                call_to_action: {
+                  type: "MESSAGE_PAGE",
+                  value: {
+                    app_destination: "MESSENGER",
+                  },
+                },
+              },
+            },
+          }),
+      access_token: ACCESS_TOKEN,
     };
 
     // បាញ់សំណើ POST ទៅកាន់ Facebook Graph API សម្រាប់បង្កើត Ad Creative
-    const fbResponse = await fetch(`https://graph.facebook.com/v18.0/${cleanAdAccountId}/adcreatives`, {
+    const fbResponse = await fetch(`https://graph.facebook.com/v19.0/${cleanAdAccountId}/adcreatives`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -81,13 +130,19 @@ export async function POST(req: Request) {
 
     if (data.error) {
       console.error("Facebook Ad Creative API Error:", data.error);
-      return NextResponse.json({ success: false, error: data.error.message }, { status: 400 });
+      return NextResponse.json(
+        {
+          success: false,
+          error: data.error.error_user_msg || data.error.message || "Facebook API rejected the template.",
+        },
+        { status: 400 }
+      );
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      creative_id: data.id, 
-      message: "ជោគជ័យ! Ad Creative និង Conversation Template បានបង្កើត និងភ្ជាប់ទៅ Facebook Ads Manager រួចរាល់។" 
+    return NextResponse.json({
+      success: true,
+      creative_id: data.id,
+      message: "ជោគជ័យ! Conversation Template ត្រូវបានបង្កើតនៅលើ Facebook Ads Manager រួចរាល់។",
     });
 
   } catch (error: any) {
