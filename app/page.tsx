@@ -2731,33 +2731,25 @@ export default function Home() {
       const pageName = selectedPageData?.name || selectedAdAccount || 'Facebook Ads';
       const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-      const lines = [
-        `📊 <b>របាយការណ៍ប្រចាំថ្ងៃ (១ថ្ងៃ) - ${pageName}</b>`,
-        `📅 ថ្ងៃទី: ${todayStr} (Today)`,
-        `━━━━━━━━━━━━━━━━━━━━━`,
-        `💰 ចំណាយសរុប: <b>$${totalSpend.toFixed(2)}</b>`,
-        `💬 លទ្ធផលសរុប: <b>${totalResults}</b>`,
-        `📉 តម្លៃមធ្យម (CPA): <b>$${avgCpa.toFixed(2)}</b>`,
-        `👁️ Impressions: <b>${totalImpressions.toLocaleString()}</b> | Reach: <b>${totalReach.toLocaleString()}</b>`,
-        `🟢 Ads កំពុងដំណើរការ: <b>${activeCount} / ${sourceAds.length}</b>`,
-      ];
-
-      if (bestAd) {
-        lines.push(`\n🏆 <b>Ad ល្អបំផុត:</b> ${bestAd.name}`);
-        lines.push(`   • ${bestAd.results} លទ្ធផល | $${bestAd.cpa.toFixed(2)}/លទ្ធផល`);
-      }
-      if (worstAd && worstAd.results === 0) {
-        lines.push(`\n⚠️ <b>Ad គួរពិនិត្យ:</b> ${worstAd.name}`);
-        lines.push(`   • ចំណាយ $${worstAd.spend.toFixed(2)} (0 លទ្ធផល)`);
-      }
-
       const res = await authFetch('/api/telegram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: lines.join('\n'),
+          action: 'daily_report',
           chatId: clientChatId,
-          botToken: activeBotToken || undefined,
+          payload: {
+            pageName,
+            dateStr: todayStr,
+            totalSpend,
+            totalResults,
+            avgCpa,
+            totalImpressions,
+            totalReach,
+            activeCount,
+            totalAds: sourceAds.length,
+            bestAd: bestAd ? { name: bestAd.name, results: bestAd.results, cpa: bestAd.cpa } : null,
+            worstAd: worstAd && worstAd.results === 0 ? { name: worstAd.name, spend: worstAd.spend, results: worstAd.results } : null,
+          },
         }),
       });
       const data = await res.json();

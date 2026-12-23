@@ -393,6 +393,53 @@ export async function notifyPasswordChanged(params: {
   return sendTelegramMessage(text.trim(), { chatId: cleanChatId });
 }
 
+/**
+ * 📊 ផ្ញើរបាយការណ៍ប្រចាំថ្ងៃ (Daily Report) តាមទម្រង់សុវត្ថិភាព (Server-formatted)
+ */
+export async function notifyDailyReport(params: {
+  pageName?: string;
+  dateStr?: string;
+  totalSpend?: number;
+  totalResults?: number;
+  avgCpa?: number;
+  totalImpressions?: number;
+  totalReach?: number;
+  activeCount?: number;
+  totalAds?: number;
+  bestAd?: { name?: string; results?: number; cpa?: number } | null;
+  worstAd?: { name?: string; spend?: number; results?: number } | null;
+  chatId?: string;
+}) {
+  const num = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  const pageName = escapeHtml(String(params.pageName || 'Facebook Ads').slice(0, 120));
+  const dateStr = escapeHtml(String(params.dateStr || new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })).slice(0, 40));
+
+  const lines = [
+    `📊 <b>របាយការណ៍ប្រចាំថ្ងៃ (១ថ្ងៃ) - ${pageName}</b>`,
+    `📅 ថ្ងៃទី: ${dateStr} (Today)`,
+    `━━━━━━━━━━━━━━━━━━━━━`,
+    `💰 ចំណាយសរុប: <b>$${num(params.totalSpend).toFixed(2)}</b>`,
+    `💬 លទ្ធផលសរុប: <b>${Math.round(num(params.totalResults))}</b>`,
+    `📉 តម្លៃមធ្យម (CPA): <b>$${num(params.avgCpa).toFixed(2)}</b>`,
+    `👁️ Impressions: <b>${Math.round(num(params.totalImpressions)).toLocaleString()}</b> | Reach: <b>${Math.round(num(params.totalReach)).toLocaleString()}</b>`,
+    `🟢 Ads កំពុងដំណើរការ: <b>${Math.round(num(params.activeCount))} / ${Math.round(num(params.totalAds))}</b>`,
+  ];
+
+  if (params.bestAd && params.bestAd.name) {
+    lines.push(`\n🏆 <b>Ad ល្អបំផុត:</b> ${escapeHtml(String(params.bestAd.name).slice(0, 120))}`);
+    lines.push(`   • ${Math.round(num(params.bestAd.results))} លទ្ធផល | $${num(params.bestAd.cpa).toFixed(2)}/លទ្ធផល`);
+  }
+  if (params.worstAd && params.worstAd.name && num(params.worstAd.results) === 0) {
+    lines.push(`\n⚠️ <b>Ad គួរពិនិត្យ:</b> ${escapeHtml(String(params.worstAd.name).slice(0, 120))}`);
+    lines.push(`   • ចំណាយ $${num(params.worstAd.spend).toFixed(2)} (0 លទ្ធផល)`);
+  }
+
+  return sendTelegramMessage(lines.join('\n'), { chatId: params.chatId, skipAdminFallback: true });
+}
+
 function escapeHtml(text: string): string {
   if (!text) return '';
   return text
