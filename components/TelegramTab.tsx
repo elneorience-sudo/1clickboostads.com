@@ -420,7 +420,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               type="text"
               value={customBotToken}
               onChange={(e) => setCustomBotToken(e.target.value)}
-              placeholder="9236028615:AAFdHtVck66228YhbaCHtFVR7ZAqh2wG4Ts"
+              placeholder="123456789:AAExampleBotTokenHere..."
               className={`w-full px-3 py-2 border rounded-lg text-xs outline-none font-mono ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
             />
             <p className="text-[10px] text-slate-400">

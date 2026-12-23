@@ -3,7 +3,6 @@ import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { buildPaymentSummaryReport } from '@/lib/payment-report';
 
-const DEFAULT_BOT_TOKEN = '9236028615:AAFdHtVck66228YhbaCHtFVR7ZAqh2wG4Ts';
 const ADMIN_USERNAMES = new Set(['sengsoveasna']);
 
 const REJECT_REASONS: Record<string, string> = {
@@ -14,7 +13,10 @@ const REJECT_REASONS: Record<string, string> = {
 };
 
 function verifySecretToken(provided: string | null, expected: string | undefined): boolean {
-  if (!expected) return true;
+  if (!expected) {
+    console.error('❌ BANK_WEBHOOK_SECRET is not configured');
+    return false;
+  }
   if (!provided) return false;
   const a = Buffer.from(provided);
   const b = Buffer.from(expected);
@@ -23,7 +25,11 @@ function verifySecretToken(provided: string | null, expected: string | undefined
 }
 
 async function tgCall(method: string, payload: Record<string, unknown>) {
-  const token = process.env.TELEGRAM_BOT_TOKEN || DEFAULT_BOT_TOKEN;
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) {
+    console.error('❌ TELEGRAM_BOT_TOKEN is not configured');
+    return { ok: false, description: 'TELEGRAM_BOT_TOKEN missing' };
+  }
   const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
