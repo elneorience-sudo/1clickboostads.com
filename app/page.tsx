@@ -2227,7 +2227,6 @@ export default function Home() {
 
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [showPlacementsSection, setShowPlacementsSection] = useState(false);
-  const [showScoreDetails, setShowScoreDetails] = useState(false);
   const [campaignName, setCampaignName] = useState("New Engagement Campaign");
   const [adsetName, setAdsetName] = useState("New Engagement Ad Set");
 
