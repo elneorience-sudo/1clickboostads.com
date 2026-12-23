@@ -2227,6 +2227,7 @@ export default function Home() {
 
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [showPlacementsSection, setShowPlacementsSection] = useState(false);
+  const [showScoreDetails, setShowScoreDetails] = useState(false);
   const [campaignName, setCampaignName] = useState("New Engagement Campaign");
   const [adsetName, setAdsetName] = useState("New Engagement Ad Set");
 
@@ -8537,14 +8538,234 @@ const handleOpenDuplicateModal = () => {
                 {/* ========================================== */}
                 <div className="xl:col-span-5 w-full sticky top-20 shrink-0 flex flex-col gap-6">
                   
-                  {/* Campaign Score */}
-                  <div className={`border rounded-2xl p-4 flex items-center gap-3 w-full shadow-sm ${theme === 'dark' ? 'bg-blue-950/30 border-blue-800' : 'bg-[#E7F3FF] border-[#1877F2]'}`}>
-                    <div className="w-10 h-10 shrink-0 rounded-full bg-white border-[3px] border-[#31A24C] flex items-center justify-center text-[13px] font-bold text-[#050505]">100</div>
-                    <div className="min-w-0">
-                      <div className={`font-semibold text-[14px] ${theme === 'dark' ? 'text-white' : 'text-[#050505]'}`}>Campaign score ⓘ</div>
-                      <div className={`text-[12px] truncate ${theme === 'dark' ? 'text-slate-400' : 'text-[#65676B]'}`}>You're using our recommended setup.</div>
-                    </div>
-                  </div>
+                  {/* Campaign Score (Dynamic Bilingual Checklist) */}
+                  {(() => {
+                    const budgetNum = Number(budget);
+                    const durationNum = Number(duration);
+                    const minAgeNum = Number(ageMin);
+                    const maxAgeNum = Number(ageMax);
+                    const isLifetimeValid =
+                      budgetType !== "LIFETIME" ||
+                      (useCustomScheduleDates
+                        ? Boolean(customStartDateTime && customEndDateTime)
+                        : Number.isFinite(durationNum) && durationNum >= 1);
+                    const hasAdAccount = Boolean(String(selectedAdAccount || "").trim());
+                    const hasPage = Boolean(String(selectedPage || "").trim());
+                    const hasPost = Boolean(String(selectedPost || "").trim());
+                    const hasCampaignName = String(campaignName || "").trim().length >= 3;
+                    const hasValidBudget = Number.isFinite(budgetNum) && budgetNum >= 1 && isLifetimeValid;
+                    const hasLocation = String(location || "").trim().length > 0;
+                    const hasValidAge =
+                      Number.isFinite(minAgeNum) &&
+                      Number.isFinite(maxAgeNum) &&
+                      minAgeNum >= 13 &&
+                      maxAgeNum <= 65 &&
+                      minAgeNum <= maxAgeNum;
+                    const hasTargeting = String(targeting || "").trim().length > 0;
+                    const normalizedCta = normalizeCallToAction(callToAction);
+                    const hasCtaAndMsg =
+                      conversionLocation === "MESSAGES"
+                        ? normalizedCta !== "NO_BUTTON" && String(msgGreeting || "").trim().length > 0
+                        : Boolean(normalizedCta);
+                    const hasPlacement = Boolean(String(placementType || "").trim());
+
+                    const scoreChecks = [
+                      {
+                        key: "account_page",
+                        ok: hasAdAccount && hasPage,
+                        points: 15,
+                        kh: "ភ្ជាប់ Ad Account និង Page",
+                        en: "Ad Account & Page selected",
+                        hintKh: !hasAdAccount ? "សូមជ្រើសរើស Ad Account" : "សូមជ្រើសរើស Facebook Page",
+                        hintEn: !hasAdAccount ? "Please select an Ad Account" : "Please select a Facebook Page",
+                      },
+                      {
+                        key: "post",
+                        ok: hasPost,
+                        points: 20,
+                        kh: "ជ្រើសរើស Post សម្រាប់ Boost",
+                        en: "Select a post to boost",
+                        hintKh: "សូមជ្រើសរើស Post ឬបញ្ចូល Post ID",
+                        hintEn: "Select a post or enter a Post ID",
+                      },
+                      {
+                        key: "campaign_name",
+                        ok: hasCampaignName,
+                        points: 10,
+                        kh: "ឈ្មោះយុទ្ធនាការ",
+                        en: "Campaign name",
+                        hintKh: "សូមបញ្ចូលឈ្មោះយុទ្ធនាការយ៉ាងតិច 3 តួ",
+                        hintEn: "Enter at least 3 characters",
+                      },
+                      {
+                        key: "budget",
+                        ok: hasValidBudget,
+                        points: 15,
+                        kh: "ទឹកលុយ និងរយៈពេល",
+                        en: "Budget & duration",
+                        hintKh:
+                          budgetType === "LIFETIME" && !isLifetimeValid
+                            ? "សូមកំណត់ចំនួនថ្ងៃ ឬកាលបរិច្ឆេទចាប់ផ្តើម/បញ្ចប់"
+                            : "សូមដាក់ទឹកប្រាក់យ៉ាងតិច $1",
+                        hintEn:
+                          budgetType === "LIFETIME" && !isLifetimeValid
+                            ? "Set duration days or custom start/end dates"
+                            : "Set budget to at least $1",
+                      },
+                      {
+                        key: "location",
+                        ok: hasLocation,
+                        points: 10,
+                        kh: "ទីតាំងគោលដៅ",
+                        en: "Target location",
+                        hintKh: "សូមជ្រើសរើសទីតាំងអតិថិជន",
+                        hintEn: "Please select a target location",
+                      },
+                      {
+                        key: "age",
+                        ok: hasValidAge,
+                        points: 5,
+                        kh: "ជួរអាយុ (13–65)",
+                        en: "Age range (13–65)",
+                        hintKh: "សូមកំណត់អាយុចាប់ពី 13 ដល់ 65 ឱ្យត្រឹមត្រូវ",
+                        hintEn: "Set a valid age range between 13 and 65",
+                      },
+                      {
+                        key: "targeting",
+                        ok: hasTargeting,
+                        points: 10,
+                        kh: "ចំណាប់អារម្មណ៍ (Interests)",
+                        en: "Detailed targeting (Interests)",
+                        hintKh: "សូមវាយឬប្រើ AI Pro - Fill ដើម្បីបំពេញ Interests",
+                        hintEn: "Add keywords or click AI Pro - Fill",
+                      },
+                      {
+                        key: "cta_msg",
+                        ok: hasCtaAndMsg,
+                        points: 10,
+                        kh: "ប៊ូតុង CTA និងសារស្វាគមន៍",
+                        en: "CTA button & greeting message",
+                        hintKh: "សូមជ្រើសរើសប៊ូតុង CTA និងបំពេញសារស្វាគមន៍",
+                        hintEn: "Select a CTA button and enter a greeting message",
+                      },
+                      {
+                        key: "placement",
+                        ok: hasPlacement,
+                        points: 5,
+                        kh: "ទីតាំងបង្ហាញ (Placement)",
+                        en: "Placement setting",
+                        hintKh: "សូមជ្រើសរើស Placement",
+                        hintEn: "Please select a placement setting",
+                      },
+                    ];
+
+                    const totalScore = scoreChecks.reduce((sum, item) => sum + (item.ok ? item.points : 0), 0);
+                    const missingChecks = scoreChecks.filter((item) => !item.ok);
+                    const isComplete = totalScore === 100;
+                    const isMedium = totalScore >= 70 && totalScore < 100;
+
+                    const ringColor = isComplete
+                      ? "border-[#31A24C]"
+                      : isMedium
+                      ? "border-amber-500"
+                      : "border-rose-500";
+                    const cardTone = isComplete
+                      ? theme === "dark"
+                        ? "bg-emerald-950/30 border-emerald-700"
+                        : "bg-emerald-50/80 border-emerald-400"
+                      : isMedium
+                      ? theme === "dark"
+                        ? "bg-amber-950/25 border-amber-700"
+                        : "bg-amber-50/90 border-amber-400"
+                      : theme === "dark"
+                      ? "bg-rose-950/25 border-rose-700"
+                      : "bg-rose-50/90 border-rose-400";
+                    const barColor = isComplete
+                      ? "bg-[#31A24C]"
+                      : isMedium
+                      ? "bg-amber-500"
+                      : "bg-rose-500";
+
+                    return (
+                      <div className={`border rounded-2xl w-full shadow-sm overflow-hidden transition-colors ${cardTone}`}>
+                        <button
+                          type="button"
+                          onClick={() => setShowScoreDetails((prev) => !prev)}
+                          className="w-full p-4 flex items-center gap-3 text-left cursor-pointer hover:opacity-95 transition"
+                        >
+                          <div className={`w-11 h-11 shrink-0 rounded-full bg-white border-[3px] ${ringColor} flex items-center justify-center text-[13px] font-extrabold text-[#050505] shadow-sm`}>
+                            {totalScore}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className={`font-bold text-[14px] flex items-center gap-1.5 ${theme === "dark" ? "text-white" : "text-[#050505]"}`}>
+                              <span>{lang === "kh" ? "ពិន្ទុយុទ្ធនាការ (Campaign Score)" : "Campaign Score"}</span>
+                              <span className="text-[12px] opacity-75">ⓘ</span>
+                            </div>
+                            <div className={`text-[12px] leading-snug ${theme === "dark" ? "text-slate-300" : "text-[#4B4F56]"}`}>
+                              {isComplete
+                                ? lang === "kh"
+                                  ? "ល្អឥតខ្ចោះ! បងបានបំពេញគ្រប់លក្ខខណ្ឌ 100% ហើយ។"
+                                  : "You're using our recommended setup (100% complete)."
+                                : lang === "kh"
+                                ? `នៅខ្វះ ${missingChecks.length} លក្ខខណ្ឌទៀត — ចុចមើលដើម្បីឡើងដល់ 100%`
+                                : `${missingChecks.length} item${missingChecks.length > 1 ? "s" : ""} missing — click to see what to complete`}
+                            </div>
+                          </div>
+                          <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0 ${theme === "dark" ? "bg-white/10 text-white" : "bg-white/80 text-slate-700 border border-slate-200"}`}>
+                            {showScoreDetails ? "▲" : "▼"}
+                          </span>
+                        </button>
+
+                        {/* Progress Bar */}
+                        <div className={`px-4 pb-3 ${showScoreDetails ? "" : ""}`}>
+                          <div className={`w-full h-1.5 rounded-full overflow-hidden ${theme === "dark" ? "bg-slate-700" : "bg-white/90"}`}>
+                            <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${totalScore}%` }} />
+                          </div>
+                        </div>
+
+                        {/* Missing Summary / Full Bilingual Checklist */}
+                        {(showScoreDetails || !isComplete) && (
+                          <div className={`border-t px-4 py-3 flex flex-col gap-2 text-[12px] ${theme === "dark" ? "border-white/10 bg-[#0D1117]/60" : "border-black/5 bg-white/70"}`}>
+                            {(showScoreDetails ? scoreChecks : missingChecks.slice(0, 3)).map((item) => (
+                              <div key={item.key} className="flex items-start justify-between gap-2">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <span className="shrink-0 mt-0.5">{item.ok ? "✅" : "⚠️"}</span>
+                                  <div className="min-w-0">
+                                    <div className={`font-semibold leading-snug ${item.ok ? (theme === "dark" ? "text-emerald-300" : "text-emerald-700") : theme === "dark" ? "text-white" : "text-slate-800"}`}>
+                                      {lang === "kh" ? item.kh : item.en}
+                                      <span className={`ml-1 font-normal text-[11px] ${theme === "dark" ? "text-slate-400" : "text-slate-500"}`}>
+                                        ({lang === "kh" ? item.en : item.kh})
+                                      </span>
+                                    </div>
+                                    {!item.ok && (
+                                      <div className={`text-[11px] ${theme === "dark" ? "text-amber-300/90" : "text-amber-700"}`}>
+                                        {lang === "kh" ? item.hintKh : item.hintEn} — {lang === "kh" ? item.hintEn : item.hintKh}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <span className={`shrink-0 font-bold text-[11px] px-1.5 py-0.5 rounded ${item.ok ? (theme === "dark" ? "bg-emerald-900/50 text-emerald-300" : "bg-emerald-100 text-emerald-700") : theme === "dark" ? "bg-amber-900/40 text-amber-300" : "bg-amber-100 text-amber-700"}`}>
+                                  {item.ok ? `+${item.points}` : `-${item.points}`}
+                                </span>
+                              </div>
+                            ))}
+
+                            {!showScoreDetails && missingChecks.length > 3 && (
+                              <button
+                                type="button"
+                                onClick={() => setShowScoreDetails(true)}
+                                className="text-left text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer pt-0.5"
+                              >
+                                {lang === "kh"
+                                  ? `មើលលក្ខខណ្ឌទាំងអស់ (${missingChecks.length} ខ្វះ) / Show all checks`
+                                  : `Show all checks (${missingChecks.length} missing)`}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Ad Preview Area */}
                   <div className={`rounded-2xl border overflow-hidden shadow-sm flex flex-col w-full ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-[#F0F2F5] border-gray-300'}`}>
