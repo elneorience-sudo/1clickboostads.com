@@ -142,16 +142,12 @@ export async function POST(request: Request) {
     }
 
     // ៤. បើលេខសម្ងាត់ចាស់ត្រឹមត្រូវ -> ប្ដូរទៅលេខសម្ងាត់ថ្មី និង Reset ចំនួនវាយខុសមក 0 វិញ
+    // 🔒 Security: only trust `user_metadata.telegram_chat_id` stored on server (never bind unverified localStorage IDs!)
     const userMeta = (user.user_metadata || {}) as Record<string, any>;
-    const bodyChatId = typeof body.telegramChatId === 'string' ? body.telegramChatId.trim() : '';
-    const validBodyChatId = /^-?[0-9]{5,20}$/.test(bodyChatId) ? bodyChatId : '';
-    const targetChatId = String(userMeta.telegram_chat_id || validBodyChatId || '').trim();
+    const targetChatId = String(userMeta.telegram_chat_id || '').trim();
 
     const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
       password: newPassword,
-      ...(targetChatId && !userMeta.telegram_chat_id
-        ? { user_metadata: { ...userMeta, telegram_chat_id: targetChatId } }
-        : {}),
       app_metadata: {
         ...appMeta,
         pw_fail_count: 0,

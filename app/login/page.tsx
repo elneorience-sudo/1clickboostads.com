@@ -140,6 +140,8 @@ export default function LoginPage() {
   const completeLoginSuccess = (trimmedEmail: string) => {
     localStorage.removeItem("remembered_password");
     localStorage.removeItem("fb_user_token");
+    localStorage.removeItem("client_telegram_chat_id");
+    localStorage.removeItem("system_telegram_bot_token");
     if (rememberMe) {
       const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
       const expiryTimestamp = Date.now() + thirtyDaysMs;

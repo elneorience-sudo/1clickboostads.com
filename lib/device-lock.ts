@@ -177,21 +177,61 @@ function isMissingTableError(err: any): boolean {
   return code === '42P01' || code === 'PGRST205' || msg.includes('does not exist') || msg.includes('could not find the table');
 }
 
+export function getTelegramBotNumericId(): string {
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const prefix = token.split(':')[0] || '';
+  return /^[0-9]{5,20}$/.test(prefix) ? prefix : '';
+}
+
+export function getAdminTelegramIdsSet(): Set<string> {
+  const set = new Set<string>();
+  const adminUserIds = (process.env.TELEGRAM_ADMIN_USER_IDS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => /^[0-9]{5,20}$/.test(s));
+  for (const id of adminUserIds) set.add(id);
+  const adminChat = String(process.env.TELEGRAM_CHAT_ID || '').trim();
+  if (/^-?[0-9]{5,20}$/.test(adminChat)) set.add(adminChat);
+  return set;
+}
+
 /**
- * Resolves the owner's private Telegram Chat ID for Device Transfer approval alerts.
- * For Admin (`sengsoveasna93@gmail.com`), also falls back to TELEGRAM_ADMIN_USER_IDS first entry.
+ * Strictly validates that a Telegram ID is a positive private personal User ID (never a group/channel or the Bot itself).
+ */
+export function isValidPrivateTelegramUserId(chatId: string): boolean {
+  const clean = String(chatId || '').trim();
+  if (!/^[0-9]{5,20}$/.test(clean)) return false;
+  const botId = getTelegramBotNumericId();
+  if (botId && clean === botId) return false;
+  return true;
+}
+
+/**
+ * Resolves the owner's PRIVATE personal Telegram User ID for Device Transfer approval alerts.
+ * - Rejects negative group/channel IDs and the Bot's own ID.
+ * - For non-admin accounts, strictly rejects Admin Telegram IDs (prevents misrouting to Admin).
+ * - For Admin (`sengsoveasna93@gmail.com`), falls back to TELEGRAM_ADMIN_USER_IDS first entry.
  */
 export function resolveOwnerTelegramChatId(user: User, adminEmail: string): string | null {
-  const metaChatId = String(user.user_metadata?.telegram_chat_id || '').trim();
-  if (/^-?[0-9]{5,20}$/.test(metaChatId)) {
-    return metaChatId;
-  }
   const email = String(user.email || '').trim().toLowerCase();
-  if (email === adminEmail) {
+  const isAdmin = email === adminEmail;
+  const adminIds = getAdminTelegramIdsSet();
+  const metaChatId = String(user.user_metadata?.telegram_chat_id || '').trim();
+
+  if (isValidPrivateTelegramUserId(metaChatId)) {
+    if (isAdmin || !adminIds.has(metaChatId)) {
+      return metaChatId;
+    }
+    // Safety net: never send a non-admin client's Device Transfer alert to the Admin's Telegram!
+    console.warn(`Blocked misrouted device-transfer Telegram ID matching admin for user ${email}`);
+    return null;
+  }
+
+  if (isAdmin) {
     const firstAdminId = (process.env.TELEGRAM_ADMIN_USER_IDS || '')
       .split(',')
       .map((s) => s.trim())
-      .find((s) => /^[0-9]{5,20}$/.test(s));
+      .find((s) => isValidPrivateTelegramUserId(s));
     if (firstAdminId) return firstAdminId;
   }
   return null;

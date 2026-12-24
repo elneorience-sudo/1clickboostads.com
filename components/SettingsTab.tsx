@@ -41,25 +41,21 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
   const [telegramStatusMsg, setTelegramStatusMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
-  // ទាញយកព័ត៌មាន Telegram ដែលបានកំណត់ពីមុន (ទាំងពី localStorage និង Supabase user_metadata)
+  // ទាញយកព័ត៌មាន Telegram ពី Server (Supabase user_metadata) ជាប្រភពពិតតែមួយគត់ (ការពារច្រឡំ ID ពេលប្ដូរគណនីលើ Browser តែមួយ!)
   useEffect(() => {
     const loadTelegramSettings = async () => {
-      const localId = localStorage.getItem('client_telegram_chat_id');
-      if (localId) {
-        setTelegramChatId(localId);
-        setSavedChatId(localId);
-      }
-
       try {
         const { data: { user } } = await supabase.auth.getUser();
         const remoteId = String(user?.user_metadata?.telegram_chat_id || '').trim();
-        if (!localId && remoteId) {
+        if (remoteId) {
           setTelegramChatId(remoteId);
           setSavedChatId(remoteId);
           localStorage.setItem('client_telegram_chat_id', remoteId);
-        } else if (localId && localId !== remoteId && user) {
-          // Sync existing localStorage Telegram Chat ID to server user_metadata
-          await supabase.auth.updateUser({ data: { telegram_chat_id: localId } }).catch(() => {});
+        } else {
+          // លុប ID ចាស់ក្នុង localStorage ចោល ដើម្បីកុំឱ្យច្រឡំយក Telegram របស់គណនីផ្សេងមកប្រើ!
+          localStorage.removeItem('client_telegram_chat_id');
+          setTelegramChatId("");
+          setSavedChatId(null);
         }
       } catch {}
 
@@ -89,19 +85,31 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
     }
 
     const cleanId = telegramChatId.trim();
+    if (!/^[0-9]{5,20}$/.test(cleanId)) {
+      const msg = lang === 'kh'
+        ? "⚠️ សូមបញ្ចូល Telegram User ID ផ្ទាល់ខ្លួន (លេខវិជ្ជមាន 5–20 ខ្ទង់ពី @userinfobot) — មិនអនុញ្ញាត Group ID ទេ!"
+        : "⚠️ Please enter your personal numeric Telegram User ID (5–20 digits from @userinfobot). Group IDs are not allowed.";
+      setTelegramStatusMsg({ text: msg, type: 'error' });
+      notify(msg, "error");
+      return;
+    }
+
     setIsSavingTelegram(true);
     setTelegramStatusMsg(null);
 
     try {
-      // ១. រក្សាទុកក្នុង localStorage លើ Browser និងក្នុង Supabase user_metadata ដើម្បីឱ្យ Server អាចផ្ញើ Security Alert បានគ្រប់ឧបករណ៍
+      // 🔒 រក្សាទុកចូល Server ជាមុនសិន — អនុញ្ញាតឱ្យ Server ពិនិត្យកុំឱ្យជាន់ ID ជាមួយគណនីផ្សេង!
+      const { error: updateErr } = await supabase.auth.updateUser({ data: { telegram_chat_id: cleanId } });
+      if (updateErr) {
+        throw new Error(updateErr.message || (lang === 'kh' ? 'មិនអាចរក្សាទុក Telegram ID បានទេ!' : 'Failed to save Telegram ID!'));
+      }
+
       localStorage.setItem('client_telegram_chat_id', cleanId);
       localStorage.setItem('client_alert_disapproved', String(alertDisapproved));
       localStorage.setItem('client_alert_billing', String(alertBilling));
       localStorage.setItem('client_alert_expiry', String(alertExpiry));
       localStorage.setItem('client_alert_boost', String(alertBoost));
       localStorage.setItem('client_alert_approved', String(alertApproved));
-
-      await supabase.auth.updateUser({ data: { telegram_chat_id: cleanId } }).catch(() => {});
 
       setSavedChatId(cleanId);
       setTelegramStatusMsg({
@@ -163,10 +171,17 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
   // ✕ ផ្ដាច់ការតភ្ជាប់ Telegram
   const handleDisconnectTelegram = async () => {
     if (!confirm(lang === 'kh' ? "តើអ្នកពិតជាចង់ផ្ដាច់ការទទួលសារ Alert តាម Telegram មែនទេ?" : "Are you sure you want to disconnect Telegram alerts?")) return;
+    const { error: discErr } = await supabase.auth.updateUser({ data: { telegram_chat_id: null } });
+    if (discErr) {
+      setTelegramStatusMsg({
+        text: (lang === 'kh' ? "❌ មិនអាចផ្ដាច់បាន: " : "❌ Failed to disconnect: ") + discErr.message,
+        type: 'error',
+      });
+      return;
+    }
     localStorage.removeItem('client_telegram_chat_id');
     setTelegramChatId("");
     setSavedChatId(null);
-    await supabase.auth.updateUser({ data: { telegram_chat_id: null } }).catch(() => {});
     setTelegramStatusMsg({
       text: lang === 'kh' ? "ℹ️ បានផ្ដាច់ការតភ្ជាប់ Telegram រួចរាល់។" : "ℹ️ Telegram disconnected.",
       type: 'success'

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { buildPaymentSummaryReport } from '@/lib/payment-report';
+import { ADMIN_EMAIL } from '@/lib/auth-guard';
+import { resolveOwnerTelegramChatId } from '@/lib/device-lock';
 
 const ADMIN_USERNAMES = new Set(['sengsoveasna']);
 const ADMIN_USER_IDS = new Set(
@@ -176,12 +178,33 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
-      // 🔒 Strictly verify ONLY the owner's Telegram account can approve/reject
+      // 🔒 Strictly verify ONLY the owner's PRIVATE Telegram DM can approve/reject
+      // BOTH `from.id` (person clicking) AND `chat.id` (private DM) MUST exactly match the owner!
       const ownerChat = String(reqRow.owner_telegram_chat_id || '').trim();
-      if (!ownerChat || (fromUserId !== ownerChat && chatId !== ownerChat)) {
+      if (!ownerChat || !/^[0-9]{5,20}$/.test(ownerChat) || fromUserId !== ownerChat || chatId !== ownerChat) {
         await tgCall('answerCallbackQuery', {
           callback_query_id: cb.id,
-          text: '⛔ មានតែម្ចាស់គណនីផ្ទាល់ប៉ុណ្ណោះដែលអាចអនុញ្ញាត ឬបដិសេធបាន!',
+          text: '⛔ មានតែម្ចាស់គណនីផ្ទាល់ (Private Chat) ប៉ុណ្ណោះដែលអាចអនុញ្ញាត ឬបដិសេធបាន!',
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: true, denied: true });
+      }
+
+      // 🔒 Re-verify against the LIVE Supabase account owner's current Telegram ID
+      // (blocks old Telegram chats if the owner disconnected/changed their Telegram ID during the 10-min window)
+      const { data: liveUserData, error: liveUserErr } = await supabaseAdmin.auth.admin.getUserById(reqRow.user_id);
+      const currentOwnerChat = liveUserData?.user
+        ? resolveOwnerTelegramChatId(liveUserData.user, ADMIN_EMAIL)
+        : null;
+      if (liveUserErr || !currentOwnerChat || currentOwnerChat !== ownerChat) {
+        await supabaseAdmin
+          .from('device_transfer_requests')
+          .update({ status: 'expired' })
+          .eq('id', reqId)
+          .eq('status', 'pending');
+        await tgCall('answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: '⛔ Telegram នេះលែងជាម្ចាស់គណនីបច្ចុប្បន្នទៀតហើយ!',
           show_alert: true,
         });
         return NextResponse.json({ ok: true, denied: true });

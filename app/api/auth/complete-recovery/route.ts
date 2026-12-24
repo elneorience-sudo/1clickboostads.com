@@ -50,16 +50,12 @@ export async function POST(request: Request) {
       );
     }
 
+    // 🔒 Security: only notify the verified server-side `user_metadata.telegram_chat_id` (never bind unverified localStorage IDs!)
     const userMeta = (user.user_metadata || {}) as Record<string, any>;
-    const bodyChatId = typeof body.telegramChatId === 'string' ? body.telegramChatId.trim() : '';
-    const validBodyChatId = /^-?[0-9]{5,20}$/.test(bodyChatId) ? bodyChatId : '';
-    const targetChatId = String(userMeta.telegram_chat_id || validBodyChatId || '').trim();
+    const targetChatId = String(userMeta.telegram_chat_id || '').trim();
 
     const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
       password: newPassword,
-      ...(targetChatId && !userMeta.telegram_chat_id
-        ? { user_metadata: { ...userMeta, telegram_chat_id: targetChatId } }
-        : {}),
       app_metadata: {
         ...appMeta,
         pw_reset_expires_at: 0,

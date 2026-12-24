@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { authFetch } from '@/lib/supabase';
+import { supabase, authFetch } from '@/lib/supabase';
 
 interface TelegramTabProps {
   theme: 'light' | 'dark';
@@ -26,11 +26,22 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
   const [customBotToken, setCustomBotToken] = useState("");
 
   useEffect(() => {
-    const localId = localStorage.getItem('client_telegram_chat_id');
-    if (localId) {
-      setTelegramChatId(localId);
-      setSavedChatId(localId);
-    }
+    const loadFromServer = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        const remoteId = String(user?.user_metadata?.telegram_chat_id || '').trim();
+        if (remoteId) {
+          setTelegramChatId(remoteId);
+          setSavedChatId(remoteId);
+          localStorage.setItem('client_telegram_chat_id', remoteId);
+        } else {
+          localStorage.removeItem('client_telegram_chat_id');
+          setTelegramChatId("");
+          setSavedChatId(null);
+        }
+      } catch {}
+    };
+    loadFromServer();
 
     const localToken = localStorage.getItem('system_telegram_bot_token');
     if (localToken) {
@@ -64,7 +75,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
     return null;
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!telegramChatId.trim()) {
       if (showToast) showToast("⚠️ សូមបញ្ចូលលេខ Telegram Chat ID ផ្ទាល់ខ្លួនរបស់អ្នក!", "error");
       return;
@@ -78,10 +89,24 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
     }
 
     const cleanId = telegramChatId.trim();
+    if (!/^[0-9]{5,20}$/.test(cleanId)) {
+      const errTxt = lang === 'kh'
+        ? "⚠️ សូមបញ្ចូល Telegram User ID ផ្ទាល់ខ្លួន (លេខវិជ្ជមាន 5–20 ខ្ទង់ពី @userinfobot) — មិនអនុញ្ញាត Group ID ទេ!"
+        : "⚠️ Please enter a personal numeric Telegram User ID (5–20 digits from @userinfobot). Group IDs are not allowed.";
+      setStatusMsg({ text: errTxt, type: 'error' });
+      if (showToast) showToast(errTxt, "error");
+      return;
+    }
+
     setIsSaving(true);
     setStatusMsg(null);
 
     try {
+      const { error: updateErr } = await supabase.auth.updateUser({ data: { telegram_chat_id: cleanId } });
+      if (updateErr) {
+        throw new Error(updateErr.message || "Failed to save Telegram ID");
+      }
+
       localStorage.setItem('client_telegram_chat_id', cleanId);
       if (customBotToken.trim()) {
         localStorage.setItem('system_telegram_bot_token', customBotToken.trim());
@@ -154,13 +179,18 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
     }
   };
 
-  const handleDisconnect = () => {
-    if (!confirm("តើអ្នកពិតជាចង់ផ្ដាច់ការទទួលសារ Alert តាម Telegram មែនទេ?")) return;
+  const handleDisconnect = async () => {
+    if (!confirm(lang === 'kh' ? "តើអ្នកពិតជាចង់ផ្ដាច់ការទទួលសារ Alert តាម Telegram មែនទេ?" : "Are you sure you want to disconnect Telegram alerts?")) return;
+    const { error: discErr } = await supabase.auth.updateUser({ data: { telegram_chat_id: null } });
+    if (discErr) {
+      setStatusMsg({ text: "❌ " + discErr.message, type: 'error' });
+      return;
+    }
     localStorage.removeItem('client_telegram_chat_id');
     setTelegramChatId("");
     setSavedChatId(null);
-    setStatusMsg({ text: "ℹ️ បានផ្ដាច់ការតភ្ជាប់ Telegram រួចរាល់។", type: 'success' });
-    if (showToast) showToast("ℹ️ បានផ្ដាច់ Telegram", "info");
+    setStatusMsg({ text: lang === 'kh' ? "ℹ️ បានផ្ដាច់ការតភ្ជាប់ Telegram រួចរាល់។" : "ℹ️ Telegram disconnected.", type: 'success' });
+    if (showToast) showToast(lang === 'kh' ? "ℹ️ បានផ្ដាច់ Telegram" : "ℹ️ Telegram disconnected", "info");
   };
 
   return (
