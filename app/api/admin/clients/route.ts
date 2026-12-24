@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireAdminUser } from '@/lib/auth-guard';
 import { signClientSlipUrls, normalizePaymentHistorySlipRefs } from '@/lib/storage-security';
+import { markDeviceSlotsResetPending } from '@/lib/device-lock';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ktffbvofphhstlnjgjjo.supabase.co';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_cWumcarcxCV4weKVJdHQ3w_0WwLj6sd';
@@ -249,9 +250,23 @@ export async function PATCH(request: Request) {
         .eq('email', targetEmail)
         .eq('status', 'pending');
 
+      // 🔒 Force-kick BOTH old PC & old Phone sessions on their next API call / heartbeat
+      // (prevents old cookies from silently re-registering into the cleared user_devices slots!)
+      let targetUserId = targetClient.user_id ? String(targetClient.user_id) : '';
+      if (!targetUserId) {
+        const { data: listed } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        const matched = (listed?.users || []).find(
+          (u) => String(u.email || '').trim().toLowerCase() === targetEmail
+        );
+        if (matched?.id) targetUserId = matched.id;
+      }
+      if (targetUserId) {
+        await markDeviceSlotsResetPending(targetUserId, ['pc', 'phone']);
+      }
+
       return NextResponse.json({
         success: true,
-        message: `បាន Reset ឧបករណ៍ (PC & Phone) របស់ ${targetEmail} រួចរាល់!`,
+        message: `បាន Reset ឧបករណ៍ (PC & Phone) របស់ ${targetEmail} រួចរាល់! គណនីចាស់នឹងត្រូវ Logout ភ្លាមៗ (ការភ្ជាប់ Facebook មិនប៉ះពាល់ទេ)។`,
       });
     }
 

@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import {
   DEVICE_COOKIE_NAME,
   detectDeviceType,
+  isDeviceSlotResetPending,
   verifyTrustedDeviceForApi,
 } from '@/lib/device-lock';
 
@@ -116,19 +117,25 @@ export async function requireAuthUser(request: Request): Promise<AuthResult> {
     }
 
     // 🔐 Enforce Zero-Trust Device Lock (1 PC + 1 Phone) on every API call — including Admin!
+    const deviceType = detectDeviceType(request.headers.get('user-agent'));
     const deviceCheck = await verifyTrustedDeviceForApi({
       userId: data.user.id,
       deviceToken: getCookieValue(request, DEVICE_COOKIE_NAME),
-      deviceType: detectDeviceType(request.headers.get('user-agent')),
+      deviceType,
     });
-    if (!deviceCheck.allowed) {
+    const resetRevoked =
+      deviceCheck.allowed &&
+      !deviceCheck.hasRow &&
+      !deviceCheck.tableMissing &&
+      isDeviceSlotResetPending(data.user, deviceType);
+    if (!deviceCheck.allowed || resetRevoked) {
       return {
         user: null,
         errorResponse: NextResponse.json(
           {
             success: false,
             deviceRevoked: true,
-            error: 'ឧបករណ៍នេះត្រូវបានដកសិទ្ធិ ឬផ្ទេរទៅឧបករណ៍ថ្មីរួចហើយ! សូម Login ម្ដងទៀត។',
+            error: 'ឧបករណ៍នេះត្រូវបានដកសិទ្ធិ ឬ Reset ដោយ Admin រួចហើយ! សូម Login ម្ដងទៀត។',
           },
           { status: 401 }
         ),

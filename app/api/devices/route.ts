@@ -7,6 +7,7 @@ import {
   DEVICE_COOKIE_NAME,
   clearDeviceCookie,
   hashDeviceToken,
+  markDeviceSlotsResetPending,
   sanitizeClientDeviceLabel,
 } from '@/lib/device-lock';
 
@@ -175,6 +176,9 @@ export async function DELETE(request: Request) {
       .eq('user_id', user.id)
       .eq('device_type', deviceType)
       .eq('status', 'pending');
+
+    // Prevent the removed old device from silently re-registering via old cookies
+    await markDeviceSlotsResetPending(user.id, [deviceType]);
 
     const res = NextResponse.json({
       success: true,

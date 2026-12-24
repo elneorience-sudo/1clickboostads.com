@@ -334,6 +334,50 @@ export async function checkOrRegisterTrustedDevice(params: {
   return { allowed: false, existing: existing as TrustedDeviceRow };
 }
 
+export function isDeviceSlotResetPending(user: any, deviceType: DeviceType): boolean {
+  const pending = user?.app_metadata?.device_reset_pending;
+  return Boolean(pending && typeof pending === 'object' && pending[deviceType] === true);
+}
+
+export async function markDeviceSlotsResetPending(userId: string, slots: DeviceType[]): Promise<void> {
+  if (!userId || slots.length === 0) return;
+  try {
+    const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
+    if (error || !data?.user) return;
+    const appMeta = (data.user.app_metadata || {}) as Record<string, any>;
+    const prevPending =
+      appMeta.device_reset_pending && typeof appMeta.device_reset_pending === 'object'
+        ? { ...appMeta.device_reset_pending }
+        : {};
+    for (const s of slots) prevPending[s] = true;
+    await supabaseAdmin.auth.admin.updateUserById(userId, {
+      app_metadata: { ...appMeta, device_reset_pending: prevPending },
+    });
+  } catch (err) {
+    console.warn('markDeviceSlotsResetPending warning:', err);
+  }
+}
+
+export async function clearDeviceSlotResetPending(user: any, deviceType: DeviceType): Promise<void> {
+  if (!user?.id || !isDeviceSlotResetPending(user, deviceType)) return;
+  try {
+    const appMeta = (user.app_metadata || {}) as Record<string, any>;
+    const nextPending =
+      appMeta.device_reset_pending && typeof appMeta.device_reset_pending === 'object'
+        ? { ...appMeta.device_reset_pending }
+        : {};
+    delete nextPending[deviceType];
+    await supabaseAdmin.auth.admin.updateUserById(user.id, {
+      app_metadata: {
+        ...appMeta,
+        device_reset_pending: Object.keys(nextPending).length > 0 ? nextPending : null,
+      },
+    });
+  } catch (err) {
+    console.warn('clearDeviceSlotResetPending warning:', err);
+  }
+}
+
 /**
  * Lightweight validation used inside `requireAuthUser` on every protected API call.
  * Fails closed (`allowed: false`) if the user has a locked device for this slot and the cookie does not match.
@@ -342,7 +386,7 @@ export async function verifyTrustedDeviceForApi(params: {
   userId: string;
   deviceToken: string | null;
   deviceType: DeviceType;
-}): Promise<{ allowed: boolean; tableMissing?: boolean }> {
+}): Promise<{ allowed: boolean; hasRow?: boolean; tableMissing?: boolean }> {
   const { userId, deviceToken, deviceType } = params;
 
   const { data: existing, error } = await supabaseAdmin
@@ -354,30 +398,30 @@ export async function verifyTrustedDeviceForApi(params: {
 
   if (error) {
     if (isMissingTableError(error)) {
-      return { allowed: true, tableMissing: true };
+      return { allowed: true, hasRow: false, tableMissing: true };
     }
     // Transient DB error: do not falsely lock users out on a blip
     console.warn('verifyTrustedDeviceForApi warning:', error.message);
-    return { allowed: true };
+    return { allowed: true, hasRow: false };
   }
 
-  // No trusted device registered for this slot yet (e.g., first load before /api/auth/session sets sb_did)
+  // No trusted device registered for this slot yet
   if (!existing) {
-    return { allowed: true };
+    return { allowed: true, hasRow: false };
   }
 
   if (!deviceToken) {
-    return { allowed: false };
+    return { allowed: false, hasRow: true };
   }
 
   const presentedHash = hashDeviceToken(deviceToken);
   const a = Buffer.from(presentedHash, 'hex');
   const b = Buffer.from(String(existing.device_token_hash), 'hex');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return { allowed: false };
+    return { allowed: false, hasRow: true };
   }
 
-  return { allowed: true };
+  return { allowed: true, hasRow: true };
 }
 
 /**

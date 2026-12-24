@@ -20,12 +20,14 @@ import {
   DEVICE_COOKIE_NAME,
   TRANSFER_TTL_MS,
   checkOrRegisterTrustedDevice,
+  clearDeviceSlotResetPending,
   detectDeviceType,
   deviceTypeLabelKh,
   generateDeviceToken,
   getAdminTelegramIdsSet,
   getTelegramBotNumericId,
   hashDeviceToken,
+  isDeviceSlotResetPending,
   isValidPrivateTelegramUserId,
   parseDeviceLabel,
   resolveOwnerTelegramChatId,
@@ -68,6 +70,7 @@ async function enforceDeviceOnGet(request: Request, user: any, sessionToRefresh?
   const deviceLabel = parseDeviceLabel(request.headers.get('user-agent'));
   const ip = getClientIp(request);
 
+  const resetPending = isDeviceSlotResetPending(user, deviceType);
   const check = await checkOrRegisterTrustedDevice({
     userId: user.id,
     email: String(user.email || ''),
@@ -75,7 +78,7 @@ async function enforceDeviceOnGet(request: Request, user: any, sessionToRefresh?
     deviceType,
     deviceLabel,
     ip,
-    autoRegisterIfEmpty: true,
+    autoRegisterIfEmpty: !resetPending,
   });
 
   if (!check.allowed) {
@@ -267,6 +270,9 @@ export async function POST(request: Request) {
         );
         return setDeviceCookie(lockedRes, deviceToken, request);
       }
+
+      // Clear any Admin Reset pending flag for this slot now that the user re-authenticated with password!
+      await clearDeviceSlotResetPending(data.user, deviceType);
 
       const res = NextResponse.json({ success: true, user: sanitizeUser(data.user) });
       setAuthCookies(res, data.session, request);
