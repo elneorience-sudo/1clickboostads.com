@@ -14916,7 +14916,7 @@ const handleOpenDuplicateModal = () => {
       {/* 🌟 Hover Zoom Preview for Post Thumbnails */}
       {hoveredPostThumb && (
         <div
-          className={`fixed z-[10050] pointer-events-none rounded-2xl border shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 ${
+          className={`fixed z-[10000000] pointer-events-none rounded-2xl border shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 ${
             theme === 'dark' ? 'bg-[#0D1117] border-slate-700' : 'bg-white border-slate-200'
           }`}
           style={{ left: hoveredPostThumb.x, top: hoveredPostThumb.y }}
@@ -14924,7 +14924,7 @@ const handleOpenDuplicateModal = () => {
           <img
             src={hoveredPostThumb.src}
             alt="Zoomed preview"
-            className="w-[304px] h-[304px] object-contain rounded-xl bg-black/5"
+            className="w-[320px] h-[320px] object-contain rounded-xl bg-black/5"
           />
         </div>
       )}
