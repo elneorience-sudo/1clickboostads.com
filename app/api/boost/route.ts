@@ -36,6 +36,164 @@ export async function POST(request: Request) {
     }
 
     // ==========================================
+    // ជំហានទី ០៖ ពិនិត្យ Budget, Dates & Schedule មុនបង្កើត Campaign (ការពារសល់ Campaign ទទេ!)
+    // ==========================================
+    const numericBudget = Number(budget);
+    if (!Number.isFinite(numericBudget) || numericBudget <= 0) {
+      return NextResponse.json(
+        { success: false, error: 'សូមបញ្ចូលទឹកប្រាក់ថវិកា (Budget) ឱ្យបានត្រឹមត្រូវ (> $0)!' },
+        { status: 400 }
+      );
+    }
+    const budgetCents = Math.round(numericBudget * 100);
+
+    let validatedStartUnix: number | undefined;
+    let validatedEndUnix: number | undefined;
+    let validatedPacingType: string[] | undefined;
+    let validatedAdsetSchedule: Array<{ start_minute: number; end_minute: number; days: number[] }> | undefined;
+
+    const parseClientDateToUnix = (raw: unknown): number => {
+      if (typeof raw !== 'string' || !raw.trim()) return NaN;
+      const trimmed = raw.trim();
+      // If a bare datetime-local string arrives without timezone offset (e.g. "2026-12-25T08:00"),
+      // treat it as Cambodia time (+07:00) instead of UTC so it never shifts by 7 hours!
+      const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(trimmed)
+        ? `${trimmed}+07:00`
+        : trimmed;
+      const ms = new Date(normalized).getTime();
+      return Number.isFinite(ms) ? Math.floor(ms / 1000) : NaN;
+    };
+
+    if (budgetType === 'LIFETIME') {
+      const minStartUnix = Math.floor(Date.now() / 1000) + 10 * 60;
+      validatedStartUnix = minStartUnix;
+      if (startTime) {
+        const parsedStart = parseClientDateToUnix(startTime);
+        if (Number.isNaN(parsedStart)) {
+          return NextResponse.json(
+            { success: false, error: 'ថ្ងៃ-ម៉ោងចាប់ផ្ដើម (Start time) មិនត្រឹមត្រូវទេ!' },
+            { status: 400 }
+          );
+        }
+        if (parsedStart > minStartUnix) {
+          validatedStartUnix = parsedStart;
+        }
+      }
+
+      const days = Math.max(1, Number(duration) || 1);
+      validatedEndUnix = validatedStartUnix + days * 86400;
+      if (endTime) {
+        const parsedEnd = parseClientDateToUnix(endTime);
+        if (Number.isNaN(parsedEnd)) {
+          return NextResponse.json(
+            { success: false, error: 'ថ្ងៃ-ម៉ោងបញ្ចប់ (End time) មិនត្រឹមត្រូវទេ!' },
+            { status: 400 }
+          );
+        }
+        if (parsedEnd < validatedStartUnix + 3600) {
+          return NextResponse.json(
+            { success: false, error: 'ថ្ងៃ-ម៉ោងបញ្ចប់ ត្រូវតែយូរជាងថ្ងៃ-ម៉ោងចាប់ផ្ដើមយ៉ាងតិច ១ ម៉ោង!' },
+            { status: 400 }
+          );
+        }
+        validatedEndUnix = parsedEnd;
+      }
+
+      if (scheduleEnabled) {
+        if (Array.isArray(scheduleGrid) && scheduleGrid.length === 7) {
+          const rangeMap = new Map<string, { start_minute: number; end_minute: number; days: number[] }>();
+          let totalActiveHours = 0;
+
+          for (let d = 0; d < 7; d++) {
+            const row = Array.isArray(scheduleGrid[d]) ? scheduleGrid[d] : [];
+            let h = 0;
+            while (h < 24) {
+              if (!row[h]) {
+                h++;
+                continue;
+              }
+              const startH = h;
+              while (h < 24 && row[h]) {
+                totalActiveHours++;
+                h++;
+              }
+              const endH = h;
+              const key = `${startH}-${endH}`;
+              const existing = rangeMap.get(key);
+              if (existing) {
+                existing.days.push(d);
+              } else {
+                rangeMap.set(key, {
+                  start_minute: startH * 60,
+                  end_minute: endH * 60,
+                  days: [d],
+                });
+              }
+            }
+          }
+
+          if (totalActiveHours === 0) {
+            return NextResponse.json(
+              { success: false, error: 'សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ម៉ោងនៅក្នុងតារាងម៉ោងដំណើរការ!' },
+              { status: 400 }
+            );
+          }
+
+          if (totalActiveHours < 7 * 24) {
+            validatedPacingType = ['day_parting'];
+            validatedAdsetSchedule = Array.from(rangeMap.values());
+          }
+        } else {
+          const activeDays: number[] = Array.isArray(scheduleDays)
+            ? scheduleDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+            : [0, 1, 2, 3, 4, 5, 6];
+
+          if (activeDays.length === 0) {
+            return NextResponse.json(
+              { success: false, error: 'សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ថ្ងៃសម្រាប់ម៉ោងដំណើរការ!' },
+              { status: 400 }
+            );
+          }
+
+          const startH = Math.max(0, Math.min(23, Math.floor(Number(scheduleStartHour ?? 6))));
+          const endH = Math.max(1, Math.min(24, Math.floor(Number(scheduleEndHour ?? 23))));
+          const isFullDay = startH === 0 && endH === 24;
+
+          if (!isFullDay || activeDays.length < 7) {
+            const scheduleEntries: Array<{ start_minute: number; end_minute: number; days: number[] }> = [];
+            if (startH < endH) {
+              scheduleEntries.push({
+                start_minute: startH * 60,
+                end_minute: endH * 60,
+                days: activeDays,
+              });
+            } else if (startH > endH) {
+              if (24 - startH >= 1) {
+                scheduleEntries.push({
+                  start_minute: startH * 60,
+                  end_minute: 1440,
+                  days: activeDays,
+                });
+              }
+              if (endH >= 1) {
+                scheduleEntries.push({
+                  start_minute: 0,
+                  end_minute: endH * 60,
+                  days: activeDays,
+                });
+              }
+            }
+
+            if (scheduleEntries.length > 0) {
+              validatedPacingType = ['day_parting'];
+              validatedAdsetSchedule = scheduleEntries;
+            }
+          }
+        }
+      }
+    }
+
+    // ==========================================
     // ជំហានទី ១៖ បង្កើត Campaign (កំណត់ជា ACTIVE ឱ្យដំណើរការភ្លាមៗ)
     // ==========================================
     const campRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns`, {
@@ -159,114 +317,15 @@ export async function POST(request: Request) {
     }
 
     if (budgetType === 'LIFETIME') {
-       adSetPayload.lifetime_budget = Number(budget) * 100;
-       const minStartUnix = Math.floor(Date.now() / 1000) + (10 * 60);
-       let startUnix = minStartUnix;
-       if (startTime) {
-         const parsedStart = Math.floor(new Date(startTime).getTime() / 1000);
-         if (!Number.isNaN(parsedStart) && parsedStart > minStartUnix) {
-           startUnix = parsedStart;
-         }
-       }
-       const days = Number(duration) || 1;
-       let endUnix = startUnix + (days * 86400);
-       if (endTime) {
-         const parsedEnd = Math.floor(new Date(endTime).getTime() / 1000);
-         if (!Number.isNaN(parsedEnd) && parsedEnd > startUnix + 3600) {
-           endUnix = parsedEnd;
-         }
-       }
-       adSetPayload.start_time = startUnix;
-       adSetPayload.end_time = endUnix;
-
-       if (scheduleEnabled) {
-         if (Array.isArray(scheduleGrid) && scheduleGrid.length === 7) {
-           const rangeMap = new Map<string, { start_minute: number; end_minute: number; days: number[] }>();
-           let totalActiveHours = 0;
-
-           for (let d = 0; d < 7; d++) {
-             const row = Array.isArray(scheduleGrid[d]) ? scheduleGrid[d] : [];
-             let h = 0;
-             while (h < 24) {
-               if (!row[h]) {
-                 h++;
-                 continue;
-               }
-               const startH = h;
-               while (h < 24 && row[h]) {
-                 totalActiveHours++;
-                 h++;
-               }
-               const endH = h;
-               const key = `${startH}-${endH}`;
-               const existing = rangeMap.get(key);
-               if (existing) {
-                 existing.days.push(d);
-               } else {
-                 rangeMap.set(key, {
-                   start_minute: startH * 60,
-                   end_minute: endH * 60,
-                   days: [d],
-                 });
-               }
-             }
-           }
-
-           if (totalActiveHours === 0) {
-             throw new Error('សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ម៉ោងនៅក្នុងតារាងម៉ោងដំណើរការ!');
-           }
-
-           if (totalActiveHours < 7 * 24) {
-             adSetPayload.pacing_type = ['day_parting'];
-             adSetPayload.adset_schedule = Array.from(rangeMap.values());
-           }
-         } else {
-           const activeDays: number[] = Array.isArray(scheduleDays)
-             ? scheduleDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
-             : [0, 1, 2, 3, 4, 5, 6];
-
-           if (activeDays.length === 0) {
-             throw new Error('សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ថ្ងៃសម្រាប់ម៉ោងដំណើរការ!');
-           }
-
-           const startH = Math.max(0, Math.min(23, Math.floor(Number(scheduleStartHour ?? 6))));
-           const endH = Math.max(1, Math.min(24, Math.floor(Number(scheduleEndHour ?? 23))));
-           const isFullDay = startH === 0 && endH === 24;
-
-           if (!isFullDay || activeDays.length < 7) {
-             const scheduleEntries: Array<{ start_minute: number; end_minute: number; days: number[] }> = [];
-             if (startH < endH) {
-               scheduleEntries.push({
-                 start_minute: startH * 60,
-                 end_minute: endH * 60,
-                 days: activeDays,
-               });
-             } else if (startH > endH) {
-               if (24 - startH >= 1) {
-                 scheduleEntries.push({
-                   start_minute: startH * 60,
-                   end_minute: 1440,
-                   days: activeDays,
-                 });
-               }
-               if (endH >= 1) {
-                 scheduleEntries.push({
-                   start_minute: 0,
-                   end_minute: endH * 60,
-                   days: activeDays,
-                 });
-               }
-             }
-
-             if (scheduleEntries.length > 0) {
-               adSetPayload.pacing_type = ['day_parting'];
-               adSetPayload.adset_schedule = scheduleEntries;
-             }
-           }
-         }
-       }
+      adSetPayload.lifetime_budget = budgetCents;
+      adSetPayload.start_time = validatedStartUnix;
+      adSetPayload.end_time = validatedEndUnix;
+      if (validatedPacingType && validatedAdsetSchedule) {
+        adSetPayload.pacing_type = validatedPacingType;
+        adSetPayload.adset_schedule = validatedAdsetSchedule;
+      }
     } else {
-       adSetPayload.daily_budget = Number(budget) * 100;
+      adSetPayload.daily_budget = budgetCents;
     }
 
     const adSetRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adsets`, {
@@ -277,6 +336,10 @@ export async function POST(request: Request) {
     const adSetData = await adSetRes.json();
     
     if (adSetData.error) {
+       // Clean up the newly created Campaign so no empty ACTIVE Campaign is left behind
+       await fetch(`https://graph.facebook.com/v18.0/${campaignId}?access_token=${encodeURIComponent(accessToken)}`, {
+         method: 'DELETE',
+       }).catch(() => {});
        const specificError = adSetData.error.error_user_msg || adSetData.error.message;
        throw new Error(`AdSet ធ្លាក់: ${translateFBError(specificError)}`);
     }

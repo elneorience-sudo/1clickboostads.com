@@ -1951,8 +1951,14 @@ export default function Home() {
         budgetType: budgetType || 'DAILY',
         budget: budget || '5',
         duration: duration || '5',
-        startTime: useCustomScheduleDates && customStartDateTime ? customStartDateTime : undefined,
-        endTime: useCustomScheduleDates && customEndDateTime ? customEndDateTime : undefined,
+        startTime:
+          useCustomScheduleDates && customStartDateTime && !Number.isNaN(new Date(customStartDateTime).getTime())
+            ? new Date(customStartDateTime).toISOString()
+            : undefined,
+        endTime:
+          useCustomScheduleDates && customEndDateTime && !Number.isNaN(new Date(customEndDateTime).getTime())
+            ? new Date(customEndDateTime).toISOString()
+            : undefined,
         scheduleEnabled,
         scheduleStartHour,
         scheduleEndHour,
@@ -4362,8 +4368,14 @@ export default function Home() {
       ageMin, ageMax, gender, location, targeting, 
       placementType, deviceType, osType, wifiOnly, platforms, detailedPlacements,
       budgetType, budget, duration,
-      startTime: useCustomScheduleDates && customStartDateTime ? customStartDateTime : undefined,
-      endTime: useCustomScheduleDates && customEndDateTime ? customEndDateTime : undefined,
+      startTime:
+        useCustomScheduleDates && customStartDateTime && !Number.isNaN(new Date(customStartDateTime).getTime())
+          ? new Date(customStartDateTime).toISOString()
+          : undefined,
+      endTime:
+        useCustomScheduleDates && customEndDateTime && !Number.isNaN(new Date(customEndDateTime).getTime())
+          ? new Date(customEndDateTime).toISOString()
+          : undefined,
       scheduleEnabled, scheduleStartHour, scheduleEndHour, scheduleDays, scheduleGrid,
       access_token: clientToken,      // 👈 បញ្ជូន Token របស់អតិថិជនទៅជាមួយ
       adAccountId: adAccountId        // 👈 បញ្ជូន Ad Account ID ទៅជាមួយ
@@ -7932,37 +7944,64 @@ const handleOpenDuplicateModal = () => {
                             </div>
                           )}
                           
-                          <div className={`text-[13px] p-3.5 rounded-xl border flex flex-col gap-1 shadow-sm ${theme === 'dark' ? 'bg-blue-950/20 border-blue-800 text-slate-300' : 'bg-blue-50 border-blue-100 text-slate-700'}`}>
-                            <div className={`font-bold flex items-center gap-1 ${theme === 'dark' ? 'text-blue-400' : 'text-blue-700'}`}>
-                              <span>📅 ព័ត៌មានសង្ខេបការចំណាយ៖</span>
-                            </div>
-                            <div>
-                              • រយៈពេលដំណើរការ៖{' '}
-                              {useCustomScheduleDates && customStartDateTime && customEndDateTime ? (
-                                <span className="font-bold">
-                                  {new Date(customStartDateTime).toLocaleString('km-KH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} → {new Date(customEndDateTime).toLocaleString('km-KH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                </span>
-                              ) : (
-                                <>
-                                  <span className="font-bold">{duration} ថ្ងៃ</span> (ចាប់ពីថ្ងៃនេះ ដល់ថ្ងៃទី {(() => {
-                                    const d = new Date();
-                                    d.setDate(d.getDate() + (Number(duration) || 1));
-                                    return d.toLocaleDateString('km-KH', { month: 'long', day: 'numeric', year: 'numeric' });
-                                  })()})
-                                </>
-                              )}
-                            </div>
-                            <div>
-                              • ថវិកាសរុបត្រូវកាត់អស់៖ <span className="font-bold text-red-500">${Number(budget || 0).toFixed(2)}</span> 
-                              {' '}(ប្រហែល <span className="font-bold">${((Number(budget) || 0) / (Number(duration) || 1)).toFixed(2)}</span> ក្នុងមួយថ្ងៃ)
-                            </div>
-                          </div>
+                          {(() => {
+                            const hasCustomRange = Boolean(useCustomScheduleDates && customStartDateTime && customEndDateTime);
+                            const startMs = hasCustomRange ? new Date(customStartDateTime).getTime() : NaN;
+                            const endMs = hasCustomRange ? new Date(customEndDateTime).getTime() : NaN;
+                            const isInvalidCustomRange = hasCustomRange && (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs + 3600000);
+                            const effectiveDays =
+                              hasCustomRange && !isInvalidCustomRange
+                                ? Math.max(0.05, (endMs - startMs) / 86400000)
+                                : Math.max(1, Number(duration) || 1);
+                            const avgPerDay = (Number(budget) || 0) / effectiveDays;
+                            const isLowBudget = (Number(budget) || 0) > 0 && avgPerDay < 1;
+
+                            return (
+                              <div className={`text-[13px] p-3.5 rounded-xl border flex flex-col gap-1 shadow-sm ${theme === 'dark' ? 'bg-blue-950/20 border-blue-800 text-slate-300' : 'bg-blue-50 border-blue-100 text-slate-700'}`}>
+                                <div className={`font-bold flex items-center gap-1 ${theme === 'dark' ? 'text-blue-400' : 'text-blue-700'}`}>
+                                  <span>📅 ព័ត៌មានសង្ខេបការចំណាយ៖</span>
+                                </div>
+                                <div>
+                                  • រយៈពេលដំណើរការ៖{' '}
+                                  {hasCustomRange && !isInvalidCustomRange ? (
+                                    <span className="font-bold">
+                                      {new Date(customStartDateTime).toLocaleString('km-KH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} → {new Date(customEndDateTime).toLocaleString('km-KH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ({effectiveDays.toFixed(1)} ថ្ងៃ)
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <span className="font-bold">{duration} ថ្ងៃ</span> (ចាប់ពីថ្ងៃនេះ ដល់ថ្ងៃទី {(() => {
+                                        const d = new Date();
+                                        d.setDate(d.getDate() + (Number(duration) || 1));
+                                        return d.toLocaleDateString('km-KH', { month: 'long', day: 'numeric', year: 'numeric' });
+                                      })()})
+                                    </>
+                                  )}
+                                </div>
+                                <div>
+                                  • ថវិកាសរុបត្រូវកាត់អស់៖ <span className="font-bold text-red-500">${Number(budget || 0).toFixed(2)}</span>{' '}
+                                  (ប្រហែល <span className={`font-bold ${isLowBudget ? 'text-amber-600 dark:text-amber-400' : ''}`}>${avgPerDay.toFixed(2)}</span> ក្នុងមួយថ្ងៃ)
+                                </div>
+                                {isInvalidCustomRange && (
+                                  <div className="mt-1 text-xs font-bold text-rose-600 dark:text-rose-400">
+                                    ⚠️ ថ្ងៃ-ម៉ោងបញ្ចប់ ត្រូវតែយូរជាងថ្ងៃ-ម៉ោងចាប់ផ្ដើមយ៉ាងតិច ១ ម៉ោង!
+                                  </div>
+                                )}
+                                {!isInvalidCustomRange && isLowBudget && (
+                                  <div className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                                    ⚠️ ចំណាំ៖ ថវិកាជាមធ្យមទាបជាង <strong>$1.00/ថ្ងៃ</strong> — Meta អាចបដិសេធ ឬដើរយឺត! គួរដាក់យ៉ាងតិច ${(Math.ceil(effectiveDays)).toFixed(2)}។
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
 
                           {/* ⏰ Facebook-style 7x24 Ad Scheduling Grid */}
                           <div
                             className={`p-3.5 rounded-xl border transition-colors ${theme === 'dark' ? 'bg-[#11161F] border-slate-700' : 'bg-white border-slate-200'}`}
                             onMouseUp={() => setGridDragState((prev) => ({ ...prev, active: false }))}
                             onMouseLeave={() => setGridDragState((prev) => ({ ...prev, active: false }))}
+                            onTouchEnd={() => setGridDragState((prev) => ({ ...prev, active: false }))}
+                            onTouchCancel={() => setGridDragState((prev) => ({ ...prev, active: false }))}
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -8095,6 +8134,8 @@ const handleOpenDuplicateModal = () => {
                                             return (
                                               <div
                                                 key={h}
+                                                data-sched-day={day.id}
+                                                data-sched-hour={h}
                                                 title={`${day.label} ${String(h).padStart(2, '0')}:00 - ${String(h + 1).padStart(2, '0')}:00 (${active ? 'ដំណើរការ' : 'សម្រាក'})`}
                                                 onMouseDown={(e) => {
                                                   e.preventDefault();
@@ -8121,7 +8162,40 @@ const handleOpenDuplicateModal = () => {
                                                   setScheduleGrid(next);
                                                   if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
                                                 }}
-                                                className={`h-6 rounded-[3px] cursor-pointer transition-colors ${
+                                                onTouchStart={() => {
+                                                  const newVal = !active;
+                                                  setGridDragState({ active: true, value: newVal });
+                                                  const next = scheduleGrid.map((r, idx) => {
+                                                    if (idx !== day.id) return r;
+                                                    const copy = [...r];
+                                                    copy[h] = newVal;
+                                                    return copy;
+                                                  });
+                                                  setScheduleGrid(next);
+                                                  if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
+                                                }}
+                                                onTouchMove={(e) => {
+                                                  if (!gridDragState.active || !e.touches?.[0]) return;
+                                                  const touch = e.touches[0];
+                                                  const el = document.elementFromPoint(touch.clientX, touch.clientY) as HTMLElement | null;
+                                                  const dAttr = el?.getAttribute('data-sched-day');
+                                                  const hAttr = el?.getAttribute('data-sched-hour');
+                                                  if (dAttr === null || hAttr === null || dAttr === undefined || hAttr === undefined) return;
+                                                  const td = Number(dAttr);
+                                                  const th = Number(hAttr);
+                                                  if (Number.isNaN(td) || Number.isNaN(th) || td < 0 || td > 6 || th < 0 || th > 23) return;
+                                                  if (scheduleGrid[td]?.[th] === gridDragState.value) return;
+                                                  e.preventDefault();
+                                                  const next = scheduleGrid.map((r, idx) => {
+                                                    if (idx !== td) return r;
+                                                    const copy = [...r];
+                                                    copy[th] = gridDragState.value;
+                                                    return copy;
+                                                  });
+                                                  setScheduleGrid(next);
+                                                  if (typeof window !== 'undefined') localStorage.setItem('scheduleGrid', JSON.stringify(next));
+                                                }}
+                                                className={`h-6 rounded-[3px] cursor-pointer transition-colors touch-none ${
                                                   active
                                                     ? 'bg-blue-600 hover:bg-blue-500'
                                                     : theme === 'dark'
@@ -8149,7 +8223,7 @@ const handleOpenDuplicateModal = () => {
                                         <span className="text-red-500 font-bold">⚠️ សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ ម៉ោង!</span>
                                       ) : (
                                         <span>
-                                          ✅ ដំណើរការ <strong>{activeCount} ម៉ោង</strong>/សប្តាហ៍ • 💤 សម្រាក <strong>{restCount} ម៉ោង</strong>/សប្តាហ៍ (តាមម៉ោង Ad Account)
+                                          ✅ ដំណើរការ <strong>{activeCount} ម៉ោង</strong>/សប្តាហ៍ • 💤 សម្រាក <strong>{restCount} ម៉ោង</strong>/សប្តាហ៍ (តាមម៉ោងអ្នកមើល — ឧ. ម៉ោងកម្ពុជា UTC+7)
                                         </span>
                                       )}
                                     </div>
