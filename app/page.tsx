@@ -2599,7 +2599,7 @@ export default function Home() {
 
   // 🌟 State សម្រាប់ Post Selection ក្នុង Modal ថ្មី
   const [tempSelectedPost, setTempSelectedPost] = useState("");
-  const [hoveredPostThumb, setHoveredPostThumb] = useState<{ src: string; x: number; y: number } | null>(null);
+  const [hoveredPostThumb, setHoveredPostThumb] = useState<{ post: any; x: number; y: number } | null>(null);
 
   const handleAddQuestion = () => {
     if (msgQuestions.length < 5) {
@@ -9371,10 +9371,11 @@ const handleOpenDuplicateModal = () => {
                                           src={post.full_picture}
                                           onMouseEnter={(e) => {
                                             const rect = e.currentTarget.getBoundingClientRect();
-                                            const previewSize = 320;
-                                            const left = Math.min(rect.right + 12, window.innerWidth - previewSize - 16);
-                                            const top = Math.max(16, Math.min(rect.top - 40, window.innerHeight - previewSize - 16));
-                                            setHoveredPostThumb({ src: post.full_picture, x: left, y: top });
+                                            const cardW = 340;
+                                            const cardH = 460;
+                                            const left = Math.min(rect.right + 14, window.innerWidth - cardW - 16);
+                                            const top = Math.max(16, Math.min(rect.top - 80, window.innerHeight - cardH - 16));
+                                            setHoveredPostThumb({ post, x: left, y: top });
                                           }}
                                           onMouseLeave={() => setHoveredPostThumb(null)}
                                           className="w-[50px] h-[50px] object-cover rounded shadow-sm shrink-0 cursor-zoom-in transition-transform hover:scale-105 hover:ring-2 hover:ring-[#1877F2]"
@@ -14913,21 +14914,99 @@ const handleOpenDuplicateModal = () => {
         </div>
       )}
 
-      {/* 🌟 Hover Zoom Preview for Post Thumbnails */}
-      {hoveredPostThumb && (
-        <div
-          className={`fixed z-[10000000] pointer-events-none rounded-2xl border shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 ${
-            theme === 'dark' ? 'bg-[#0D1117] border-slate-700' : 'bg-white border-slate-200'
-          }`}
-          style={{ left: hoveredPostThumb.x, top: hoveredPostThumb.y }}
-        >
-          <img
-            src={hoveredPostThumb.src}
-            alt="Zoomed preview"
-            className="w-[320px] h-[320px] object-contain rounded-xl bg-black/5"
-          />
-        </div>
-      )}
+      {/* 🌟 Hover Facebook Ad Preview Card for Post Thumbnails */}
+      {hoveredPostThumb && (() => {
+        const p = hoveredPostThumb.post;
+        const subImages: string[] =
+          p?.attachments?.data?.[0]?.subattachments?.data
+            ?.map((item: any) => item?.media?.image?.src)
+            .filter(Boolean) || [];
+        const hasAlbum = subImages.length > 1;
+        const extraCount = subImages.length > 4 ? subImages.length - 4 : 0;
+        const pageAvatar =
+          selectedPageData?.picture?.data?.url ||
+          (selectedPage ? `https://graph.facebook.com/${selectedPage}/picture?type=normal` : "");
+        const pageTitle = selectedPageData?.name || fbPageName || "Facebook Page";
+        const likesNum = p?.likesCount ?? p?.reactions?.summary?.total_count ?? p?.likes?.summary?.total_count ?? 0;
+        const commentsNum = p?.commentsCount ?? p?.comments?.summary?.total_count ?? 0;
+        const sharesNum = p?.sharesCount ?? p?.shares?.count ?? 0;
+
+        return (
+          <div
+            className={`fixed z-[10000000] pointer-events-none w-[340px] rounded-xl border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
+              theme === 'dark' ? 'bg-[#18191A] border-slate-700 text-white' : 'bg-white border-gray-200 text-[#050505]'
+            }`}
+            style={{ left: hoveredPostThumb.x, top: hoveredPostThumb.y }}
+          >
+            {/* Header */}
+            <div className="p-3 pb-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {pageAvatar ? (
+                  <img src={pageAvatar} alt={pageTitle} className="w-9 h-9 rounded-full object-cover border border-gray-200 shrink-0" />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-blue-100 text-[#1877F2] font-bold flex items-center justify-center shrink-0">
+                    {pageTitle.charAt(0)}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="text-[13px] font-bold truncate">{pageTitle}</div>
+                  <div className={`text-[11px] flex items-center gap-1 ${theme === 'dark' ? 'text-slate-400' : 'text-[#65676B]'}`}>
+                    <span>Sponsored</span>
+                    <span>·</span>
+                    <span>🌐</span>
+                  </div>
+                </div>
+              </div>
+              <span className="text-slate-400 font-bold text-sm px-1">•••</span>
+            </div>
+
+            {/* Caption */}
+            {(p?.message || p?.story) && (
+              <div className="px-3 pb-2 text-[12.5px] leading-snug line-clamp-3 whitespace-pre-line">
+                {p.message || p.story}
+              </div>
+            )}
+
+            {/* Media: Album 2x2 Grid or Single Image */}
+            {hasAlbum ? (
+              <div className="grid grid-cols-2 gap-0.5 bg-gray-200 dark:bg-slate-800">
+                {subImages.slice(0, 4).map((imgSrc, idx) => (
+                  <div key={idx} className="relative aspect-square bg-black/5 overflow-hidden">
+                    <img src={imgSrc} alt={`Album ${idx + 1}`} className="w-full h-full object-cover" />
+                    {idx === 3 && extraCount > 0 && (
+                      <div className="absolute inset-0 bg-black/55 flex items-center justify-center text-white text-xl font-extrabold">
+                        +{extraCount}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : p?.full_picture ? (
+              <img src={p.full_picture} alt="Post preview" className="w-full max-h-[290px] object-cover bg-black/5" />
+            ) : null}
+
+            {/* Messenger CTA Bar */}
+            <div className={`px-3 py-2.5 flex items-center justify-between border-b ${theme === 'dark' ? 'bg-[#242526] border-slate-700' : 'bg-[#F0F2F5] border-gray-200'}`}>
+              <div className="min-w-0">
+                <div className={`text-[10px] font-semibold uppercase tracking-wide ${theme === 'dark' ? 'text-slate-400' : 'text-[#65676B]'}`}>
+                  Chat in Messenger
+                </div>
+                <div className="text-[12.5px] font-bold truncate">Send message</div>
+              </div>
+              <span className={`px-3 py-1 rounded-md text-[12px] font-bold shrink-0 ${theme === 'dark' ? 'bg-slate-700 text-white' : 'bg-[#E4E6EB] text-[#050505]'}`}>
+                Send
+              </span>
+            </div>
+
+            {/* Footer Reactions */}
+            <div className={`px-3 py-2 flex items-center justify-around text-[12px] font-semibold ${theme === 'dark' ? 'text-slate-400' : 'text-[#65676B]'}`}>
+              <span>👍 Like{likesNum > 0 ? ` (${likesNum})` : ''}</span>
+              <span>💬 Comment{commentsNum > 0 ? ` (${commentsNum})` : ''}</span>
+              <span>↪ Share{sharesNum > 0 ? ` (${sharesNum})` : ''}</span>
+            </div>
+          </div>
+        );
+      })()}
 
       <RecoveryPasswordModal theme={theme} />
 
