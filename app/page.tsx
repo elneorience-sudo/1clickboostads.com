@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { supabase, authFetch } from "@/lib/supabase";
+import { supabase, authFetch, handleDeviceRevokedRedirect } from "@/lib/supabase";
 import { fbGraphFetch } from "@/lib/fb-client";
 import type { InvoiceData } from "@/components/DigitalInvoiceModal";
 
@@ -1588,6 +1588,47 @@ export default function Home() {
       window.location.href = '/login';
     }
   };
+
+  // 🔐 Live Device Lock Guard: kick this device out automatically if another device is approved on Telegram
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let checking = false;
+
+    const verifyDeviceStillTrusted = async () => {
+      if (checking || document.visibilityState !== 'visible') return;
+      checking = true;
+      try {
+        const res = await fetch('/api/auth/session', {
+          method: 'GET',
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        if (res.status === 401) {
+          const json = await res.json().catch(() => null);
+          if (json?.deviceRevoked) {
+            handleDeviceRevokedRedirect();
+          }
+        }
+      } catch {
+        // ignore transient network errors
+      } finally {
+        checking = false;
+      }
+    };
+
+    const interval = setInterval(verifyDeviceStillTrusted, 15000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') verifyDeviceStillTrusted();
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, []);
 
   // 🌟 ប្រព័ន្ធគ្រប់គ្រង Session រយៈពេល ៣០ ថ្ងៃ (១ ខែ) ការពារកុំឱ្យលោតចេញ (Stay Logged In 30 Days)
   useEffect(() => {

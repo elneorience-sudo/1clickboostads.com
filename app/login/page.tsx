@@ -88,6 +88,14 @@ export default function LoginPage() {
     const checkAndRestoreSession = async () => {
       if (typeof window !== "undefined") {
         const params = new URLSearchParams(window.location.search);
+        if (params.get("reason") === "device_revoked") {
+          setErrorMessage(
+            "⚠️ ឧបករណ៍នេះត្រូវបានចាកចេញពីប្រព័ន្ធដោយស្វ័យប្រវត្តិ ព្រោះអ្នកបានអនុញ្ញាតឱ្យឧបករណ៍ថ្មីចូលប្រើប្រាស់! (គណនីអនុញ្ញាតបានតែ PC 1 និង Phone 1 ប៉ុណ្ណោះ)"
+          );
+          try {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          } catch {}
+        }
         if (
           params.get("reset_error") === "expired" ||
           window.location.hash.includes("error_code=otp_expired")

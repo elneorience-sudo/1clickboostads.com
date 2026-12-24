@@ -70,10 +70,32 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
 // 🛡️ Singleton Deduplication for HttpOnly Cookie Session Checks (`/api/auth/session`)
 let activeUserPromise: Promise<{ data: { user: any }; error: any }> | null = null;
 let cachedUser: { user: any; timestamp: number } | null = null;
+let isRedirectingRevokedDevice = false;
 
 export function clearClientSessionCache(): void {
   cachedUser = null;
   activeUserPromise = null;
+}
+
+export function handleDeviceRevokedRedirect(): void {
+  if (typeof window === 'undefined' || isRedirectingRevokedDevice) return;
+  if (window.location.pathname === '/login') return;
+  isRedirectingRevokedDevice = true;
+  clearClientSessionCache();
+  try {
+    localStorage.removeItem('fb_user_token');
+    localStorage.removeItem('system_telegram_bot_token');
+    localStorage.removeItem('client_telegram_chat_id');
+    localStorage.removeItem('cached_ad_accounts');
+    localStorage.removeItem('cached_fb_pages');
+    const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax${secureAttr}`;
+  } catch {}
+  fetch('/api/auth/session', { method: 'DELETE', credentials: 'same-origin' })
+    .catch(() => {})
+    .finally(() => {
+      window.location.replace('/login?reason=device_revoked');
+    });
 }
 
 async function fetchHttpOnlyUser(): Promise<{ data: { user: any }; error: any }> {
@@ -99,7 +121,11 @@ async function fetchHttpOnlyUser(): Promise<{ data: { user: any }; error: any }>
   })
     .then(async (res) => {
       if (!res.ok) {
+        const errJson = await res.clone().json().catch(() => null);
         cachedUser = { user: null, timestamp: Date.now() };
+        if (res.status === 401 && errJson?.deviceRevoked) {
+          handleDeviceRevokedRedirect();
+        }
         return { data: { user: null }, error: null };
       }
       const json = await res.json();
@@ -168,8 +194,20 @@ if (typeof window !== 'undefined') {
  * Browser JS never reads, touches, or attaches raw JWT Bearer tokens.
  */
 export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  return fetch(input, {
+  const res = await fetch(input, {
     ...init,
     credentials: init.credentials || 'same-origin',
   });
+  if (typeof window !== 'undefined' && res.status === 401) {
+    res
+      .clone()
+      .json()
+      .then((json) => {
+        if (json?.deviceRevoked) {
+          handleDeviceRevokedRedirect();
+        }
+      })
+      .catch(() => {});
+  }
+  return res;
 }
