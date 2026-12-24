@@ -695,7 +695,7 @@ export default function Home() {
       if (user?.email) {
         setLoggedInEmail(user.email);
       }
-      if (user && user.email === ADMIN_EMAIL) {
+      if (user && String(user.email || '').trim().toLowerCase() === ADMIN_EMAIL) {
         setIsAdmin(true);
       } else {
         setIsAdmin(false);
@@ -6830,28 +6830,46 @@ const handleOpenDuplicateModal = () => {
                                           📋
                                         </button>
                                       </div>
-                                      <button
-                                        type="button"
-                                        onClick={async () => {
-                                          if (!confirm(`តើបងចង់ផ្ញើលិង្កកំណត់លេខសម្ងាត់ថ្មីទៅកាន់អ៊ីមែល ${item.email} មែនទេ?`)) return;
-                                          try {
-                                            const res = await fetch('/api/auth/forgot-password', {
-                                              method: 'POST',
-                                              headers: { 'Content-Type': 'application/json' },
-                                              body: JSON.stringify({ email: item.email }),
-                                            });
-                                            const data = await res.json();
-                                            if (!res.ok || !data.success) throw new Error(data.error || 'មិនអាចផ្ញើលិង្កបានទេ');
-                                            showToast(`✅ បានផ្ញើលិង្កប្ដូរលេខសម្ងាត់ (សុពលភាព ១៥ នាទី) ទៅកាន់ ${item.email} រួចរាល់!`, "success");
-                                          } catch (err: any) {
-                                            alert("❌ បរាជ័យ: " + err.message);
-                                          }
-                                        }}
-                                        className="mt-1.5 text-[10.5px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 px-2 py-0.5 rounded-lg hover:bg-blue-100 transition cursor-pointer flex items-center gap-1 w-fit"
-                                        title="ផ្ញើអ៊ីមែលឱ្យអតិថិជនប្ដូរលេខសម្ងាត់ដោយខ្លួនឯង"
-                                      >
-                                        <span>🔑</span> <span>Reset Password</span>
-                                      </button>
+                                      <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            if (!confirm(`តើបងចង់ផ្ញើលិង្កកំណត់លេខសម្ងាត់ថ្មីទៅកាន់អ៊ីមែល ${item.email} មែនទេ?`)) return;
+                                            try {
+                                              const res = await fetch('/api/auth/forgot-password', {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ email: item.email }),
+                                              });
+                                              const data = await res.json();
+                                              if (!res.ok || !data.success) throw new Error(data.error || 'មិនអាចផ្ញើលិង្កបានទេ');
+                                              showToast(`✅ បានផ្ញើលិង្កប្ដូរលេខសម្ងាត់ (សុពលភាព ១៥ នាទី) ទៅកាន់ ${item.email} រួចរាល់!`, "success");
+                                            } catch (err: any) {
+                                              alert("❌ បរាជ័យ: " + err.message);
+                                            }
+                                          }}
+                                          className="text-[10.5px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 px-2 py-0.5 rounded-lg hover:bg-blue-100 transition cursor-pointer flex items-center gap-1 w-fit"
+                                          title="ផ្ញើអ៊ីមែលឱ្យអតិថិជនប្ដូរលេខសម្ងាត់ដោយខ្លួនឯង"
+                                        >
+                                          <span>🔑</span> <span>Reset Password</span>
+                                        </button>
+                                        {isAdmin && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleResetClientDevices(item)}
+                                            title={`Reset ឧបករណ៍ (${Array.isArray(item.active_devices) && item.active_devices.length > 0 ? item.active_devices.join(', ') : 'មិនទាន់មាន'})`}
+                                            className="text-[10.5px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 px-2 py-0.5 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 transition cursor-pointer flex items-center gap-1 w-fit whitespace-nowrap"
+                                          >
+                                            <span>🔓</span>
+                                            <span>Reset Device</span>
+                                            {Array.isArray(item.active_devices) && item.active_devices.length > 0 && (
+                                              <span className="ml-0.5 opacity-90">
+                                                ({item.active_devices.map((t: string) => (t === 'phone' ? '📱' : '💻')).join('')})
+                                              </span>
+                                            )}
+                                          </button>
+                                        )}
+                                      </div>
                                     </td>
 
                                     {/* 3. Linked Facebook Page & Logo ពី Facebook */}
@@ -6967,21 +6985,6 @@ const handleOpenDuplicateModal = () => {
                                             className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer flex items-center gap-1"
                                           >
                                             <span>⚡</span> <span>+30 ថ្ងៃ</span>
-                                          </button>
-                                        )}
-                                        {isAdmin && (
-                                          <button
-                                            type="button"
-                                            onClick={() => handleResetClientDevices(item)}
-                                            title={`Reset ឧបករណ៍ (${Array.isArray(item.active_devices) && item.active_devices.length > 0 ? item.active_devices.join(', ') : 'គ្មាន'})`}
-                                            className="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer flex items-center gap-1"
-                                          >
-                                            <span>🔓</span>
-                                            <span>
-                                              {Array.isArray(item.active_devices) && item.active_devices.length > 0
-                                                ? item.active_devices.map((t: string) => (t === 'phone' ? '📱' : '💻')).join('')
-                                                : 'Reset'}
-                                            </span>
                                           </button>
                                         )}
                                         {item.slip_url && (
@@ -7202,14 +7205,15 @@ const handleOpenDuplicateModal = () => {
                                   <button
                                     type="button"
                                     onClick={() => handleResetClientDevices(item)}
-                                    className="py-2 px-3 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
+                                    className="py-2 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 shadow-xs cursor-pointer whitespace-nowrap"
                                   >
                                     <span>🔓</span>
-                                    <span>
-                                      {Array.isArray(item.active_devices) && item.active_devices.length > 0
-                                        ? item.active_devices.map((t: string) => (t === 'phone' ? '📱' : '💻')).join('')
-                                        : 'Reset'}
-                                    </span>
+                                    <span>Reset Device</span>
+                                    {Array.isArray(item.active_devices) && item.active_devices.length > 0 && (
+                                      <span className="ml-0.5">
+                                        ({item.active_devices.map((t: string) => (t === 'phone' ? '📱' : '💻')).join('')})
+                                      </span>
+                                    )}
                                   </button>
                                 )}
                                 {item.slip_url && (
