@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, sanitizeAdAccountId } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 function extractMessages(actions?: any[]): number {
   if (!Array.isArray(actions)) return 0;
@@ -36,21 +37,18 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const rawAdAccountId = searchParams.get('adAccountId');
-    const accessToken =
-      request.headers.get('x-fb-access-token') ||
-      searchParams.get('access_token') ||
-      process.env.FACEBOOK_ACCESS_TOKEN;
+    const accessToken = await getServerFbTokenForUser(user);
+    const targetAdAccountId = sanitizeAdAccountId(rawAdAccountId);
     const granularity = (searchParams.get('granularity') || 'daily') as 'hourly' | 'daily' | 'monthly' | 'yearly';
     const interval = (searchParams.get('interval') || '1h') as '10m' | '30m' | '1h' | '4h';
     const range = searchParams.get('range') || '30d';
     const customSince = searchParams.get('since');
     const customUntil = searchParams.get('until');
 
-    if (!rawAdAccountId || !accessToken) {
-      return NextResponse.json({ success: false, error: 'Missing adAccountId or access_token' }, { status: 400 });
+    if (!targetAdAccountId || !accessToken) {
+      return NextResponse.json({ success: false, error: 'Missing or invalid adAccountId or access_token' }, { status: 400 });
     }
 
-    const targetAdAccountId = rawAdAccountId.startsWith('act_') ? rawAdAccountId : `act_${rawAdAccountId}`;
     const isHourly = granularity === 'hourly';
     const timeIncrement = isHourly || granularity === 'daily' ? '1' : 'monthly';
 

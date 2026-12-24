@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { supabase, authFetch } from "@/lib/supabase";
+import { fbGraphFetch } from "@/lib/fb-client";
 import type { InvoiceData } from "@/components/DigitalInvoiceModal";
 
 const AICopywriterTab = dynamic(() => import("@/components/AICopywriterTab"), { ssr: false });
@@ -179,9 +180,8 @@ export default function Home() {
 
   // 🌟 មុខងារពេលចុចប៊ូតុង Edit ធំ៖ ទាញយកទិន្នន័យដើមពី Facebook ទាំង Campaign, Ad Set, Placements និង Ad
   const handleOpenFullEditModal = async () => {
-    const token = localStorage.getItem('fb_user_token');
-    if (!token) {
-      alert("⚠️ រកមិនឃើញ Token ទេ សូម Connect Facebook ជាមុនសិន!");
+    if (!isFbConnected) {
+      alert("⚠️ សូម Connect Facebook ជាមុនសិន!");
       return;
     }
 
@@ -212,30 +212,30 @@ export default function Home() {
     try {
       // ២. ស្វែងរក ID ដែលជាប់ទាក់ទងគ្នាទាំង ៣ ផ្នែក (Campaign <-> Ad Set <-> Ad)
       if (targetAdId && (!targetAdsetId || !targetCampId)) {
-        const r = await fetch(`https://graph.facebook.com/v18.0/${targetAdId}?fields=adset_id,campaign_id&access_token=${token}`);
+        const r = await fbGraphFetch(`${targetAdId}?fields=adset_id,campaign_id`);
         const d = await r.json();
         if (d.adset_id) targetAdsetId = d.adset_id;
         if (d.campaign_id) targetCampId = d.campaign_id;
       }
 
       if (targetAdsetId && !targetCampId) {
-        const r = await fetch(`https://graph.facebook.com/v18.0/${targetAdsetId}?fields=campaign_id&access_token=${token}`);
+        const r = await fbGraphFetch(`${targetAdsetId}?fields=campaign_id`);
         const d = await r.json();
         if (d.campaign_id) targetCampId = d.campaign_id;
       }
 
       if (targetCampId && !targetAdsetId) {
-        const r = await fetch(`https://graph.facebook.com/v18.0/${targetCampId}/adsets?fields=id&limit=1&access_token=${token}`);
+        const r = await fbGraphFetch(`${targetCampId}/adsets?fields=id&limit=1`);
         const d = await r.json();
         if (d?.data?.[0]?.id) targetAdsetId = d.data[0].id;
       }
 
       if (targetAdsetId && !targetAdId) {
-        const r = await fetch(`https://graph.facebook.com/v18.0/${targetAdsetId}/ads?fields=id&limit=1&access_token=${token}`);
+        const r = await fbGraphFetch(`${targetAdsetId}/ads?fields=id&limit=1`);
         const d = await r.json();
         if (d?.data?.[0]?.id) targetAdId = d.data[0].id;
       } else if (targetCampId && !targetAdId) {
-        const r = await fetch(`https://graph.facebook.com/v18.0/${targetCampId}/ads?fields=id&limit=1&access_token=${token}`);
+        const r = await fbGraphFetch(`${targetCampId}/ads?fields=id&limit=1`);
         const d = await r.json();
         if (d?.data?.[0]?.id) targetAdId = d.data[0].id;
       }
@@ -243,7 +243,7 @@ export default function Home() {
       // ៣. ទាញយកទិន្នន័យ Campaign ដើម
       let campHasBudget = false;
       if (targetCampId) {
-        const cRes = await fetch(`https://graph.facebook.com/v18.0/${targetCampId}?fields=name,daily_budget,lifetime_budget&access_token=${token}`);
+        const cRes = await fbGraphFetch(`${targetCampId}?fields=name,daily_budget,lifetime_budget`);
         const cData = await cRes.json();
         if (!cData.error) {
           if (cData.name) setCampaignName(cData.name);
@@ -261,7 +261,7 @@ export default function Home() {
 
       // ៤. ទាញយកទិន្នន័យ Ad Set ដើម (Name, Budget, Location, Gender, Age, Interests, Placements + ប្រអប់តូចៗ)
       if (targetAdsetId) {
-        const asRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdsetId}?fields=name,daily_budget,lifetime_budget,targeting,promoted_object&access_token=${token}`);
+        const asRes = await fbGraphFetch(`${targetAdsetId}?fields=name,daily_budget,lifetime_budget,targeting,promoted_object`);
         const asData = await asRes.json();
         if (!asData.error) {
           if (asData.name) setAdsetName(asData.name);
@@ -375,7 +375,7 @@ export default function Home() {
 
       // ៥. ទាញយកទិន្នន័យ Ad និង Post Creative ដើមមកបង្ហាញទាំងរូបភាព និងអត្ថបទ
       if (targetAdId) {
-        const adRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdId}?fields=name,creative{id,effective_object_story_id,object_story_id,call_to_action_type,thumbnail_url,image_url,body}&access_token=${token}`);
+        const adRes = await fbGraphFetch(`${targetAdId}?fields=name,creative{id,effective_object_story_id,object_story_id,call_to_action_type,thumbnail_url,image_url,body}`);
         const adData = await adRes.json();
         if (!adData.error) {
           if (adData.name) setAdName(adData.name);
@@ -399,7 +399,7 @@ export default function Home() {
             const existsInPosts = posts.some(p => String(p.id) === String(storyId));
             if (!existsInPosts) {
               try {
-                const pRes = await fetch(`https://graph.facebook.com/v18.0/${storyId}?fields=id,message,story,full_picture,created_time&access_token=${token}`);
+                const pRes = await fbGraphFetch(`${storyId}?fields=id,message,story,full_picture,created_time`);
                 const pData = await pRes.json();
                 if (pData && pData.id) {
                   setPosts(prev => [pData, ...prev.filter(p => p.id !== pData.id)]);
@@ -430,11 +430,10 @@ export default function Home() {
   const handleExecuteFullEdit = async () => {
     setIsSavingFullEdit(true);
     try {
-      const clientToken = localStorage.getItem('fb_user_token');
       const adAccountIdClean = (selectedAdAccount || localStorage.getItem('selectedAdAccount') || '').replace('act_', '');
 
-      if (!clientToken || !adAccountIdClean) {
-        throw new Error("រកមិនឃើញ Token ឬ Ad Account ID ទេ!");
+      if (!isFbConnected || !adAccountIdClean) {
+        throw new Error("សូម Connect Facebook និងជ្រើសរើស Ad Account ID ជាមុនសិន!");
       }
 
       // ១. កែប្រែ Campaign (Name & Budget បើគ្មាន Ad Set)
@@ -442,7 +441,6 @@ export default function Home() {
         const campPayload: any = {
           campaignId: fullEditContext.campaignId,
           name: campaignName,
-          access_token: clientToken
         };
         if (!fullEditContext.adsetId) {
           campPayload.budget = budget;
@@ -477,8 +475,7 @@ export default function Home() {
               deviceType,
               platforms,
               detailedPlacements
-            },
-            access_token: clientToken
+            }
           })
         });
         const adsetData = await adsetRes.json().catch(() => ({}));
@@ -506,10 +503,10 @@ export default function Home() {
           const normalizedCta = normalizeCallToAction(callToAction);
 
           const tryCreateEditCreative = async (payload: any) => {
-            const r = await fetch(`https://graph.facebook.com/v18.0/act_${adAccountIdClean}/adcreatives`, {
+            const r = await fbGraphFetch(`act_${adAccountIdClean}/adcreatives`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ...payload, access_token: clientToken })
+              body: JSON.stringify(payload)
             });
             return await r.json();
           };
@@ -542,12 +539,12 @@ export default function Home() {
           creativeIdToUse = String(cData.id);
         }
 
-        const adUpdatePayload: any = { name: adName, access_token: clientToken };
+        const adUpdatePayload: any = { name: adName };
         if (creativeIdToUse) {
           adUpdatePayload.creative = { creative_id: creativeIdToUse };
         }
 
-        const adUpdateRes = await fetch(`https://graph.facebook.com/v18.0/${fullEditContext.adId}`, {
+        const adUpdateRes = await fbGraphFetch(`${fullEditContext.adId}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(adUpdatePayload)
@@ -623,9 +620,8 @@ export default function Home() {
     if (!itemToDeleteData) return;
     setIsExecutingDelete(true);
     try {
-      const token = localStorage.getItem('fb_user_token');
-      if (!token) {
-        showToast("⚠️ រកមិនឃើញ Token ទេ សូម Connect Facebook ឡើងវិញ!", "error");
+      if (!isFbConnected) {
+        showToast("⚠️ សូម Connect Facebook ជាមុនសិន!", "error");
         return;
       }
 
@@ -641,10 +637,9 @@ export default function Home() {
         if (isCampaign) {
           await authFetch(`/api/campaigns?id=${item.id}`, {
             method: 'DELETE',
-            headers: { 'x-fb-access-token': token },
           });
         } else {
-          await fetch(`https://graph.facebook.com/v18.0/${item.id}?access_token=${token}`, {
+          await fbGraphFetch(`${item.id}`, {
             method: 'DELETE',
           });
         }
@@ -1014,26 +1009,8 @@ export default function Home() {
     }
   }, []);
 
-  // 🌟 កូដចាប់យក Token ពី URL មកផ្ទុកក្នុង LocalStorage ស្វ័យប្រវត្តិ (គាំទ្រទាំងកុំព្យូទ័រ និងទូរសព្ទដៃ)
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const urlParams = new URLSearchParams(window.location.search);
-    const tokenFromUrl = urlParams.get('token');
-    const connected = urlParams.get('connected');
-
-    if (tokenFromUrl) {
-      localStorage.setItem('fb_user_token', tokenFromUrl);
-      setIsFbConnected(true);
-      showToast("✅ បានតភ្ជាប់ជាមួយ Facebook ដោយជោគជ័យ!", "success");
-      
-      // លុប URL Parameters ចោល ដើម្បីឱ្យ URL ស្អាត និងការពារការអានซ้ำ
-      window.history.replaceState({}, document.title, window.location.pathname);
-      
-      // ទាញយកទិន្នន័យ Pages មកបង្ហាញភ្លាមៗ
-      fetchFacebookPages(tokenFromUrl);
-    }
-  }, []);
+  // 🌟 (សុវត្ថិភាព) ឈប់ទទួល ?token= ពី URL Query String ដើម្បីការពារ Token Injection / Session Fixation
+  // Facebook OAuth Callback ប្រើតែ URL Fragment (#fb_token=) ខាងក្រោមប៉ុណ្ណោះ។
 
   // 🌟 State និង Function សម្រាប់ទាញយក និង Upload Admin QR Code
   const [adminQrUrl, setAdminQrUrl] = useState("");
@@ -1119,14 +1096,13 @@ export default function Home() {
         } catch {}
       }
 
-      const encodedToken = encodeURIComponent(token);
       let allPages: any[] = [];
 
-      // ១. ទាញ /me/accounts, /me/businesses, និង /me/adaccounts?fields=promote_pages ស្របគ្នា
+      // ១. ទាញ /me/accounts, /me/businesses, និង /me/adaccounts?fields=promote_pages តាម Server Proxy (គ្មាន Token លើ Browser)
       const [accountsRes, bmRes, adAccRes] = await Promise.allSettled([
-        fetch(`https://graph.facebook.com/v18.0/me/accounts?fields=id,name,picture{url},access_token&limit=100&access_token=${encodedToken}`).then(r => r.json()),
-        fetch(`https://graph.facebook.com/v18.0/me/businesses?limit=25&access_token=${encodedToken}`).then(r => r.json()),
-        fetch(`https://graph.facebook.com/v18.0/me/adaccounts?fields=promote_pages{id,name,picture{url},access_token}&limit=50&access_token=${encodedToken}`).then(r => r.json()),
+        fbGraphFetch(`me/accounts?fields=id,name,picture{url}&limit=100`).then(r => r.json()),
+        fbGraphFetch(`me/businesses?limit=25`).then(r => r.json()),
+        fbGraphFetch(`me/adaccounts?fields=promote_pages{id,name,picture{url}}&limit=50`).then(r => r.json()),
       ]);
 
       if (accountsRes.status === "fulfilled" && accountsRes.value?.data) {
@@ -1136,8 +1112,8 @@ export default function Home() {
       // ២. ទាញ owned_pages & client_pages ពី Business Managers ទាំងអស់ស្របគ្នា (Promise.allSettled)
       if (bmRes.status === "fulfilled" && Array.isArray(bmRes.value?.data) && bmRes.value.data.length > 0) {
         const bmRequests = bmRes.value.data.flatMap((bm: any) => [
-          fetch(`https://graph.facebook.com/v18.0/${bm.id}/owned_pages?fields=id,name,picture{url},access_token&limit=100&access_token=${encodedToken}`).then(r => r.json()),
-          fetch(`https://graph.facebook.com/v18.0/${bm.id}/client_pages?fields=id,name,picture{url},access_token&limit=100&access_token=${encodedToken}`).then(r => r.json()),
+          fbGraphFetch(`${bm.id}/owned_pages?fields=id,name,picture{url}&limit=100`).then(r => r.json()),
+          fbGraphFetch(`${bm.id}/client_pages?fields=id,name,picture{url}&limit=100`).then(r => r.json()),
         ]);
         const bmResults = await Promise.allSettled(bmRequests);
         for (const result of bmResults) {
@@ -1589,14 +1565,20 @@ export default function Home() {
     try {
       await supabase.auth.signOut();
       localStorage.removeItem('fb_user_token');
+      localStorage.removeItem('system_telegram_bot_token');
+      localStorage.removeItem('client_telegram_chat_id');
       localStorage.removeItem('selectedPage');
       localStorage.removeItem('fbPageName');
       localStorage.removeItem('selectedAdAccount');
+      localStorage.removeItem('cached_ad_accounts');
+      localStorage.removeItem('cached_fb_pages');
       localStorage.removeItem('activeTab');
       localStorage.removeItem('remembered_password');
+      localStorage.removeItem('remembered_email');
       localStorage.removeItem('remember_session_expiry');
       if (typeof document !== "undefined") {
-        document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax`;
+        const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax${secureAttr}`;
       }
       window.location.href = '/login';
     } catch (err) {
@@ -1708,9 +1690,6 @@ export default function Home() {
               setFbPageName(result.pageName);
             }
 
-            if (result.accessToken) {
-              localStorage.setItem('fb_user_token', result.accessToken);
-            }
             if (result.adAccountId) {
               const savedAdAccount = localStorage.getItem("selectedAdAccount");
               if (!savedAdAccount) {
@@ -1746,34 +1725,27 @@ export default function Home() {
   const [userProfilePic, setUserProfilePic] = useState("");
   const fbBootstrappedTokenRef = useRef<string | null>(null);
 
-  // 🌟 1. ចាប់យក Token ពី URL (បើមាន) និងធ្វើ Initial FB Hydration តែម្តងគត់ (កុំឱ្យហៅ API ស្ទួន)
+  // 🌟 1. សម្អាត legacy fb_user_token ពី localStorage និងពិនិត្យ ?connected=true ក្រោយ Facebook OAuth Callback
   useEffect(() => {
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const tokenFromHash = hashParams.get('fb_token');
+    localStorage.removeItem('fb_user_token');
     const urlParams = new URLSearchParams(window.location.search);
-    const tokenFromQuery = urlParams.get('token');
-    const tokenFromUrl = tokenFromHash || tokenFromQuery;
-
-    if (tokenFromUrl) {
-      localStorage.setItem('fb_user_token', tokenFromUrl);
+    if (urlParams.get('connected') === 'true') {
+      setIsFbConnected(true);
       window.history.replaceState({}, document.title, window.location.pathname);
     }
-
-    const token = localStorage.getItem('fb_user_token');
-    if (token) {
-      setIsFbConnected(true);
+    if (window.location.hash.includes('fb_token=')) {
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
     }
   }, []);
 
-  // 🌟 2. ទាញយក Profile, Ad Accounts, និង Pages តែម្តងគត់ក្នុងមួយ Token (ជំនួសការហៅស្ទួន 5 ដង)
+  // 🌟 2. ទាញយក Profile, Ad Accounts, និង Pages តាម Server Proxy (គ្មាន Token លើ Browser)
   useEffect(() => {
-    const token = localStorage.getItem('fb_user_token');
-    if (!token || !isFbConnected) return;
-    if (fbBootstrappedTokenRef.current === token) return;
-    fbBootstrappedTokenRef.current = token;
+    if (!isFbConnected) return;
+    if (fbBootstrappedTokenRef.current === 'connected') return;
+    fbBootstrappedTokenRef.current = 'connected';
 
     // 2a. User Profile Picture
-    fetch(`https://graph.facebook.com/v18.0/me?fields=id,name,picture&access_token=${encodeURIComponent(token)}`)
+    fbGraphFetch('me?fields=id,name,picture')
       .then(res => res.json())
       .then(data => {
         if (data.picture?.data?.url) {
@@ -1786,7 +1758,7 @@ export default function Home() {
     fetchAdAccounts();
 
     // 2c. Facebook Pages គ្រប់ប្រភព (Personal + BM + promote_pages)
-    fetchFacebookPages(token);
+    fetchFacebookPages('server');
   }, [isFbConnected]);
 
   // 🌟 3. មុខងារពេលចុចប្ដូរ Page ក្នុង Dropdown (ចងចាំទុកអចិន្ត្រៃយ៍ និងរក្សាទុកចូល Supabase តាមអ៊ីមែលអតិថិជន)
@@ -1800,7 +1772,6 @@ export default function Home() {
       localStorage.setItem("fbPageName", selectedObj.name);
 
       const { data: { user } } = await supabase.auth.getUser();
-      const token = localStorage.getItem("fb_user_token");
       if (user?.email) {
         await authFetch('/api/client/me', {
           method: 'POST',
@@ -1809,7 +1780,6 @@ export default function Home() {
             page_id: selectedObj.id,
             page_name: selectedObj.name,
             linked_fb_page: selectedObj.name,
-            ...(token ? { access_token: token } : {})
           })
         });
         if (isAdmin) fetchClients();
@@ -1863,9 +1833,10 @@ export default function Home() {
   const [isPublishing, setIsPublishing] = useState(false);
 
   // 🌟 fetchPostEngagement 
-  const fetchPostEngagement = async (postId: string, pageToken: string) => {
+  const fetchPostEngagement = async (postId: string, _pageToken?: string) => {
     try {
-      const res = await fetch(`https://graph.facebook.com/v18.0/${postId}?fields=likes.summary(true),comments.summary(true),shares&access_token=${pageToken}`);
+      const pageIdFromPost = String(postId).includes('_') ? String(postId).split('_')[0] : selectedPage;
+      const res = await fbGraphFetch(`${postId}?fields=likes.summary(true),comments.summary(true),shares`, {}, { pageTokenFor: pageIdFromPost || undefined });
       const data = await res.json();
       return {
         likes: data.likes?.summary?.total_count || 0,
@@ -1903,7 +1874,7 @@ export default function Home() {
   const executeAdvancedCampaignDuplicate = async () => {
     setIsExecutingAdDuplicate(true);
     try {
-      const clientToken = localStorage.getItem('fb_user_token');
+      const clientToken = isFbConnected ? 'server' : '';
       const adAccountId = selectedAdAccount || localStorage.getItem('selectedAdAccount');
 
       if (!clientToken) {
@@ -2033,10 +2004,9 @@ export default function Home() {
   // 📥 មុខងារទាញយក Posts ពី Facebook Page មកបង្ហាញក្នុង Modal
   const fetchPagePosts = async (pageIdToFetch: string) => {
     try {
-      const clientToken = localStorage.getItem('fb_user_token');
-      if (!clientToken || !pageIdToFetch) return;
+      if (!isFbConnected || !pageIdToFetch) return;
 
-      const res = await fetch(`https://graph.facebook.com/v18.0/${pageIdToFetch}/posts?fields=id,message,story,full_picture,created_time&access_token=${clientToken}`);
+      const res = await fbGraphFetch(`${pageIdToFetch}/posts?fields=id,message,story,full_picture,created_time`, {}, { pageTokenFor: pageIdToFetch });
       const data = await res.json();
 
       if (data.error) {
@@ -2120,13 +2090,8 @@ export default function Home() {
     setSelectedAdAccount(savedAccount.replace('act_', ''));
   }
 
-  const token = localStorage.getItem('fb_user_token');
-  if (!token) return;
-
   try {
-    const response = await authFetch('/api/adaccounts', {
-      headers: { 'x-fb-access-token': token },
-    });
+    const response = await authFetch('/api/adaccounts');
     const data = await response.json();
 
     if (data.success && data.accounts) {
@@ -2190,9 +2155,8 @@ export default function Home() {
         const json = await res.json();
         const data = json.subscription;
 
-        if (data && data.access_token) {
-          localStorage.setItem('fb_user_token', data.access_token);
-          setIsFbConnected(true);
+        if (data && (data.has_fb_connected || data.page_id)) {
+          setIsFbConnected(Boolean(data.has_fb_connected));
           
           const localPageId = localStorage.getItem('selectedPage');
           if (!localPageId && data.page_id) {
@@ -2788,9 +2752,9 @@ export default function Home() {
 
       let sourceAds = adsList || [];
       if (selectedDatePreset.toLowerCase() !== 'today') {
-        const token = localStorage.getItem('fb_user_token');
-        const tokenParam = token ? `&access_token=${token}` : '';
-        const pageTokenParam = selectedPageData?.access_token ? `&page_access_token=${encodeURIComponent(selectedPageData.access_token)}` : '';
+        const token = isFbConnected ? 'server' : '';
+        const tokenParam = '';
+        const pageTokenParam = '';
         const allCampIds = campaignsList.map((c: any) => c.id).filter(Boolean);
         const queryParam = selectedAdAccount
           ? `adAccountId=${selectedAdAccount}`
@@ -3076,14 +3040,14 @@ export default function Home() {
 
   const fetchCampaigns = async (customPreset?: string) => {
     // ១. ទាញយក Token, Ad Account ID និង ថ្ងៃខែ (Date Preset) ឱ្យបានច្បាស់លាស់
-    const clientToken = localStorage.getItem('fb_user_token');
+    const clientToken = isFbConnected ? 'server' : '';
     const adAccountId = selectedAdAccount || localStorage.getItem('selectedAdAccount');
     const rawPreset = customPreset || selectedDatePreset || localStorage.getItem('selectedDatePreset') || 'maximum';
     const apiDatePreset = rawPreset.toLowerCase() === 'lifetime' ? 'maximum' : rawPreset.toLowerCase();
 
     // ២. ឆែកមើល៖ បើអត់ទាន់មាន Token ឬ Ad Account ID ទើបផ្អាកដំណើរការ
-    if (!clientToken) {
-      console.warn("រកមិនឃើញ Token របស់អតិថិជនទេ សូម Login ម្តងទៀត!");
+    if (!isFbConnected) {
+      console.warn("សូម Connect Facebook ជាមុនសិន!");
       return;
     }
 
@@ -3096,10 +3060,10 @@ export default function Home() {
     try {
       const cleanAccountId = String(adAccountId).replace('act_', '');
 
-      // ៣. ទាញទិន្នន័យ Campaigns ព្រមទាំង Ads និង Ad Sets ខាងក្នុង (status, effective_status, daily_budget) និង Insights
-      const fbUrl = `https://graph.facebook.com/v18.0/act_${cleanAccountId}/campaigns?fields=id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,ads{id,name,status,effective_status,issues_info},adsets{id,status,effective_status,daily_budget,lifetime_budget},insights.date_preset(${apiDatePreset}){spend,impressions,reach,actions}&limit=100&access_token=${clientToken}`;
-      
-      const fbRes = await fetch(fbUrl);
+      // ៣. ទាញទិន្នន័យ Campaigns តាម Server Proxy (គ្មាន Token លើ Browser)
+      const fbRes = await fbGraphFetch(
+        `act_${cleanAccountId}/campaigns?fields=id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,ads{id,name,status,effective_status,issues_info},adsets{id,status,effective_status,daily_budget,lifetime_budget},insights.date_preset(${apiDatePreset}){spend,impressions,reach,actions}&limit=100`
+      );
       const fbData = await fbRes.json();
 
       if (fbData && Array.isArray(fbData.data)) {
@@ -3114,9 +3078,7 @@ export default function Home() {
         checkAdsReviewNotifications(allInnerAds);
       } else {
         // Fallback ទៅកាន់ API ខាងក្រោយបើចាំបាច់
-        const response = await authFetch(`/api/campaigns?adAccountId=${cleanAccountId}&datePreset=${apiDatePreset}`, {
-          headers: { 'x-fb-access-token': clientToken },
-        });
+        const response = await authFetch(`/api/campaigns?adAccountId=${cleanAccountId}&datePreset=${apiDatePreset}`);
         const data = await response.json();
         if (data.success) {
           setCampaignsList(data.campaigns);
@@ -3133,20 +3095,15 @@ export default function Home() {
     }
   };
 
-  // 🌟 មុខងារទាញយកទិន្នន័យទឹកប្រាក់ជំពាក់ (Outstanding Balance) ពី Facebook API តាម Ad Account នីមួយៗ
+  // 🌟 មុខងារទាញយកទិន្នន័យទឹកប្រាក់ជំពាក់ (Outstanding Balance) ពី Facebook API តាម Server Proxy
   const fetchBillingInfo = async () => {
-    const token = localStorage.getItem('fb_user_token');
     const adAccountId = selectedAdAccount || localStorage.getItem('selectedAdAccount');
 
-    if (!token || !adAccountId) return;
+    if (!isFbConnected || !adAccountId) return;
 
     try {
       const cleanAccountId = String(adAccountId).replace('act_', '');
-      
-      // 🌟 ត្រង់នេះ៖ Facebook ពេលខ្លះສົ່ງ Field 'balance' មកជាចំនួនសេន (Cents) 
-      // ឬក៏ Ad Account របស់បងប្រើប្រាស់រូបិយប័ណ្ណផ្សេង (Currency) ដែលធ្វើឱ្យខុសខ្នាត
-      const fbUrl = `https://graph.facebook.com/v18.0/act_${cleanAccountId}?fields=balance,currency&access_token=${token}`;
-      const res = await fetch(fbUrl);
+      const res = await fbGraphFetch(`act_${cleanAccountId}?fields=balance,currency`);
       const data = await res.json();
 
       if (!data.error && data.balance !== undefined) {
@@ -3200,7 +3157,7 @@ export default function Home() {
     showToast("⚡ កំពុងទាញយក Post ថ្មីៗ និង Sync Data ពី Facebook...", "info");
 
     try {
-      const token = localStorage.getItem('fb_user_token');
+      const token = isFbConnected ? 'server' : '';
       const currentPageId = selectedPage || localStorage.getItem('selectedPage');
       const pageInfo = pages.find(p => p.id === currentPageId);
 
@@ -3213,9 +3170,7 @@ export default function Home() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ 
-              pageId: pageInfo.id, 
-              pageToken: pageInfo.access_token,
-              access_token: token 
+              pageId: pageInfo.id
             })
           })
           .then(res => res.json())
@@ -3337,14 +3292,11 @@ export default function Home() {
       return;
     }
 
-    const pageInfo = pages.find(p => p.id === selectedPage);
-    const token = pageInfo?.access_token || localStorage.getItem('fb_user_token');
-
-    if (!token) {
+    if (!isFbConnected) {
       setManualPostError(
         lang === "kh"
-          ? "រកមិនឃើញ Token ទេ។ សូមភ្ជាប់ Facebook ម្តងទៀត! (Missing Facebook token.)"
-          : "Facebook token not found. Please reconnect Facebook."
+          ? "សូមភ្ជាប់ Facebook ជាមុនសិន! (Please connect Facebook.)"
+          : "Facebook not connected. Please connect Facebook."
       );
       return;
     }
@@ -3354,9 +3306,11 @@ export default function Home() {
       // Facebook Graph API ភាគច្រើនទាមទារទម្រង់ PageID_PostID សម្រាប់ការអាន
       const validFetchId = postId.includes("_") ? postId : `${selectedPage}_${postId}`;
 
-      // ហៅទាញយកទិន្នន័យ Post ផ្ទាល់ពី Facebook
-      const res = await fetch(
-        `https://graph.facebook.com/v18.0/${encodeURIComponent(validFetchId)}?fields=id,message,created_time,full_picture,status_type,attachments,reactions.limit(0).summary(true),comments.limit(0).summary(true),shares&access_token=${encodeURIComponent(token)}`
+      // ហៅទាញយកទិន្នន័យ Post តាម Server Proxy (ប្រើ Page Token លើ Server)
+      const res = await fbGraphFetch(
+        `${encodeURIComponent(validFetchId)}?fields=id,message,created_time,full_picture,status_type,attachments,reactions.limit(0).summary(true),comments.limit(0).summary(true),shares`,
+        {},
+        { pageTokenFor: selectedPage || undefined }
       );
       const data = await res.json();
 
@@ -3528,8 +3482,7 @@ export default function Home() {
       } catch {}
     }
 
-    const adminToken = localStorage.getItem('fb_user_token');
-    if (adminToken) {
+    if (isFbConnected) {
       clients.forEach(async (client) => {
         const pageId = client.page_id ? String(client.page_id) : '';
         if (
@@ -3539,9 +3492,7 @@ export default function Home() {
         ) {
           attemptedFbLogoIdsRef.current.add(pageId);
           try {
-            const res = await fetch(
-              `https://graph.facebook.com/v18.0/${encodeURIComponent(pageId)}?fields=picture{url}&access_token=${encodeURIComponent(adminToken)}`
-            );
+            const res = await fbGraphFetch(`${encodeURIComponent(pageId)}?fields=picture{url}`);
             if (!res.ok) return;
             const data = await res.json();
             if (data?.picture?.data?.url) {
@@ -3643,19 +3594,17 @@ export default function Home() {
   // 🌟 Auto-Sync ឈ្មោះផេក និង Token ពី Browser ចូលទៅក្នុង Supabase តាម API សុវត្ថិភាព (១ ទល់ ១)
   useEffect(() => {
     const syncCurrentClientFbToSupabase = async () => {
-      const token = localStorage.getItem('fb_user_token');
       const pageId = selectedPage || localStorage.getItem('selectedPage');
       const pageName = fbPageName || localStorage.getItem('fbPageName');
       const adAccId = selectedAdAccount || localStorage.getItem('selectedAdAccount');
 
-      if (token && (pageName || pageId)) {
+      if (isFbConnected && (pageName || pageId)) {
         const { data: { user } } = await supabase.auth.getUser();
         if (user?.email) {
           await authFetch('/api/client/me', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              access_token: token,
               page_id: pageId || null,
               page_name: pageName || null,
               linked_fb_page: pageName || pageId || null,
@@ -3686,7 +3635,7 @@ export default function Home() {
         const config = JSON.parse(savedConfig);
         if (!config || !config.enabled) return;
 
-        const token = localStorage.getItem('fb_user_token');
+        const token = isFbConnected ? 'server' : '';
         if (!token) return;
 
         const chatId = localStorage.getItem('client_telegram_chat_id') || undefined;
@@ -4085,7 +4034,7 @@ export default function Home() {
     if (!hasLoadedFromCache) {
       setFetchingPosts(true);
     }
-    const userToken = localStorage.getItem('fb_user_token');
+    const userToken = isFbConnected ? 'server' : '';
     
     authFetch('/api/posts', {
       method: 'POST',
@@ -4124,7 +4073,7 @@ export default function Home() {
     if (!selectedPage) return;
     const pageInfo = pages.find(p => p.id === selectedPage);
     if (!pageInfo) return;
-    const userToken = localStorage.getItem('fb_user_token');
+    const userToken = isFbConnected ? 'server' : '';
     try {
       const res = await authFetch('/api/posts', {
         method: 'POST',
@@ -4167,7 +4116,7 @@ export default function Home() {
 
     loadingMorePostsRef.current = true;
     setLoadingMorePosts(true);
-    const userToken = localStorage.getItem('fb_user_token');
+    const userToken = isFbConnected ? 'server' : '';
 
     try {
       const res = await authFetch('/api/posts', {
@@ -4289,7 +4238,6 @@ export default function Home() {
           const pageInfo = pages.find(p => p.id === selectedPage);
           const formData = new FormData();
           formData.append("pageId", selectedPage);
-          formData.append("pageToken", pageInfo?.access_token || "");
           formData.append("message", selectedPostObj.message || "");
           
           if (selectedPostObj.file) {
@@ -4322,7 +4270,7 @@ export default function Home() {
     }
     
     // 🌟 1. ទាញយក Token និង Ad Account ID ពី localStorage ផ្ទាល់
-    const clientToken = localStorage.getItem('fb_user_token');
+    const clientToken = isFbConnected ? 'server' : '';
     const adAccountId = selectedAdAccount || localStorage.getItem('selectedAdAccount');
 
     if (!clientToken) {
@@ -4492,7 +4440,7 @@ const handleToggleStatus = async (id: string, currentStatus: string) => {
   setCampaignsList(prev => prev.map(c => c.id === id ? { ...c, status: newStatus, effective_status: newStatus } : c));
 
   try {
-    const clientToken = localStorage.getItem('fb_user_token');
+    const clientToken = isFbConnected ? 'server' : '';
     const res = await authFetch('/api/campaigns', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -4525,7 +4473,7 @@ const handleToggleAdStatus = async (adId: string, currentStatus: string) => {
   setAdsList(prev => prev.map(ad => ad.id === adId ? { ...ad, status: newStatus, effective_status: newStatus } : ad));
 
   try {
-    const token = localStorage.getItem('fb_user_token');
+    const token = isFbConnected ? 'server' : '';
 
     const res = await authFetch('/api/ads', {
       method: 'PUT',
@@ -4552,9 +4500,8 @@ const handleToggleAdStatus = async (adId: string, currentStatus: string) => {
 const handleDeleteItem = async (targetId: string, itemName: string) => {
   if (!confirm(`តើបងពិតជាចង់លុប "${itemName || 'ធាតុនេះ'}" នេះមែនទេ?`)) return;
   try {
-    const token = localStorage.getItem('fb_user_token');
-    if (!token) {
-      alert("⚠️ រកមិនឃើញ Token ទេ សូម Connect Facebook ឡើងវិញ!");
+    if (!isFbConnected) {
+      alert("⚠️ សូម Connect Facebook ជាមុនសិន!");
       return;
     }
 
@@ -4562,9 +4509,8 @@ const handleDeleteItem = async (targetId: string, itemName: string) => {
       activeManageTab === 'CAMPAIGNS'
         ? await authFetch(`/api/campaigns?id=${targetId}`, {
             method: 'DELETE',
-            headers: { 'x-fb-access-token': token },
           })
-        : await fetch(`https://graph.facebook.com/v18.0/${targetId}?access_token=${token}`, {
+        : await fbGraphFetch(`${targetId}`, {
             method: 'DELETE',
           });
     const data = await res.json();
@@ -4586,13 +4532,12 @@ const handleDeleteItem = async (targetId: string, itemName: string) => {
   const handleDeleteSingleAdSet = async (adsetId: string, adsetName: string) => {
   if (!confirm(`តើបងពិតជាចង់លុប Ad Set "${adsetName}" នេះមែនទេ?`)) return;
   try {
-    const token = localStorage.getItem('fb_user_token');
-    if (!token) {
-      alert("⚠️ រកមិនឃើញ Token ទេ!");
+    if (!isFbConnected) {
+      alert("⚠️ សូម Connect Facebook ជាមុនសិន!");
       return;
     }
 
-    const res = await fetch(`https://graph.facebook.com/v18.0/${adsetId}?access_token=${token}`, {
+    const res = await fbGraphFetch(`${adsetId}`, {
       method: 'DELETE'
     });
     const data = await res.json();
@@ -4672,10 +4617,9 @@ const handleDeleteItem = async (targetId: string, itemName: string) => {
         setDuplicatePostId(selectedPost || posts[0]?.id || "");
       }
 
-      // ទាញយក Post ID ដើមរបស់ Ad Set នោះមកបង្ហាញក្នុងប្រអប់ជាស្រេច
-      const token = localStorage.getItem('fb_user_token');
-      if (token) {
-        fetch(`https://graph.facebook.com/v18.0/${targetAdSet.id}/ads?fields=creative{effective_object_story_id,object_story_id}&limit=1&access_token=${token}`)
+      // ទាញយក Post ID ដើមរបស់ Ad Set នោះមកបង្ហាញក្នុងប្រអប់ជាស្រេច (តាម Server Proxy)
+      if (isFbConnected) {
+        fbGraphFetch(`${targetAdSet.id}/ads?fields=creative{effective_object_story_id,object_story_id}&limit=1`)
           .then(r => r.json())
           .then(d => {
             const storyId = d?.data?.[0]?.creative?.effective_object_story_id || d?.data?.[0]?.creative?.object_story_id;
@@ -4725,7 +4669,7 @@ const handleDeleteItem = async (targetId: string, itemName: string) => {
 
 const handleExecuteAdSetDuplicateAdvanced = async () => {
   // 🌟 ទាញយកតម្លៃមកត្រួតពិនិត្យ និងការពារការខ្វះខាត
-  const clientToken = localStorage.getItem('fb_user_token');
+  const clientToken = isFbConnected ? 'server' : '';
   const adAccountIdClean = selectedAdAccount || localStorage.getItem('selectedAdAccount');
   const campId = selectedCampaigns?.[0] || selectedAdSetForDupe?.campaign_id;
   const adSetId = selectedAdSetForDupe?.id;
@@ -4782,7 +4726,7 @@ const handleExecuteDuplicate = async () => {
     }
 
     const targetAdItem = adsList.find(a => a.id === selectedAds[0]);
-    const clientToken = localStorage.getItem('fb_user_token');
+    const clientToken = isFbConnected ? 'server' : '';
 
     showToast("⏳ កំពុងដំណើរការ Duplicate Ad ទៅកាន់ Facebook...", "info");
 
@@ -4827,7 +4771,7 @@ const executeAdDuplicateWithPost = async () => {
 
   setIsExecutingAdDuplicate(true);
   try {
-    const clientToken = localStorage.getItem('fb_user_token');
+    const clientToken = isFbConnected ? 'server' : '';
     const adAccountIdClean = (selectedAdAccount || localStorage.getItem('selectedAdAccount') || '').replace('act_', '');
 
     if (!clientToken || !adAccountIdClean) {
@@ -4916,7 +4860,7 @@ const executeAdDuplicateWithPost = async () => {
 const proceedDuplicateAd = async (adsetIdToUse: string, targetAdItem: any) => {
   setIsExecutingAdDuplicate(true);
   try {
-    const clientToken = localStorage.getItem('fb_user_token');
+    const clientToken = isFbConnected ? 'server' : '';
     const adAccountIdClean = selectedAdAccount || localStorage.getItem('selectedAdAccount');
 
     const res = await authFetch('/api/duplicate-advanced', {
@@ -5016,7 +4960,7 @@ const fetchAds = async () => {
 
   setLoadingAds(true);
   try {
-    const token = localStorage.getItem('fb_user_token');
+    const token = isFbConnected ? 'server' : '';
     const tokenParam = token ? `&access_token=${token}` : '';
     const campIdsString = targetCampaignIds.join(',');
     
@@ -5039,12 +4983,12 @@ const fetchAds = async () => {
         : selectedAdSets;
 
       // ២. បើមានការ Select លើ Ad Set ណាមួយ ត្រូវឆែករក adset_id ពិតប្រាកដរបស់ប៉ុស្តិ៍នីមួយៗ រួចបង្ហាញតែប៉ុស្តិ៍នោះ
-      if (validSelectedAdSets.length > 0 && token) {
+      if (validSelectedAdSets.length > 0 && isFbConnected) {
         const adsWithAdSetId = await Promise.all(
           fetchedAds.map(async (ad: any) => {
             if (ad.adset_id) return ad;
             try {
-              const r = await fetch(`https://graph.facebook.com/v18.0/${ad.id}?fields=adset_id&access_token=${token}`);
+              const r = await fbGraphFetch(`${ad.id}?fields=adset_id`);
               const d = await r.json();
               return { ...ad, adset_id: d.adset_id || "" };
             } catch {
@@ -5080,7 +5024,7 @@ const fetchAdsets = async () => {
 
   setLoadingAdsets(true);
   try {
-    const token = localStorage.getItem('fb_user_token');
+    const token = isFbConnected ? 'server' : '';
     const tokenParam = token ? `&access_token=${token}` : '';
 
     // 🌟 បញ្ជូន Campaign IDs ទាំងអស់ដែលបាន Select (គั่นដោយសញ្ញាក្បៀស ,)
@@ -5147,7 +5091,7 @@ const fetchAdsets = async () => {
 
   setIsSavingEdit(true);
   try {
-    const clientToken = localStorage.getItem('fb_user_token');
+    const clientToken = isFbConnected ? 'server' : '';
     
     // បាញ់ទិន្នន័យទៅកាន់ API Backend របស់អ្នក
     const res = await authFetch('/api/campaigns', {
@@ -5230,7 +5174,7 @@ const handleOpenDuplicateModal = () => {
     setIsDuplicating(true);
     try {
       const pageInfo = pages.find(p => p.id === selectedPage);
-      let validToken = pageInfo?.access_token || localStorage.getItem('fb_user_token');
+      let validToken = isFbConnected ? 'server' : '';
 
       if (!validToken || validToken === 'null' || validToken === 'undefined') {
         alert("⚠️ រកមិនឃើញសោរ Token ទេ! សូម Connect Facebook ឡើងវិញ។");
@@ -5318,18 +5262,17 @@ const handleOpenDuplicateModal = () => {
   }
 
   const targetId = selectedCampaigns[0];
-  const clientToken = localStorage.getItem('fb_user_token');
 
-  if (!clientToken) {
-    alert("⚠️ រកមិនឃើញ Token ទេ! សូម Connect Facebook ឡើងវិញ។");
+  if (!isFbConnected) {
+    alert("⚠️ សូម Connect Facebook ជាមុនសិន!");
     return;
   }
 
   showToast("⏳ កំពុងទាញយកទិន្នន័យ Campaign ពី Facebook...", "info");
 
   try {
-    // ហៅទាញយកទិន្នន័យពិតប្រាកដរបស់ Campaign នោះពី Facebook Graph API ផ្ទាល់
-    const res = await fetch(`https://graph.facebook.com/v18.0/${targetId}?fields=name,daily_budget,lifetime_budget,start_time,stop_time&access_token=${clientToken}`);
+    // ហៅទាញយកទិន្នន័យពិតប្រាកដរបស់ Campaign នោះតាម Server Proxy
+    const res = await fbGraphFetch(`${targetId}?fields=name,daily_budget,lifetime_budget,start_time,stop_time`);
     const campData = await res.json();
 
     if (campData.error) {
@@ -8200,9 +8143,7 @@ const handleOpenDuplicateModal = () => {
                           onClick={async () => {
                             if (!interestQuery.trim()) { alert("⚠️ សូមវាយពាក្យគន្លឹះចូលក្នុងប្រអប់ជាមុនសិន!"); return; }
                             try {
-                              const pageInfo = pages.find(p => p.id === selectedPage);
-                              const token = pageInfo?.access_token || "";
-                              const res = await authFetch(`/api/interests?q=${interestQuery}&token=${token}`);
+                              const res = await authFetch(`/api/interests?q=${encodeURIComponent(interestQuery)}`);
                               const result = await res.json();
                               if (result.success && result.data.length > 0) {
                                 const proKeywords = result.data.map((item: any) => item.name).join(", ");
@@ -10127,7 +10068,7 @@ const handleOpenDuplicateModal = () => {
                                           const val = (document.getElementById(`campNameInput_${c.id}`) as HTMLInputElement)?.value;
                                           if (!val) return;
                                           try {
-                                            const token = localStorage.getItem('fb_user_token');
+                                            const token = isFbConnected ? 'server' : '';
                                             const res = await authFetch('/api/campaigns', {
                                               method: 'POST',
                                               headers: { 'Content-Type': 'application/json' },
@@ -10235,7 +10176,7 @@ const handleOpenDuplicateModal = () => {
                                           const val = (document.getElementById(`budgetInput_${c.id}`) as HTMLInputElement)?.value;
                                           if (!val) return;
                                           try {
-                                            const token = localStorage.getItem('fb_user_token');
+                                            const token = isFbConnected ? 'server' : '';
                                             const res = await authFetch('/api/campaigns', {
                                               method: 'POST',
                                               headers: { 'Content-Type': 'application/json' },
@@ -10327,7 +10268,7 @@ const handleOpenDuplicateModal = () => {
                                           }
 
                                           try {
-                                            const token = localStorage.getItem('fb_user_token');
+                                            const token = isFbConnected ? 'server' : '';
                                             const res = await authFetch('/api/campaigns', {
                                               method: 'POST',
                                               headers: { 'Content-Type': 'application/json' },
@@ -10536,7 +10477,7 @@ const handleOpenDuplicateModal = () => {
                                       setAdsetsList(prev => prev.map(a => a.id === adset.id ? { ...a, status: newStatus, effective_status: newStatus } : a));
 
                                       try {
-                                        const token = localStorage.getItem('fb_user_token');
+                                        const token = isFbConnected ? 'server' : '';
                                         const res = await authFetch('/api/adsets', {
                                           method: 'PUT',
                                           headers: { 'Content-Type': 'application/json' },
@@ -10580,7 +10521,7 @@ const handleOpenDuplicateModal = () => {
                                             const val = (document.getElementById(`adsetNameInput_${adset.id}`) as HTMLInputElement)?.value;
                                             if (!val) return;
                                             try {
-                                              const token = localStorage.getItem('fb_user_token');
+                                              const token = isFbConnected ? 'server' : '';
                                               const res = await authFetch('/api/adsets', {
                                                 method: 'POST',
                                                 headers: { 'Content-Type': 'application/json' },
@@ -10679,7 +10620,7 @@ const handleOpenDuplicateModal = () => {
                                         const val = (document.getElementById(`adsetInput_${adset.id}`) as HTMLInputElement)?.value;
                                         if (!val) return;
                                         try {
-                                          const token = localStorage.getItem('fb_user_token');
+                                          const token = isFbConnected ? 'server' : '';
                                           const res = await authFetch('/api/adsets', {
                                             method: 'POST',
                                             headers: { 'Content-Type': 'application/json' },
@@ -10758,7 +10699,7 @@ const handleOpenDuplicateModal = () => {
                                           const val = (document.getElementById(`adsetEndTimeInput_${adset.id}`) as HTMLInputElement)?.value;
                                           if (!val) return;
                                           try {
-                                            const token = localStorage.getItem('fb_user_token');
+                                            const token = isFbConnected ? 'server' : '';
                                             const res = await authFetch('/api/adsets', {
                                               method: 'POST',
                                               headers: { 'Content-Type': 'application/json' },
@@ -10963,7 +10904,7 @@ const handleOpenDuplicateModal = () => {
                                             const val = (document.getElementById(`adNameInput_${ad.id}`) as HTMLInputElement)?.value;
                                             if (!val) return;
                                             try {
-                                              const token = localStorage.getItem('fb_user_token');
+                                              const token = isFbConnected ? 'server' : '';
                                               const res = await authFetch('/api/ads', {
                                                 method: 'PUT',
                                                 headers: { 'Content-Type': 'application/json' },
@@ -11268,7 +11209,7 @@ const handleOpenDuplicateModal = () => {
                                             const val = (document.getElementById(`adsetInput_${ad.id}`) as HTMLInputElement)?.value;
                                             if (!val) return;
                                             try {
-                                              const token = localStorage.getItem('fb_user_token');
+                                              const token = isFbConnected ? 'server' : '';
                                               // 🌟 ហៅទៅកាន់ API /api/adsets ព្រោះ Budget ស្ថិតនៅកម្រិត Ad Set
                                               const res = await authFetch('/api/adsets', {
                                                 method: 'POST',
@@ -12825,7 +12766,7 @@ const handleOpenDuplicateModal = () => {
                 onClick={async () => {
                   setIsDeleting(true);
                   try {
-                    const token = localStorage.getItem('fb_user_token');
+                    const token = isFbConnected ? 'server' : '';
                     if (!token) {
                       throw new Error("រកមិនឃើញ Token ទេ សូម Login ម្ដងទៀត។");
                     }
@@ -13183,9 +13124,7 @@ const handleOpenDuplicateModal = () => {
                       onClick={async () => {
                         if (!interestQuery.trim()) { alert("⚠️ សូមវាយពាក្យគន្លឹះចូលក្នុងប្រអប់ជាមុនសិន!"); return; }
                         try {
-                          const pageInfo = pages.find(p => p.id === selectedPage);
-                          const token = pageInfo?.access_token || "";
-                          const res = await authFetch(`/api/interests?q=${interestQuery}&token=${token}`);
+                          const res = await authFetch(`/api/interests?q=${encodeURIComponent(interestQuery)}`);
                           const result = await res.json();
                           if (result.success && result.data.length > 0) {
                             const proKeywords = result.data.map((item: any) => item.name).join(", ");
@@ -14265,9 +14204,7 @@ const handleOpenDuplicateModal = () => {
                       onClick={async () => {
                         if (!interestQuery.trim()) { alert("⚠️ សូមវាយពាក្យគន្លឹះចូលក្នុងប្រអប់ជាមុនសិន!"); return; }
                         try {
-                          const pageInfo = pages.find(p => p.id === selectedPage);
-                          const token = pageInfo?.access_token || "";
-                          const res = await authFetch(`/api/interests?q=${interestQuery}&token=${token}`);
+                          const res = await authFetch(`/api/interests?q=${encodeURIComponent(interestQuery)}`);
                           const result = await res.json();
                           if (result.success && result.data.length > 0) {
                             const proKeywords = result.data.map((item: any) => item.name).join(", ");

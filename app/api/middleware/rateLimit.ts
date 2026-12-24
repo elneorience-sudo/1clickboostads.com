@@ -49,6 +49,8 @@ export async function checkRateLimitDistributed(
   try {
     const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
     const bucketKey = `rl:${key}:${Math.floor(Date.now() / windowMs)}`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 1500);
     const res = await fetch(`${redisUrl.replace(/\/$/, '')}/pipeline`, {
       method: 'POST',
       headers: {
@@ -60,7 +62,8 @@ export async function checkRateLimitDistributed(
         ['EXPIRE', bucketKey, String(windowSec), 'NX'],
       ]),
       cache: 'no-store',
-    });
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeout));
 
     if (!res.ok) {
       return checkRateLimit(key, limit, windowMs);

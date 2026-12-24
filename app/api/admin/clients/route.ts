@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireAdminUser } from '@/lib/auth-guard';
+import { signClientSlipUrls, normalizePaymentHistorySlipRefs } from '@/lib/storage-security';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ktffbvofphhstlnjgjjo.supabase.co';
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_cWumcarcxCV4weKVJdHQ3w_0WwLj6sd';
 
 const SAFE_CLIENT_COLUMNS =
   'id, client_name, email, phone, package_name, start_date, expiry_date, amount, status, created_at, linked_fb_page, user_id, facebook_user_id, access_token, page_id, page_name, ad_account_id, billing_cycle, slip_status, slip_url, payment_history';
@@ -20,10 +21,15 @@ export async function GET(request: Request) {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    const sanitizedClients = (data || []).map(({ access_token, ...rest }) => ({
-      ...rest,
-      has_fb_connected: Boolean(access_token),
-    }));
+    const sanitizedClients = await Promise.all(
+      (data || []).map(async ({ access_token, ...rest }) => {
+        const signed = await signClientSlipUrls(rest, 3600);
+        return {
+          ...signed,
+          has_fb_connected: Boolean(access_token),
+        };
+      })
+    );
     return NextResponse.json({ success: true, clients: sanitizedClients });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
@@ -154,7 +160,7 @@ export async function PATCH(request: Request) {
         updateData.amount = finalAmount;
         updateData.expiry_date = baseDate.toISOString();
         if (Array.isArray(body.payment_history)) {
-          updateData.payment_history = body.payment_history;
+          updateData.payment_history = normalizePaymentHistorySlipRefs(body.payment_history);
         }
       }
 
@@ -169,7 +175,7 @@ export async function PATCH(request: Request) {
     if (action === 'reject_slip') {
       const updateData: any = { slip_status: 'rejected' };
       if (Array.isArray(body.payment_history)) {
-        updateData.payment_history = body.payment_history;
+        updateData.payment_history = normalizePaymentHistorySlipRefs(body.payment_history);
       }
       const { error } = await supabaseAdmin
         .from('customer_subscriptions')

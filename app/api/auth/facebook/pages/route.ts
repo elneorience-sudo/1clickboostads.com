@@ -1,28 +1,27 @@
 import { NextResponse } from 'next/server';
 import { requireAuthUser } from '@/lib/auth-guard';
+import { getServerFbTokenForUser, stripTokensDeep } from '@/lib/fb-server';
 
 export async function GET(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
-    const { searchParams } = new URL(request.url);
-    const accessToken =
-      request.headers.get('x-fb-access-token') || searchParams.get('access_token');
+    const accessToken = await getServerFbTokenForUser(user);
 
     if (!accessToken) {
-      throw new Error("Missing access token");
+      return NextResponse.json({ success: false, error: "Missing access token" }, { status: 401 });
     }
 
-    // ទាញយកបញ្ជី Pages ពី Facebook Graph API
-    const res = await fetch(`https://graph.facebook.com/v18.0/me/accounts?access_token=${encodeURIComponent(accessToken)}`);
+    // ទាញយកបញ្ជី Pages ពី Facebook Graph API (លុប page access_token ចេញមុនបញ្ជូនទៅ Browser)
+    const res = await fetch(`https://graph.facebook.com/v18.0/me/accounts?fields=id,name,picture{url}&access_token=${encodeURIComponent(accessToken)}`);
     const data = await res.json();
 
     if (data.error) {
       throw new Error(data.error.message);
     }
 
-    return NextResponse.json({ success: true, pages: data.data || [] });
+    return NextResponse.json({ success: true, pages: stripTokensDeep(data.data || []) });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 400 });
   }

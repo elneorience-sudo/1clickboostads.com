@@ -36,27 +36,22 @@ export default function RecoveryPasswordModal({ theme = "light" }: RecoveryPassw
     }
 
     if (tokenHash && typeParam === "recovery") {
-      supabase.auth
-        .verifyOtp({ token_hash: tokenHash, type: "recovery" })
-        .then(({ error }) => {
-          if (error) {
+      fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ token_hash: tokenHash, type: 'recovery' }),
+      })
+        .then((r) => {
+          if (!r.ok) {
             sessionStorage.removeItem("sb_recovery_mode");
             window.location.replace("/login?reset_error=expired");
           }
-        });
+        })
+        .catch(() => {});
     }
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") {
-        setIsOpen(true);
-      }
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
+    return () => {};
   }, []);
 
   if (!isOpen) return null;

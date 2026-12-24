@@ -4,9 +4,9 @@ const ALGORITHM = 'aes-256-gcm';
 const PREFIX = 'enc:v1:';
 
 function getEncryptionKey(): Buffer {
-  const secret = process.env.TOKEN_ENCRYPTION_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret) {
-    throw new Error('Missing encryption key: set TOKEN_ENCRYPTION_KEY or SUPABASE_SERVICE_ROLE_KEY');
+  const secret = process.env.TOKEN_ENCRYPTION_KEY;
+  if (!secret || secret.trim().length < 16) {
+    throw new Error('Missing or weak TOKEN_ENCRYPTION_KEY environment variable (must be a dedicated secret, min 16 chars)');
   }
   return crypto.createHash('sha256').update(secret).digest();
 }

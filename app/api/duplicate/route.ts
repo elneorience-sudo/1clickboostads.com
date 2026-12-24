@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { checkRateLimitDistributed } from '../middleware/rateLimit';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, isAdminEmail, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
@@ -15,18 +16,19 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { campaignId, newName, newPostId, pageId, access_token } = body;
 
-    // 🌟 ប្រើប្រាស់ Token របស់ User ដែលផ្ញើមកផ្ទាល់ (ធានាថាមិនខុស Account / Page)
-    const clientToken = access_token || process.env.FACEBOOK_ACCESS_TOKEN;
+    // 🌟 ទាញ Facebook Access Token ពី Server DB តែប៉ុណ្ណោះ
+    const clientToken = await getServerFbTokenForUser(user);
     if (!clientToken) {
       return NextResponse.json({ success: false, error: "🔒 រកមិនឃើញ Access Token ទេ!" }, { status: 401 });
     }
 
-    if (!campaignId) {
-      return NextResponse.json({ success: false, error: "Missing Campaign ID" }, { status: 400 });
+    const safeCampaignId = sanitizeFbId(campaignId);
+    if (!safeCampaignId) {
+      return NextResponse.json({ success: false, error: "Missing or invalid Campaign ID" }, { status: 400 });
     }
 
     // ១. រក Ad ដំបូងគេនៅក្នុង Campaign ហ្នឹងដើម្បីយកមក Copy
-    const adsRes = await fetch(`https://graph.facebook.com/v18.0/${campaignId}/ads?fields=id&access_token=${clientToken}`);
+    const adsRes = await fetch(`https://graph.facebook.com/v18.0/${safeCampaignId}/ads?fields=id&access_token=${encodeURIComponent(clientToken)}`);
     const adsData = await adsRes.json();
     
     if (adsData.error) throw new Error(adsData.error.message);
@@ -35,10 +37,10 @@ export async function POST(request: Request) {
     const originalAdId = adsData.data[0].id;
 
     // ២. ទាញយក Ad Account ID ឱ្យបានត្រឹមត្រូវពី Campaign ឬ Ad Set
-    const adSetsRes = await fetch(`https://graph.facebook.com/v18.0/${campaignId}/adsets?fields=id,account_id&access_token=${clientToken}`);
+    const adSetsRes = await fetch(`https://graph.facebook.com/v18.0/${safeCampaignId}/adsets?fields=id,account_id&access_token=${encodeURIComponent(clientToken)}`);
     const adSetsData = await adSetsRes.json();
     
-    let adAccountId = process.env.FACEBOOK_AD_ACCOUNT_ID || '';
+    let adAccountId = isAdminEmail(user.email) ? (process.env.FACEBOOK_AD_ACCOUNT_ID || '') : '';
     if (adSetsData.data && adSetsData.data.length > 0 && adSetsData.data[0].account_id) {
       const rawAcc = adSetsData.data[0].account_id;
       adAccountId = rawAcc.startsWith('act_') ? rawAcc : `act_${rawAcc}`;

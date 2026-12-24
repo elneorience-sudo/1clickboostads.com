@@ -1,43 +1,51 @@
-import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import {
+  ACCESS_TOKEN_COOKIE,
+  REFRESH_TOKEN_COOKIE,
+  setAuthCookies,
+  clearAuthCookies,
+} from '@/lib/auth-cookies';
 
 /**
- * Next.js 16 Proxy (replaces deprecated middleware.ts at the project root).
- * Safely refreshes Supabase SSR auth cookies when present.
- * Note: Client-side redirects in / and /login remain active because the app
- * currently also supports localStorage-persisted Supabase sessions.
+ * Next.js 16 Proxy:
+ * Automatically refreshes HttpOnly Supabase session cookies (`sb_at` / `sb_rt`) on the server
+ * when the short-lived access token expires, so browser JS never stores JWTs or refresh tokens.
  */
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const response = NextResponse.next({ request });
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !supabaseAnonKey) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ktffbvofphhstlnjgjjo.supabase.co';
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_cWumcarcxCV4weKVJdHQ3w_0WwLj6sd';
+
+  const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+  const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
+
+  // Skip refresh calls on auth session endpoint itself to avoid loops
+  if (request.nextUrl.pathname.startsWith('/api/auth/session')) {
     return response;
   }
 
-  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options)
-        );
-      },
-    },
-  });
-
-  // Trigger session refresh only if an SSR auth cookie is present
-  const hasAuthCookie = request.cookies
-    .getAll()
-    .some((cookie) => cookie.name.startsWith('sb-') && cookie.name.includes('auth-token'));
-
-  if (hasAuthCookie) {
-    await supabase.auth.getUser();
+  // Only refresh when we have a refresh token and the access token is missing or near expiry
+  if (refreshToken && !accessToken) {
+    try {
+      const client = createClient(supabaseUrl, supabaseAnonKey, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+      const { data, error } = await client.auth.refreshSession({ refresh_token: refreshToken });
+      if (!error && data?.session) {
+        return setAuthCookies(response, data.session, request);
+      }
+      if (error) {
+        return clearAuthCookies(response, request);
+      }
+    } catch {
+      // Leave request to route-level auth guard
+    }
   }
 
   return response;

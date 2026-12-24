@@ -144,7 +144,8 @@ export async function POST(request: Request) {
     // ៤. បើលេខសម្ងាត់ចាស់ត្រឹមត្រូវ -> ប្ដូរទៅលេខសម្ងាត់ថ្មី និង Reset ចំនួនវាយខុសមក 0 វិញ
     const userMeta = (user.user_metadata || {}) as Record<string, any>;
     const bodyChatId = typeof body.telegramChatId === 'string' ? body.telegramChatId.trim() : '';
-    const targetChatId = String(userMeta.telegram_chat_id || bodyChatId || '').trim();
+    const validBodyChatId = /^-?[0-9]{5,20}$/.test(bodyChatId) ? bodyChatId : '';
+    const targetChatId = String(userMeta.telegram_chat_id || validBodyChatId || '').trim();
 
     const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
       password: newPassword,
@@ -162,6 +163,12 @@ export async function POST(request: Request) {
 
     if (updateError) {
       throw updateError;
+    }
+
+    // 🔒 បិទ Session ចាស់ៗលើឧបករណ៍ផ្សេងទាំងអស់បន្ទាប់ពីប្ដូរលេខសម្ងាត់
+    const bearer = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
+    if (bearer) {
+      await supabaseAdmin.auth.admin.signOut(bearer, 'others').catch(() => {});
     }
 
     // ៥. បើអតិថិជនមានភ្ជាប់ Telegram ផ្ញើសារ Alert ប្រាប់ភ្លាមៗ

@@ -101,11 +101,6 @@ export default function SmartRulesModal({
   };
 
   const handleRunCheckNow = async () => {
-    const token = localStorage.getItem('fb_user_token');
-    if (!token) {
-      if (showToast) showToast("⚠️ សូមភ្ជាប់ Facebook Account ជាមុនសិន!", "error");
-      return;
-    }
     if (!selectedAdAccount) {
       if (showToast) showToast("⚠️ សូមជ្រើសរើស Ad Account ជាមុនសិន!", "error");
       return;
@@ -119,7 +114,6 @@ export default function SmartRulesModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          access_token: token,
           ad_account_id: selectedAdAccount,
           config: {
             ...config,

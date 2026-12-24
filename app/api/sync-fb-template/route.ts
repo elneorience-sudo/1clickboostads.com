@@ -1,19 +1,23 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser, getServerPageToken } from '@/lib/fb-server';
 
 export async function POST(req: Request) {
-  const { errorResponse } = await requireAuthUser(req);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(req);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const body = await req.json();
     const { greeting, questions, pageId } = body;
-
-    // ទាញយក Token ពី .env.local របស់បង (បងមានស្រាប់ហើយពីមុន)
-    const ACCESS_TOKEN = process.env.FACEBOOK_ACCESS_TOKEN;
+    const safePageId = sanitizeFbId(pageId);
+    const userToken = await getServerFbTokenForUser(user);
+    const ACCESS_TOKEN =
+      safePageId && userToken
+        ? (await getServerPageToken(user.id, userToken, safePageId)) || userToken
+        : userToken;
     
-    if (!ACCESS_TOKEN || !pageId) {
-      return NextResponse.json({ success: false, error: "Missing Access Token or Page ID" }, { status: 400 });
+    if (!ACCESS_TOKEN || !safePageId) {
+      return NextResponse.json({ success: false, error: "Missing Access Token or valid Page ID" }, { status: 400 });
     }
 
     // ១. រៀបចំទម្រង់ JSON Payload តាមស្តង់ដារ Facebook Message Template សម្រាប់ Ads
@@ -38,14 +42,14 @@ export async function POST(req: Request) {
 
     // ២. បាញ់សំណើ (POST Request) ទៅកាន់ Facebook Graph API
     // ចំណាំ៖ ការ Update Ad Template ផ្ទាល់ត្រូវធ្វើតាមរយៈ Ad Creative ID ឬ Page Messaging
-    const fbResponse = await fetch(`https://graph.facebook.com/v19.0/${pageId}/message_custom_templates?access_token=${ACCESS_TOKEN}`, {
+    const fbResponse = await fetch(`https://graph.facebook.com/v19.0/${safePageId}/message_custom_templates?access_token=${encodeURIComponent(ACCESS_TOKEN)}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
         name: "Custom Ad Template From App",
-        page_id: pageId,
+        page_id: safePageId,
         message_destination: "MESSENGER",
         message_template: messageTemplate
       }),

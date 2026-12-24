@@ -34,29 +34,58 @@ export async function POST(req: Request) {
       ? String(rawTargetChatId).trim()
       : '';
 
+    if (targetChatId && !/^-?[0-9]{5,20}$/.test(targetChatId)) {
+      return NextResponse.json(
+        { success: false, error: 'Telegram Chat ID មិនត្រឹមត្រូវទេ!' },
+        { status: 400 }
+      );
+    }
+
     const userEmail = String(user.email || '').trim().toLowerCase();
     const isAdmin = userEmail === ADMIN_EMAIL;
     const adminChatId = String(process.env.TELEGRAM_CHAT_ID || '').trim();
     const userSavedChatId = String(user.user_metadata?.telegram_chat_id || '').trim();
 
-    // ការពារកុំឱ្យ User ទូទៅផ្ញើ Notification ទៅកាន់ Telegram Chat ID របស់អ្នកដទៃ
+    // ការពារកុំឱ្យ User ទូទៅក្លែងបន្លំ Alert ទូទាត់ប្រាក់ (`new_slip`, `khqr_paid`) — អនុញ្ញាតតែ Server/Admin
+    if (!isAdmin && (action === 'new_slip' || action === 'khqr_paid')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: សកម្មភាពនេះសម្រាប់តែ Admin/Server ប៉ុណ្ណោះ!' },
+        { status: 403 }
+      );
+    }
+
+    // ការពារកុំឱ្យ User ទូទៅ spam សារតេស្តច្រើនដងតាម Bot របស់ប្រព័ន្ធ
+    if (action === 'test' && !(await checkRateLimitDistributed(`telegram-test:${user.id}:${ip}`, 5, 60000))) {
+      return NextResponse.json(
+        { success: false, error: 'អ្នកបានចុចសាកល្បងច្រើនដងពេក! សូមរង់ចាំ ១ នាទីសិន។' },
+        { status: 429 }
+      );
+    }
+
+    // ការពារកុំឱ្យ User ទូទៅផ្ញើ Notification ទៅកាន់ Telegram Chat ID របស់អ្នកដទៃ ឬផ្ញើសារក្លែងចូល Group Admin
     // (លើកលែងតែ action === 'test' ដែលផ្ញើសារ Welcome ថេររបស់ Server)
     if (
       action !== 'test' &&
       targetChatId &&
       !isAdmin &&
-      targetChatId !== adminChatId &&
-      (!userSavedChatId || targetChatId !== userSavedChatId)
+      (targetChatId === adminChatId || !userSavedChatId || targetChatId !== userSavedChatId)
     ) {
       return NextResponse.json(
-        { success: false, error: 'Forbidden: អ្នកអាចផ្ញើ Notification ទៅកាន់ Telegram របស់អ្នកផ្ទាល់ ឬ Admin តែប៉ុណ្ណោះ' },
+        { success: false, error: 'Forbidden: អ្នកអាចផ្ញើ Notification ទៅកាន់ Telegram របស់អ្នកផ្ទាល់តែប៉ុណ្ណោះ' },
         { status: 403 }
       );
     }
 
     const effectiveChatId = targetChatId || undefined;
-    // ប្រើ custom botToken តែពេល action === 'test' ប៉ុណ្ណោះ
-    const safeBotToken = typeof botToken === 'string' && botToken.trim() ? botToken.trim() : undefined;
+    // Validate custom botToken format (ប្រើតែពេល action === 'test' ប៉ុណ្ណោះ)
+    const rawBotToken = typeof botToken === 'string' ? botToken.trim() : '';
+    if (rawBotToken && !/^[0-9]{5,15}:[A-Za-z0-9_-]{20,}$/.test(rawBotToken)) {
+      return NextResponse.json(
+        { success: false, error: 'ទម្រង់ Telegram Bot Token មិនត្រឹមត្រូវទេ!' },
+        { status: 400 }
+      );
+    }
+    const safeBotToken = action === 'test' && rawBotToken ? rawBotToken : undefined;
 
     // 1. សាកល្បងតេស្តការតភ្ជាប់ (Test Connection)
     if (action === 'test') {

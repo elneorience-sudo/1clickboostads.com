@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { getClientIp } from '@/lib/auth-guard';
+import { getClientIp, resolveSafeOrigin } from '@/lib/auth-guard';
 import { supabaseAdmin, supabaseUrl } from '@/lib/supabase-admin';
 import { supabaseKey } from '@/lib/supabase';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
@@ -34,18 +34,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const requestUrl = new URL(request.url);
-    const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host') || requestUrl.host;
-    const proto =
-      request.headers.get('x-forwarded-proto') ||
-      requestUrl.protocol.replace(':', '') ||
-      'https';
-    const detectedOrigin = `${proto}://${forwardedHost}`;
+    // 🔒 ប្រើ Origin Allowlist ការពារ Host Header Injection លើ Password Reset Email Link
+    const detectedOrigin = resolveSafeOrigin(request);
     const origin =
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      (detectedOrigin.includes('localhost') || detectedOrigin.includes('127.0.0.1')
-        ? 'https://www.1clickboostads.com'
-        : detectedOrigin);
+      detectedOrigin.includes('localhost') || detectedOrigin.includes('127.0.0.1')
+        ? process.env.NEXT_PUBLIC_SITE_URL || 'https://www.1clickboostads.com'
+        : detectedOrigin;
 
     // កំណត់សុពលភាពខ្លី ១៥ នាទីក្នុង app_metadata (ប្រសិនបើរកឃើញ User ក្នុងប្រព័ន្ធ)
     try {

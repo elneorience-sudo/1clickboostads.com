@@ -1,15 +1,22 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser, getServerPageToken } from '@/lib/fb-server';
 
 export async function POST(req: Request) {
-  const { errorResponse } = await requireAuthUser(req);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(req);
+  if (errorResponse || !user) return errorResponse;
 
   try {
-    const { pageId, accessToken, filterType } = await req.json();
+    const { pageId: rawPageId, filterType } = await req.json();
+    const pageId = sanitizeFbId(rawPageId);
+    const userToken = await getServerFbTokenForUser(user);
+    const accessToken =
+      pageId && userToken
+        ? (await getServerPageToken(user.id, userToken, pageId)) || userToken
+        : userToken;
 
     if (!pageId || !accessToken) {
-      return NextResponse.json({ success: false, error: "Missing Page ID or Token" });
+      return NextResponse.json({ success: false, error: "Missing Page ID or Facebook connection" });
     }
 
     // កំណត់ Fields ដែលចង់ទាញយក (រួមទាំងលក្ខខណ្ឌដែលអាច Boost បាន)

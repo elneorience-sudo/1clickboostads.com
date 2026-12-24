@@ -129,16 +129,22 @@ export default function LoginPage() {
     const trimmedEmail = formEmail.trim();
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: trimmedEmail,
-        password: formPassword,
+      const loginRes = await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ email: trimmedEmail, password: formPassword }),
       });
+      const loginJson = await loginRes.json();
 
-      if (error) throw error;
+      if (!loginRes.ok || !loginJson?.success) {
+        throw new Error(loginJson?.error || "Email ឬ Password មិនត្រឹមត្រូវទេ!");
+      }
 
-      if (data.session) {
-        // សម្អាត password ចាស់ចេញពី localStorage ជានិច្ច (Supabase Auth session រក្សាទុកស្វ័យប្រវត្តិ)
+      if (loginJson.user) {
+        // សម្អាត password ចាស់ និង legacy tokens ចេញពី localStorage ជានិច្ច (Session រក្សាទុកក្នុង HttpOnly Cookie)
         localStorage.removeItem("remembered_password");
+        localStorage.removeItem("fb_user_token");
         if (rememberMe) {
           // រក្សាទុកតែ Email និងរយៈពេល Session (មិនរក្សាទុក Password ទេ)
           const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
@@ -147,15 +153,17 @@ export default function LoginPage() {
           localStorage.setItem("remembered_email", trimmedEmail);
           localStorage.setItem("remember_session_expiry", String(expiryTimestamp));
           
-          // រក្សាទុកក្នុង Document Cookie ផងដែរ (30 ថ្ងៃ)
+          // រក្សាទុកក្នុង Document Cookie ផងដែរ (30 ថ្ងៃ) ដោយបន្ថែម Secure លើ HTTPS
           if (typeof document !== "undefined") {
-            document.cookie = `sb_remember_30d=true; max-age=${30 * 24 * 60 * 60}; path=/; SameSite=Lax`;
+            const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
+            document.cookie = `sb_remember_30d=true; max-age=${30 * 24 * 60 * 60}; path=/; SameSite=Lax${secureAttr}`;
           }
         } else {
           localStorage.removeItem("remembered_email");
           localStorage.removeItem("remember_session_expiry");
           if (typeof document !== "undefined") {
-            document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax`;
+            const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
+            document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax${secureAttr}`;
           }
         }
 

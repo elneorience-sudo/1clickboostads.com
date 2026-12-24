@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, isAdminEmail, sanitizeAdAccountId } from '@/lib/auth-guard';
 import { translateFBError } from '@/lib/fb-errors';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireAuthUser(req);
@@ -24,20 +25,20 @@ export async function POST(req: Request) {
       adsetName,
     } = body;
 
-    const accessToken = String(access_token || process.env.FACEBOOK_ACCESS_TOKEN || '')
-      .replace(/['"]+/g, '')
-      .trim();
-    const rawActId = String(adAccountId || process.env.FACEBOOK_AD_ACCOUNT_ID || '').trim();
+    const accessToken = (await getServerFbTokenForUser(user)) || '';
+    const rawActId = String(
+      adAccountId || (isAdminEmail(user.email) ? process.env.FACEBOOK_AD_ACCOUNT_ID : '') || ''
+    ).trim();
 
-    if (!accessToken || !rawActId) {
+    const targetAdAccountId = sanitizeAdAccountId(rawActId);
+    if (!accessToken || !targetAdAccountId) {
       return NextResponse.json(
         { success: false, error: 'ខ្វះ Token ឬ Ad Account ID សូម Connect Facebook ម្ដងទៀត!' },
         { status: 400 }
       );
     }
 
-    const cleanActId = rawActId.replace(/^act_/, '');
-    const targetAdAccountId = `act_${cleanActId}`;
+    const cleanActId = targetAdAccountId.replace(/^act_/, '');
     const desiredAdStatus = statusOption === 'PAUSED' ? 'PAUSED' : 'ACTIVE';
 
     if (type === 'AD' || type === 'ADSET' || (originalAdId && !campaignId && !adsetName)) {

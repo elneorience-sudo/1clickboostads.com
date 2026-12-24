@@ -1,33 +1,25 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, sanitizeDatePreset, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
-// 🌟 Helper function សម្រាប់ទាញយក Token (គាំទ្រទាំង Query Parameters និង Request Body)
-function getAccessToken(request: Request, body?: any) {
-  const { searchParams } = new URL(request.url);
-  const clientToken =
-    request.headers.get('x-fb-access-token') ||
-    searchParams.get('access_token') ||
-    body?.access_token;
-  return clientToken || process.env.FACEBOOK_ACCESS_TOKEN;
+// 🌟 Helper function សម្រាប់ទាញយក Token ពី Server DB តែប៉ុណ្ណោះ
+async function getAccessToken(user: any) {
+  return getServerFbTokenForUser(user);
 }
 
 export async function GET(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const { searchParams } = new URL(request.url);
-    const accessToken = getAccessToken(request);
-    const pageAccessToken = searchParams.get('page_access_token') || accessToken;
+    const accessToken = await getAccessToken(user);
+    const pageAccessToken = accessToken;
     
-    // 🌟 គាំទ្រទាំង campaignIds (ຫຼາຍ ID) និង campaignId ធម្មតា ឬ adAccountId
+    // 🌟 គាំទ្រទាំង campaignIds (หลาย ID) និង campaignId ធម្មតា ឬ adAccountId
     const campaignIdsParam = searchParams.get('campaignIds') || searchParams.get('campaignId');
     const adAccountId = searchParams.get('adAccountId');
-    let datePreset = searchParams.get('datePreset') || 'maximum'; 
-
-    if (datePreset.toLowerCase() === 'lifetime') {
-      datePreset = 'maximum';
-    }
+    const datePreset = sanitizeDatePreset(searchParams.get('datePreset'));
 
     if (!accessToken) throw new Error("Missing Facebook Access Token");
 
@@ -39,11 +31,11 @@ export async function GET(request: Request) {
 
     // 🌟 ប្រមូលយក Ads គ្រប់ Campaign ទាំងអស់មកដាក់ក្នុង allAds យ៉ាងត្រឹមត្រូវ
     if (campaignIdsParam) {
-      const campaignIds = campaignIdsParam.split(',');
+      const campaignIds = campaignIdsParam.split(',').map((id) => sanitizeFbId(id)).filter((id): id is string => Boolean(id));
       allAds = []; // សម្អាតចោលជាមុនសិន
 
       for (const campId of campaignIds) {
-        const url = `https://graph.facebook.com/v18.0/${campId}/ads?fields=${adFields}&limit=500&access_token=${accessToken}`;
+        const url = `https://graph.facebook.com/v18.0/${campId}/ads?fields=${adFields}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
         
         const response = await fetch(url, { cache: 'no-store' });
         const data = await response.json();
@@ -122,20 +114,20 @@ export async function GET(request: Request) {
 
 // 🌟 មុខងារ PUT សម្រាប់ Ad៖ ដោះស្រាយការកែប្រែទាំងឈ្មោះ (name) និងស្ថានភាព (status) យ៉ាងរលូន
 export async function PUT(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const body = await request.json();
     const { id, name, status } = body;
-    const accessToken = getAccessToken(request, body);
+    const accessToken = await getAccessToken(user);
 
     if (!accessToken) {
       throw new Error("Missing Facebook Access Token");
     }
 
-    if (!id) {
-      throw new Error("Missing Ad ID");
+    if (!sanitizeFbId(id)) {
+      throw new Error("Missing or invalid Ad ID");
     }
 
     // រៀបចំ Payload សម្រាប់ផ្ញើទៅ Facebook Graph API

@@ -4,6 +4,21 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { buildPaymentSummaryReport } from '@/lib/payment-report';
 
 const ADMIN_USERNAMES = new Set(['sengsoveasna']);
+const ADMIN_USER_IDS = new Set(
+  (process.env.TELEGRAM_ADMIN_USER_IDS || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+);
+
+function isTelegramAdmin(fromUser: any): boolean {
+  const fromId = fromUser?.id ? String(fromUser.id) : '';
+  if (ADMIN_USER_IDS.size > 0) {
+    return ADMIN_USER_IDS.has(fromId);
+  }
+  const fromUsername = String(fromUser?.username || '').toLowerCase();
+  return ADMIN_USERNAMES.has(fromUsername);
+}
 
 const REJECT_REASONS: Record<string, string> = {
   amount: 'ទឹកប្រាក់ដែលវេរមិនត្រូវគ្នា ឬខ្វះលុយតាមគម្រោង',
@@ -38,6 +53,14 @@ async function tgCall(method: string, payload: Record<string, unknown>) {
   return res.json().catch(() => ({}));
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 export async function POST(req: Request) {
   const secret = req.headers.get('x-telegram-bot-api-secret-token');
   if (!verifySecretToken(secret, process.env.BANK_WEBHOOK_SECRET)) {
@@ -47,6 +70,54 @@ export async function POST(req: Request) {
   try {
     const update = await req.json();
 
+    // 🛡️ Auto-Leave Group/Channel ចម្លែក + ផ្ញើ Alert ប្រាប់ Admin ភ្លាមៗ
+    const myChatMember = update?.my_chat_member;
+    if (myChatMember) {
+      const chat = myChatMember.chat || {};
+      const chatType = String(chat.type || '');
+      const chatId = chat.id ? String(chat.id) : '';
+      const newStatus = String(myChatMember.new_chat_member?.status || '');
+      const fromUser = myChatMember.from || {};
+      const fromUsername = String(fromUser.username || '').toLowerCase();
+      const adminChatId = process.env.TELEGRAM_CHAT_ID ? String(process.env.TELEGRAM_CHAT_ID).trim() : '';
+
+      const isGroupOrChannel = chatType === 'group' || chatType === 'supergroup' || chatType === 'channel';
+      const isAdded = newStatus === 'member' || newStatus === 'administrator';
+      const isAllowed = (adminChatId && chatId === adminChatId) || isTelegramAdmin(fromUser);
+
+      if (isGroupOrChannel && isAdded && chatId && !isAllowed) {
+        await tgCall('leaveChat', { chat_id: chatId });
+
+        if (adminChatId) {
+          const title = escapeHtml(String(chat.title || 'Unknown Group'));
+          const adderName = escapeHtml(
+            [fromUser.first_name, fromUser.last_name].filter(Boolean).join(' ') || 'Unknown'
+          );
+          const adderHandle = fromUser.username ? `@${escapeHtml(String(fromUser.username))}` : 'គ្មាន username';
+          const adderId = escapeHtml(String(fromUser.id || 'N/A'));
+          const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
+
+          await tgCall('sendMessage', {
+            chat_id: adminChatId,
+            parse_mode: 'HTML',
+            text: [
+              `🛡️ <b>[SECURITY ALERT] មានគេ Add Bot ចូល Group ចម្លែក!</b>`,
+              `━━━━━━━━━━━━━━━━━━━━━`,
+              `👥 <b>Group/Channel:</b> ${title}`,
+              `🆔 <b>Chat ID:</b> <code>${escapeHtml(chatId)}</code>`,
+              `👤 <b>អ្នក Add:</b> ${adderName} (${adderHandle}, ID: <code>${adderId}</code>)`,
+              `⏰ <b>ពេលវេលា:</b> ${time}`,
+              `✅ <b>សកម្មភាព:</b> Bot បានចាកចេញដោយស្វ័យប្រវត្តិ (Auto-Leave) រួចរាល់!`,
+            ].join('\n'),
+          });
+        }
+
+        return NextResponse.json({ ok: true, handled: 'auto_leave' });
+      }
+
+      return NextResponse.json({ ok: true, handled: 'my_chat_member_allowed' });
+    }
+
     // 📊 គាំទ្រ Command /report នៅក្នុង Group Admin ដើម្បីមើលរបាយការណ៍ចំណូលភ្លាមៗ
     const msg = update?.message;
     if (msg?.text && typeof msg.text === 'string' && msg.text.trim().toLowerCase().startsWith('/report')) {
@@ -54,7 +125,7 @@ export async function POST(req: Request) {
       const msgUsername = String(msg.from?.username || '').toLowerCase();
       const adminChatId = process.env.TELEGRAM_CHAT_ID ? String(process.env.TELEGRAM_CHAT_ID) : '';
 
-      if (ADMIN_USERNAMES.has(msgUsername) || (adminChatId && msgChatId === adminChatId)) {
+      if (isTelegramAdmin(msg.from) || (adminChatId && msgChatId === adminChatId)) {
         const reportText = await buildPaymentSummaryReport();
         await tgCall('sendMessage', {
           chat_id: msgChatId,
@@ -80,7 +151,7 @@ export async function POST(req: Request) {
 
     // អនុញ្ញាតតែ Admin (@sengsoveasna) ប៉ុណ្ណោះ
     const adminChatId = process.env.TELEGRAM_CHAT_ID ? String(process.env.TELEGRAM_CHAT_ID) : '';
-    if (!ADMIN_USERNAMES.has(fromUsername) && (!adminChatId || chatId !== adminChatId)) {
+    if (!isTelegramAdmin(fromUser) && (!adminChatId || chatId !== adminChatId)) {
       await tgCall('answerCallbackQuery', {
         callback_query_id: cb.id,
         text: '⛔ មានតែ Admin @sengsoveasna ប៉ុណ្ណោះដែលអាចចុច Approve / Reject បាន!',

@@ -3,96 +3,173 @@ import { createClient } from '@supabase/supabase-js';
 export const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ktffbvofphhstlnjgjjo.supabase.co';
 export const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_cWumcarcxCV4weKVJdHQ3w_0WwLj6sd';
 
-// ចាប់យកសញ្ញា Email Password Recovery មុនពេល Supabase លុប URL Hash (#access_token=...&type=recovery)
+let hashExchangePromise: Promise<void> | null = null;
+
+// ចាប់យកសញ្ញា Email Password Recovery មុនពេលលុប URL Hash (#access_token=...&type=recovery)
+// ហើយប្ដូរទៅជា HttpOnly Cookies នៅលើ Server ភ្លាមៗ (មិនរក្សាទុក JWT ក្នុង localStorage ឡើយ!)
 if (typeof window !== 'undefined' && window.location.hash) {
-  if (window.location.hash.includes('type=recovery')) {
+  const hashStr = window.location.hash;
+  if (hashStr.includes('type=recovery')) {
     try {
       sessionStorage.setItem('sb_recovery_mode', '1');
     } catch {}
   }
-  if (
-    window.location.hash.includes('error_code=otp_expired') ||
-    window.location.hash.includes('error=access_denied')
-  ) {
+  if (hashStr.includes('error_code=otp_expired') || hashStr.includes('error=access_denied')) {
     try {
       sessionStorage.setItem('sb_recovery_expired', '1');
     } catch {}
   }
+
+  const hashParams = new URLSearchParams(hashStr.replace(/^#/, ''));
+  const accessToken = hashParams.get('access_token');
+  const refreshToken = hashParams.get('refresh_token') || '';
+  if (accessToken) {
+    // លុប token ចេញពី URL ភ្លាមៗការពារ leak ក្នុង History/Referer
+    try {
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+    } catch {}
+    hashExchangePromise = fetch('/api/auth/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ access_token: accessToken, refresh_token: refreshToken }),
+    })
+      .then(() => undefined)
+      .catch(() => undefined);
+  }
+
+  // សម្អាត legacy localStorage Supabase tokens ចោល (ផ្លាស់ប្ដូរទៅ HttpOnly Cookies)
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch {}
+} else if (typeof window !== 'undefined') {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch {}
 }
 
-// Client-safe Supabase client with persistent 30-day session storage & automatic background token refresh
+// 🔒 Non-persisting client: NEVER stores Supabase Access Token or Refresh Token in localStorage!
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: true,
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
   },
 });
 
-// 🛡️ Singleton Lock & Deduplication for Supabase Auth to prevent Refresh Token Rotation Race Conditions
-// Multiple concurrent calls on page load (e.g. checkAdminRole, fetchClientExpiry, verifySession)
-// will share the exact same promise instead of triggering conflicting refresh requests.
-let activeSessionPromise: Promise<any> | null = null;
-let activeUserPromise: Promise<any> | null = null;
+// 🛡️ Singleton Deduplication for HttpOnly Cookie Session Checks (`/api/auth/session`)
+let activeUserPromise: Promise<{ data: { user: any }; error: any }> | null = null;
 let cachedUser: { user: any; timestamp: number } | null = null;
 
-if (typeof window !== 'undefined') {
-  const originalGetSession = supabase.auth.getSession.bind(supabase.auth);
-  const originalGetUser = supabase.auth.getUser.bind(supabase.auth);
+export function clearClientSessionCache(): void {
+  cachedUser = null;
+  activeUserPromise = null;
+}
 
-  supabase.auth.getSession = async function () {
-    if (activeSessionPromise) {
-      return activeSessionPromise;
-    }
-    activeSessionPromise = (originalGetSession() as any).finally(() => {
-      activeSessionPromise = null;
+async function fetchHttpOnlyUser(): Promise<{ data: { user: any }; error: any }> {
+  if (hashExchangePromise) {
+    await hashExchangePromise;
+    hashExchangePromise = null;
+    cachedUser = null;
+  }
+
+  const now = Date.now();
+  if (cachedUser && now - cachedUser.timestamp < 5000) {
+    return { data: { user: cachedUser.user }, error: null };
+  }
+
+  if (activeUserPromise) {
+    return activeUserPromise;
+  }
+
+  activeUserPromise = fetch('/api/auth/session', {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        cachedUser = { user: null, timestamp: Date.now() };
+        return { data: { user: null }, error: null };
+      }
+      const json = await res.json();
+      const user = json?.user || null;
+      cachedUser = { user, timestamp: Date.now() };
+      return { data: { user }, error: null };
+    })
+    .catch((err) => ({ data: { user: null }, error: err }))
+    .finally(() => {
+      activeUserPromise = null;
     });
-    return activeSessionPromise;
+
+  return activeUserPromise;
+}
+
+if (typeof window !== 'undefined') {
+  supabase.auth.getUser = async function (_jwt?: string) {
+    return fetchHttpOnlyUser() as any;
   };
 
-  supabase.auth.getUser = async function (jwt?: string) {
-    const now = Date.now();
-    // Cache user for 5 seconds to prevent hammering Supabase Auth on initial render
-    if (cachedUser && (now - cachedUser.timestamp) < 5000 && !jwt) {
-      return { data: { user: cachedUser.user }, error: null };
+  supabase.auth.getSession = async function () {
+    const res = await fetchHttpOnlyUser();
+    const user = res?.data?.user || null;
+    // Never expose access_token / refresh_token to JS — cookies are HttpOnly!
+    return {
+      data: {
+        session: user ? ({ user, access_token: '', refresh_token: '' } as any) : null,
+      },
+      error: res?.error || null,
+    } as any;
+  };
+
+  supabase.auth.signOut = async function () {
+    clearClientSessionCache();
+    await fetch('/api/auth/session', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    }).catch(() => {});
+    return { error: null };
+  };
+
+  supabase.auth.updateUser = async function (attrs: any) {
+    const payload: Record<string, any> = {};
+    if (attrs?.data && 'telegram_chat_id' in attrs.data) {
+      payload.telegram_chat_id = attrs.data.telegram_chat_id;
     }
-
-    if (activeUserPromise) {
-      return activeUserPromise;
+    const res = await fetch('/api/auth/session', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (json?.user) {
+      cachedUser = { user: json.user, timestamp: Date.now() };
     }
-
-    activeUserPromise = (originalGetUser(jwt) as any)
-      .then((res: any) => {
-        if (res?.data?.user) {
-          cachedUser = { user: res.data.user, timestamp: Date.now() };
-        }
-        return res;
-      })
-      .finally(() => {
-        activeUserPromise = null;
-      });
-
-    return activeUserPromise;
+    return {
+      data: { user: json?.user || null },
+      error: res.ok ? null : new Error(json?.error || 'Update failed'),
+    } as any;
   };
 }
 
 /**
- * Authenticated fetch wrapper: automatically attaches the logged-in user's Supabase JWT Bearer token
- * so server API routes can cryptographically verify identity and prevent unauthorized access.
+ * Authenticated fetch wrapper: relies on HttpOnly session cookies (`credentials: 'same-origin'`).
+ * Browser JS never reads, touches, or attaches raw JWT Bearer tokens.
  */
 export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const headers = new Headers(init.headers || {});
-  try {
-    if (typeof window !== 'undefined') {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.access_token && !headers.has('Authorization')) {
-        headers.set('Authorization', `Bearer ${session.access_token}`);
-      }
-    }
-  } catch {
-    // Let the server enforce 401 if session cannot be retrieved
-  }
-  return fetch(input, { ...init, headers });
+  return fetch(input, {
+    ...init,
+    credentials: init.credentials || 'same-origin',
+  });
 }
-
-

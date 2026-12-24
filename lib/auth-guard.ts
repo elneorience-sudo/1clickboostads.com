@@ -5,6 +5,60 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 
 export const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'sengsoveasna93@gmail.com').trim().toLowerCase();
 
+export function isAdminEmail(email?: string | null): boolean {
+  return String(email || '').trim().toLowerCase() === ADMIN_EMAIL;
+}
+
+const VALID_FB_DATE_PRESETS = new Set([
+  'today',
+  'yesterday',
+  'this_month',
+  'last_month',
+  'this_quarter',
+  'maximum',
+  'data_maximum',
+  'last_3d',
+  'last_7d',
+  'last_14d',
+  'last_28d',
+  'last_30d',
+  'last_90d',
+  'last_week_mon_sun',
+  'last_week_sun_sat',
+  'last_quarter',
+  'last_year',
+  'this_week_mon_today',
+  'this_week_sun_today',
+  'this_year',
+]);
+
+/** Validates numeric Facebook IDs (including composite pageId_postId) to prevent Graph API path/query injection. */
+export function sanitizeFbId(raw: unknown): string | null {
+  const s = String(raw || '').trim();
+  return /^[0-9_]+$/.test(s) ? s : null;
+}
+
+/** Validates Facebook Ad Account ID and returns normalized `act_<digits>`. */
+export function sanitizeAdAccountId(raw: unknown): string | null {
+  const s = String(raw || '').trim().replace(/^act_/, '');
+  return /^[0-9]+$/.test(s) ? `act_${s}` : null;
+}
+
+/** Whitelists Facebook Insights date_preset values to prevent Graph API query injection. */
+export function sanitizeDatePreset(raw: unknown, fallback = 'maximum'): string {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s || s === 'lifetime') return 'maximum';
+  return VALID_FB_DATE_PRESETS.has(s) ? s : fallback;
+}
+
+export function escapeHtml(text: unknown): string {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 export function getClientIp(request: Request): string {
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
@@ -19,6 +73,9 @@ function extractBearerToken(request: Request): string | null {
     const token = authHeader.slice(7).trim();
     if (token) return token;
   }
+  // 🔒 Support HttpOnly `sb_at` cookie so browser JS never needs to read or store the JWT
+  const cookieToken = getCookieValue(request, 'sb_at');
+  if (cookieToken) return cookieToken;
   return null;
 }
 
@@ -101,13 +158,96 @@ function getOAuthStateSecret(): string {
   return secret;
 }
 
+const DEFAULT_PROD_ORIGIN = 'https://www.1clickboostads.com';
+const BUILTIN_ALLOWED_HOSTS = new Set([
+  'www.1clickboostads.com',
+  '1clickboostads.com',
+  'localhost',
+  '127.0.0.1',
+]);
+
+function isAllowedHost(rawHost: string): boolean {
+  const hostOnly = rawHost.trim().toLowerCase().split(':')[0];
+  if (!hostOnly) return false;
+  if (BUILTIN_ALLOWED_HOSTS.has(hostOnly)) return true;
+  if (hostOnly.endsWith('.vercel.app')) return true;
+
+  const extra = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0])
+    .filter(Boolean);
+  if (extra.includes(hostOnly)) return true;
+
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim().toLowerCase();
+  if (siteUrl) {
+    try {
+      if (new URL(siteUrl).hostname.toLowerCase() === hostOnly) return true;
+    } catch {}
+  }
+
+  return false;
+}
+
 /**
- * Signs Facebook OAuth state with HMAC-SHA256 + 15-minute expiry to prevent account-takeover via state spoofing.
+ * Resolves a trusted origin from request headers using a strict host allowlist
+ * to prevent Host Header Injection on OAuth redirect_uri and password reset links.
  */
-export function signOAuthState(email: string): string {
+export function resolveSafeOrigin(request: Request): string {
+  const requestUrl = new URL(request.url);
+  const rawHost = (
+    request.headers.get('x-forwarded-host') ||
+    request.headers.get('host') ||
+    requestUrl.host
+  )
+    .split(',')[0]
+    .trim();
+
+  if (rawHost && isAllowedHost(rawHost)) {
+    const hostname = rawHost.split(':')[0].toLowerCase();
+    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+    const proto = isLocal
+      ? request.headers.get('x-forwarded-proto')?.split(',')[0].trim() || requestUrl.protocol.replace(':', '') || 'http'
+      : 'https';
+    return `${proto}://${rawHost}`;
+  }
+
+  if (process.env.NEXT_PUBLIC_SITE_URL) {
+    try {
+      return new URL(process.env.NEXT_PUBLIC_SITE_URL).origin;
+    } catch {}
+  }
+  return DEFAULT_PROD_ORIGIN;
+}
+
+export function getCookieValue(request: Request, name: string): string | null {
+  const cookieHeader = request.headers.get('cookie') || '';
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+export function safeTimingEqual(aStr: string, bStr: string): boolean {
+  const a = Buffer.from(aStr, 'utf8');
+  const b = Buffer.from(bStr, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Signs Facebook OAuth state with HMAC-SHA256 + 15-minute expiry + optional single-use CSRF nonce.
+ */
+export function signOAuthState(email: string, nonce?: string): string {
   const cleanEmail = email.trim().toLowerCase();
   const ts = Date.now().toString();
-  const payload = `${cleanEmail}|${ts}`;
+  const payload = nonce ? `${cleanEmail}|${ts}|${nonce}` : `${cleanEmail}|${ts}`;
   const sig = crypto
     .createHmac('sha256', getOAuthStateSecret())
     .update(payload)
@@ -115,21 +255,26 @@ export function signOAuthState(email: string): string {
   return Buffer.from(`${payload}|${sig}`, 'utf8').toString('base64url');
 }
 
-export function verifyOAuthState(stateToken: string): { valid: boolean; email?: string } {
+export function verifyOAuthState(stateToken: string): { valid: boolean; email?: string; nonce?: string } {
   try {
     const decoded = Buffer.from(stateToken, 'base64url').toString('utf8');
     const parts = decoded.split('|');
-    if (parts.length !== 3) return { valid: false };
+    if (parts.length !== 3 && parts.length !== 4) return { valid: false };
 
-    const [email, tsStr, providedSig] = parts;
+    const email = parts[0];
+    const tsStr = parts[1];
+    const nonce = parts.length === 4 ? parts[2] : undefined;
+    const providedSig = parts.length === 4 ? parts[3] : parts[2];
+
     const ts = parseInt(tsStr, 10);
     if (!email || isNaN(ts) || Date.now() - ts > 15 * 60 * 1000) {
       return { valid: false };
     }
 
+    const payload = nonce ? `${email}|${tsStr}|${nonce}` : `${email}|${tsStr}`;
     const expectedSig = crypto
       .createHmac('sha256', getOAuthStateSecret())
-      .update(`${email}|${tsStr}`)
+      .update(payload)
       .digest('hex');
 
     const a = Buffer.from(providedSig, 'hex');
@@ -138,7 +283,7 @@ export function verifyOAuthState(stateToken: string): { valid: boolean; email?: 
       return { valid: false };
     }
 
-    return { valid: true, email };
+    return { valid: true, email, nonce };
   } catch {
     return { valid: false };
   }

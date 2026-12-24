@@ -74,20 +74,18 @@ USING (
   lower(coalesce(auth.jwt() ->> 'email', '')) = 'sengsoveasna93@gmail.com'
 );
 
--- ៨. ការពារ Supabase Storage Bucket ('slips') កុំឱ្យអ្នកមិនទាន់ Login អាប់ឡូដ ឬលុបរូបភាពបាន
+-- ៨. ការពារ Supabase Storage Bucket ('slips') ជា Private ការពារវិក្កយបត្រធនាគារអតិថិជន
+UPDATE storage.buckets SET public = false WHERE id = 'slips';
+
 DO $$
 BEGIN
   -- លុប Policy ចាស់ៗលើ storage.objects សម្រាប់ slips
   DROP POLICY IF EXISTS "Public slips read" ON storage.objects;
   DROP POLICY IF EXISTS "Authenticated slips insert" ON storage.objects;
   DROP POLICY IF EXISTS "Admin slips delete" ON storage.objects;
+  DROP POLICY IF EXISTS "Admin slips manage" ON storage.objects;
 
-  -- អនុញ្ញាតឱ្យមើលរូបភាពក្នុង slips
-  CREATE POLICY "Public slips read"
-  ON storage.objects FOR SELECT
-  USING (bucket_id = 'slips');
-
-  -- ហាមអ្នកមិនទាន់ Login អាប់ឡូដចូល Storage ដោយផ្ទាល់ (Server API ប្រើ service_role ជំនួស)
+  -- ហាមអ្នកមិនទាន់ Login អាន ឬអាប់ឡូដចូល Storage ដោយផ្ទាល់ (Server API ប្រើ service_role + Signed URL ជំនួស)
   CREATE POLICY "Admin slips manage"
   ON storage.objects FOR ALL
   TO authenticated
@@ -100,6 +98,10 @@ BEGIN
     AND lower(coalesce(auth.jwt() ->> 'email', '')) = 'sengsoveasna93@gmail.com'
   );
 END $$;
+
+-- ដកសិទ្ធិអាន column access_token ដោយផ្ទាល់ពី Browser
+REVOKE SELECT (access_token) ON TABLE public.customer_subscriptions FROM authenticated;
+REVOKE SELECT (access_token) ON TABLE public.customer_subscriptions FROM anon;
 
 -- ៩. បន្ថែម Column សម្រាប់តាមដានការប្រើប្រាស់ AI (Usage Monitor)
 ALTER TABLE public.customer_subscriptions

@@ -1,23 +1,27 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, sanitizeAdAccountId, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const body = await request.json();
-    const { originalAdId, newName, newPostId, pageId, access_token, adAccountId } = body;
+    const { originalAdId, newName, newPostId, pageId, adAccountId } = body;
+    const serverToken = await getServerFbTokenForUser(user);
+    const safeOriginalAdId = sanitizeFbId(originalAdId);
 
-    if (!access_token || !originalAdId) {
+    if (!serverToken || !safeOriginalAdId) {
       return NextResponse.json({ success: false, error: "ខ្វះ Token ឬ Ad ID" }, { status: 400 });
     }
 
-    const cleanToken = access_token.replace(/['"]+/g, '').trim();
-    const cleanAdAccountId = (adAccountId || '').replace('act_', '').trim();
+    const cleanToken = serverToken.replace(/['"]+/g, '').trim();
+    const safeAdAccount = sanitizeAdAccountId(adAccountId);
+    const cleanAdAccountId = (safeAdAccount || '').replace('act_', '').trim();
 
     // ១. ទាញយក adset_id ពី Ad ដើម
-    const adRes = await fetch(`https://graph.facebook.com/v18.0/${originalAdId}?fields=adset_id,name&access_token=${cleanToken}`);
+    const adRes = await fetch(`https://graph.facebook.com/v18.0/${safeOriginalAdId}?fields=adset_id,name&access_token=${encodeURIComponent(cleanToken)}`);
     const adData = await adRes.json();
     if (adData.error) throw new Error(adData.error.message);
 

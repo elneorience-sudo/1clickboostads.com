@@ -1,25 +1,27 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const body = await request.json();
-    const { adsetId, access_token } = body;
+    const { adsetId } = body;
+    const safeAdsetId = sanitizeFbId(adsetId);
 
-    const clientToken = access_token || process.env.FACEBOOK_ACCESS_TOKEN;
+    const clientToken = await getServerFbTokenForUser(user);
     if (!clientToken) {
       return NextResponse.json({ success: false, error: "🔒 រកមិនឃើញ Access Token ទេ!" }, { status: 401 });
     }
 
-    if (!adsetId) {
-      return NextResponse.json({ success: false, error: "Missing Ad Set ID" }, { status: 400 });
+    if (!safeAdsetId) {
+      return NextResponse.json({ success: false, error: "Missing or invalid Ad Set ID" }, { status: 400 });
     }
 
     // ហៅ Facebook Graph API ដើម្បី Duplicate Ad Set
-    const res = await fetch(`https://graph.facebook.com/v18.0/${adsetId}/copies`, {
+    const res = await fetch(`https://graph.facebook.com/v18.0/${safeAdsetId}/copies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 

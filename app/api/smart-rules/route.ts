@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { notifySmartRuleZeroMsgPaused, notifySmartRuleHighCpaTriggered } from '@/lib/telegram';
 import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 interface SmartRuleConfig {
   enabled: boolean;
@@ -55,15 +56,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { 
-      access_token, 
       ad_account_id, 
       config, 
       date_preset = 'maximum' // default check lifetime or today
     } = body;
 
-    const accessToken = access_token || process.env.FB_ACCESS_TOKEN;
+    const accessToken = await getServerFbTokenForUser(user);
     if (!accessToken) {
-      return NextResponse.json({ success: false, error: "Missing Facebook Access Token" }, { status: 400 });
+      return NextResponse.json({ success: false, error: "Missing Facebook connection. Please connect Facebook first." }, { status: 401 });
     }
 
     if (!ad_account_id) {

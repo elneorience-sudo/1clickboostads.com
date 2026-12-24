@@ -838,8 +838,7 @@ export default function TradingViewAnalytics({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const fetchChartData = useCallback(async () => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("fb_user_token") : null;
-    if (!token || !selectedAdAccount) return;
+    if (!isFbConnected || !selectedAdAccount) return;
 
     setLoading(true);
     try {
@@ -854,9 +853,7 @@ export default function TradingViewAnalytics({
         params.append("until", customUntil);
       }
 
-      const res = await authFetch(`/api/insights-chart?${params.toString()}`, {
-        headers: { 'x-fb-access-token': token },
-      });
+      const res = await authFetch(`/api/insights-chart?${params.toString()}`);
       const json = await res.json();
       if (res.ok && json.success) {
         setSeries(json.series || []);
@@ -873,8 +870,6 @@ export default function TradingViewAnalytics({
   useEffect(() => {
     if (!isFbConnected || !selectedAdAccount || !isExpanded) return;
     let cancelled = false;
-    const token = typeof window !== "undefined" ? localStorage.getItem("fb_user_token") : null;
-    if (!token) return;
 
     (async () => {
       try {
@@ -889,9 +884,7 @@ export default function TradingViewAnalytics({
           params.append("until", customUntil);
         }
 
-        const res = await authFetch(`/api/insights-chart?${params.toString()}`, {
-          headers: { 'x-fb-access-token': token },
-        });
+        const res = await authFetch(`/api/insights-chart?${params.toString()}`);
         const json = await res.json();
         if (!cancelled && res.ok && json.success) {
           setSeries(json.series || []);

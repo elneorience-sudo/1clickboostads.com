@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, sanitizeAdAccountId, sanitizeFbId } from '@/lib/auth-guard';
+import { decryptToken } from '@/lib/crypto';
+import { getServerFbTokenForUser, getServerPageToken } from '@/lib/fb-server';
 
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireAuthUser(req);
@@ -18,30 +20,35 @@ export async function POST(req: Request) {
       adAutoResponse,
     } = body;
 
-    const cleanAdAccountNum = String(adAccountId || "").replace(/^act_/, "").trim();
-    const cleanPageId = String(pageId || "").trim();
+    const safeAdAccountId = sanitizeAdAccountId(adAccountId);
+    const cleanPageId = sanitizeFbId(pageId);
 
-    if (!cleanAdAccountNum || !cleanPageId) {
+    if (!safeAdAccountId || !cleanPageId) {
       return NextResponse.json(
         {
           success: false,
-          error: "Missing real Ad Account ID or Page ID. Please select both before saving.",
+          error: "Missing or invalid Ad Account ID or Page ID. Please select both before saving.",
         },
         { status: 400 }
       );
     }
+    const cleanAdAccountNum = safeAdAccountId.replace(/^act_/, "");
 
-    // 1. ទាញយក Page Token ពី Database តាម pageId (ឬ fallback ពី request/env)
+    // 1. ទាញយក Page Token ពី Database របស់ម្ចាស់ Session ផ្ទាល់ (ការពារ Cross-Tenant Token Abuse)
     const { data: accountData } = await supabaseAdmin
       .from('facebook_accounts')
       .select('access_token')
+      .eq('user_id', user.id)
       .eq('page_id', cleanPageId)
       .maybeSingle();
 
-    const ACCESS_TOKEN =
-      accountData?.access_token ||
-      (typeof pageAccessToken === "string" && pageAccessToken.trim() ? pageAccessToken.trim() : "") ||
-      process.env.FACEBOOK_ACCESS_TOKEN;
+    const decryptedDbToken = accountData?.access_token ? decryptToken(accountData.access_token) : "";
+    const userFbToken = await getServerFbTokenForUser(user);
+    const serverPageToken =
+      userFbToken && cleanPageId
+        ? await getServerPageToken(user.id, userFbToken, cleanPageId)
+        : null;
+    const ACCESS_TOKEN = decryptedDbToken || serverPageToken || userFbToken || undefined;
 
     if (!ACCESS_TOKEN) {
       return NextResponse.json(

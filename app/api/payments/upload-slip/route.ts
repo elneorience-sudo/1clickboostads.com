@@ -1,8 +1,14 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { notifyNewSlipUploaded, sendTelegramMessage } from '@/lib/telegram';
-import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, escapeHtml } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import {
+  validateImageMagicBytes,
+  toSlipStorageRef,
+  signSlipUrl,
+} from '@/lib/storage-security';
 import {
   computeSlipSha256,
   extractSlipWithGemini,
@@ -60,7 +66,7 @@ async function handleDuplicateReject(params: {
     }
 
     await sendTelegramMessage(
-      `🚫 <b>[AUTO-REJECTED] Slip ចាស់ / ស្ទួន!</b>\n━━━━━━━━━━━━━━━━━━━━━\n📧 <b>Email:</b> ${email}\n💰 <b>គម្រោង:</b> $${amount} (${planName})\n${duplicate.trxId ? `🔖 <b>Trx ID:</b> <code>${duplicate.trxId}</code>\n` : ''}🔎 <b>ប្រភពចាប់បាន:</b> ${duplicate.source}\n📝 <b>មូលហេតុ:</b> ${duplicate.reason}`
+      `🚫 <b>[AUTO-REJECTED] Slip ចាស់ / ស្ទួន!</b>\n━━━━━━━━━━━━━━━━━━━━━\n📧 <b>Email:</b> ${escapeHtml(email)}\n💰 <b>គម្រោង:</b> $${escapeHtml(amount)} (${escapeHtml(planName)})\n${duplicate.trxId ? `🔖 <b>Trx ID:</b> <code>${escapeHtml(duplicate.trxId)}</code>\n` : ''}🔎 <b>ប្រភពចាប់បាន:</b> ${escapeHtml(duplicate.source)}\n📝 <b>មូលហេតុ:</b> ${escapeHtml(duplicate.reason)}`
     ).catch(() => {});
   } catch (logErr: any) {
     console.warn('Duplicate reject log warning:', logErr?.message);
@@ -107,11 +113,13 @@ export async function POST(req: Request) {
     const planName = String(formData.get('planName') || 'កញ្ចប់ស្តង់ដារ (Starter)').slice(0, 100);
     const phone = String(formData.get('phone') || '').slice(0, 30);
 
-    let publicUrl = '';
+    let storedSlipRef = '';
+    let clientDisplayUrl = '';
+    let telegramSlipUrl = '';
     let slipData: SlipExtractionResult | null = null;
     let imageHash: string | null = null;
 
-    // ១. Upload Slip ទៅកាន់ Supabase Storage (ពិនិត្យប្រភេទ និងទំហំឯកសារជាមុន)
+    // ១. Upload Slip ទៅកាន់ Supabase Storage (ពិនិត្យប្រភេទ, Magic Bytes និងទំហំឯកសារជាមុន)
     if (file && file.size > 0) {
       if (file.size > MAX_SLIP_BYTES) {
         return NextResponse.json({ success: false, error: 'រូបភាព Slip ធំពេក (អតិបរមា 10MB)' }, { status: 400 });
@@ -122,10 +130,19 @@ export async function POST(req: Request) {
 
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
-      const mimeType = file.type || 'image/png';
-      const rawExt = (file.name.split('.').pop() || 'png').toLowerCase();
-      const fileExt = ALLOWED_SLIP_EXT.has(rawExt) ? rawExt : 'png';
-      const cleanFileName = `slip_${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
+
+      // 🔒 ពិនិត្យ Magic Bytes ពិតប្រាកដនៃរូបភាព (ការពារឯកសារ HTML/SVG/Script បន្លំជា .png/.jpg)
+      const imgCheck = validateImageMagicBytes(buffer);
+      if (!imgCheck.valid || !imgCheck.ext || !imgCheck.mime) {
+        return NextResponse.json(
+          { success: false, error: 'ឯកសារមិនមែនជារូបភាពត្រឹមត្រូវទេ (PNG/JPG/WEBP/GIF)!' },
+          { status: 400 }
+        );
+      }
+
+      const mimeType = imgCheck.mime;
+      const fileExt = imgCheck.ext;
+      const cleanFileName = `slip_${Date.now()}_${crypto.randomBytes(12).toString('hex')}.${fileExt}`;
 
       // ១.០ គណនា SHA-256 នៃរូបភាព ហើយ Reject ភ្លាមៗបើជា Slip ចាស់ដដែល (ទោះ AI Busy ក៏ចាប់បាន 100%)
       imageHash = computeSlipSha256(buffer);
@@ -160,28 +177,32 @@ export async function POST(req: Request) {
       try {
         const { data: buckets } = await supabaseAdmin.storage.listBuckets();
         if (!buckets?.some(b => b.name === 'slips')) {
-          await supabaseAdmin.storage.createBucket('slips', { public: true });
+          // 🔒 បង្កើត Bucket slips ជា Private ការពាររូបភាពវិក្កយបត្រធនាគារអតិថិជន
+          await supabaseAdmin.storage.createBucket('slips', { public: false });
         }
 
         const { error: uploadError } = await supabaseAdmin.storage
           .from('slips')
           .upload(cleanFileName, buffer, {
-            contentType: file.type || 'image/png',
-            upsert: true
+            contentType: mimeType,
+            upsert: false
           });
 
         if (!uploadError) {
-          const { data: urlData } = supabaseAdmin.storage
-            .from('slips')
-            .getPublicUrl(cleanFileName);
-          publicUrl = urlData.publicUrl;
+          storedSlipRef = toSlipStorageRef(cleanFileName);
+          clientDisplayUrl = (await signSlipUrl(storedSlipRef, 3600)) || '';
+          telegramSlipUrl = (await signSlipUrl(storedSlipRef, 7 * 24 * 3600)) || '';
         } else {
           console.warn("Storage upload warning, fallback to base64:", uploadError.message);
-          publicUrl = `data:${file.type || 'image/png'};base64,${buffer.toString('base64')}`;
+          storedSlipRef = `data:${mimeType};base64,${buffer.toString('base64')}`;
+          clientDisplayUrl = storedSlipRef;
+          telegramSlipUrl = '';
         }
       } catch (storageErr: any) {
         console.warn("Storage exception, fallback to base64:", storageErr.message);
-        publicUrl = `data:${file.type || 'image/png'};base64,${buffer.toString('base64')}`;
+        storedSlipRef = `data:${mimeType};base64,${buffer.toString('base64')}`;
+        clientDisplayUrl = storedSlipRef;
+        telegramSlipUrl = '';
       }
     }
 
@@ -198,7 +219,7 @@ export async function POST(req: Request) {
       date: new Date().toISOString(),
       amount: amount,
       method: file ? 'BANK_SLIP' : 'KHQR_INSTANT',
-      slip_url: publicUrl || undefined,
+      slip_url: storedSlipRef || undefined,
       package: planName,
       status: 'pending', // ⏳ ដាក់ជា pending ដើម្បីឱ្យ AI ផ្ទៀងផ្ទាត់ ឬ Admin Approve
       reference: `SLIP-${Date.now().toString().slice(-8)}`,
@@ -223,7 +244,7 @@ export async function POST(req: Request) {
         .from('customer_subscriptions')
         .update({
           slip_status: 'pending', // 👈 លោតទៅ Admin CRM ជា Pending Slip
-          slip_url: publicUrl || existingClient.slip_url || null,
+          slip_url: storedSlipRef || existingClient.slip_url || null,
           amount: amount,
           package_name: planName,
           payment_history: updatedHistory
@@ -245,7 +266,7 @@ export async function POST(req: Request) {
           amount: amount,
           status: 'pending',
           slip_status: 'pending', // 👈 លោតទៅ Admin CRM
-          slip_url: publicUrl || null,
+          slip_url: storedSlipRef || null,
           start_date: today.toISOString(),
           expiry_date: expiryDate.toISOString(),
           payment_history: updatedHistory,
@@ -266,7 +287,7 @@ export async function POST(req: Request) {
         autoApproved: true,
         trxId: matchResult.trxId,
         message: `🎉 ប្រព័ន្ធបានផ្ទៀងផ្ទាត់ការបង់ប្រាក់របស់អ្នកដោយជោគជ័យ (Trx: ${matchResult.trxId}) និងបានបើកសិទ្ធិប្រើប្រាស់ជូនអ្នកភ្លាមៗ!`,
-        slipUrl: publicUrl,
+        slipUrl: clientDisplayUrl,
       });
     }
 
@@ -291,7 +312,7 @@ export async function POST(req: Request) {
       phone: phone || existingClient?.phone || 'N/A',
       amount: amount,
       packagePlan: planName,
-      slipUrl: publicUrl || undefined,
+      slipUrl: telegramSlipUrl || undefined,
       reason: matchResult.reason,
       ocrSummary,
       subscriptionId,
@@ -302,7 +323,7 @@ export async function POST(req: Request) {
       success: true,
       autoApproved: false,
       message: `🎉 បានបញ្ជូន Slip ផ្ទេរប្រាក់រួចរាល់! ប្រព័ន្ធកំពុងផ្ទៀងផ្ទាត់ការទូទាត់ប្រាក់របស់អ្នក ឬសូមរង់ចាំ Admin ពិនិត្យបន្តិច។`,
-      slipUrl: publicUrl
+      slipUrl: clientDisplayUrl
     });
 
   } catch (err: any) {

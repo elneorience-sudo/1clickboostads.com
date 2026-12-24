@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { translateFBError } from '@/lib/fb-errors';
-import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, isAdminEmail, sanitizeAdAccountId } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 
 export async function POST(request: Request) {
@@ -26,14 +27,13 @@ export async function POST(request: Request) {
       access_token, adAccountId 
     } = body;
 
-    const accessToken = access_token || process.env.FACEBOOK_ACCESS_TOKEN;
-    const rawAdAccountId = adAccountId || process.env.FACEBOOK_AD_ACCOUNT_ID; 
+    const accessToken = await getServerFbTokenForUser(user);
+    const rawAdAccountId = adAccountId || (isAdminEmail(user.email) ? process.env.FACEBOOK_AD_ACCOUNT_ID : undefined);
+    const targetAdAccountId = sanitizeAdAccountId(rawAdAccountId);
 
-    if (!accessToken || !rawAdAccountId) {
-      throw new Error("ប្រព័ន្ធមិនមាននាក្តោប Token ឬ Ad Account ID ទេ។ សូម Login ជាមុនសិន។");
+    if (!accessToken || !targetAdAccountId) {
+      throw new Error("ប្រព័ន្ធមិនមាន Token ឬ Ad Account ID ត្រឹមត្រូវទេ។ សូម Connect Facebook ជាមុនសិន។");
     }
-
-    const targetAdAccountId = rawAdAccountId.startsWith('act_') ? rawAdAccountId : `act_${rawAdAccountId}`;
 
     // ==========================================
     // ជំហានទី ១៖ បង្កើត Campaign (កំណត់ជា ACTIVE ឱ្យដំណើរការភ្លាមៗ)
@@ -342,12 +342,12 @@ export async function POST(request: Request) {
                  const form = new FormData();
                  form.append('access_token', accessToken);
                  form.append('filename', new Blob([imgBuf], { type: 'image/jpeg' }), `post_img_${idx}.jpg`);
-                 const uploadRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adimages`, {
+                 const uploadRes: Response = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adimages`, {
                    method: 'POST',
                    body: form
                  });
-                 const uploadJson = await uploadRes.json();
-                 const imagesMap = uploadJson?.images;
+                 const uploadJson: any = await uploadRes.json();
+                 const imagesMap: Record<string, any> | undefined = uploadJson?.images;
                  if (imagesMap && typeof imagesMap === 'object') {
                    const firstKey = Object.keys(imagesMap)[0];
                    if (firstKey && imagesMap[firstKey]?.hash) {

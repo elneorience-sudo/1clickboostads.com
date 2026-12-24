@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { translateFBError } from '@/lib/fb-errors';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, isAdminEmail, sanitizeAdAccountId, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 // 🌟 មុខងារបកប្រែ Error របស់ Facebook មកជាភាសាខ្មែរឱ្យងាយយល់
 
 export async function POST(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const body = await request.json();
@@ -23,17 +24,17 @@ export async function POST(request: Request) {
       adAccountId          // Ad Account ID
     } = body;
 
-    const accessToken = access_token || process.env.FACEBOOK_ACCESS_TOKEN;
-    const rawAdAccountId = adAccountId || process.env.FACEBOOK_AD_ACCOUNT_ID;
+    const accessToken = await getServerFbTokenForUser(user);
+    const rawAdAccountId = adAccountId || (isAdminEmail(user.email) ? process.env.FACEBOOK_AD_ACCOUNT_ID : undefined);
+    const targetAdAccountId = sanitizeAdAccountId(rawAdAccountId);
+    const safeOriginalAdSetId = sanitizeFbId(originalAdSetId);
 
-    if (!accessToken || !rawAdAccountId || !campaignId || !originalAdSetId) {
+    if (!accessToken || !targetAdAccountId || !campaignId || !safeOriginalAdSetId) {
       throw new Error("ប្រព័ន្ធខ្វះព័ត៌មានសំខាន់ៗ (Token, Ad Account ID, Campaign ID ឬ AdSet ID)។");
     }
 
-    const targetAdAccountId = rawAdAccountId.startsWith('act_') ? rawAdAccountId : `act_${rawAdAccountId}`;
-
     // ជំហានទី ១៖ ទាញយកទិន្នន័យពី Ad Set ដើមមកធ្វើជាមូលដ្ឋាន
-    const originalAdSetRes = await fetch(`https://graph.facebook.com/v18.0/${originalAdSetId}?fields=name,optimization_goal,billing_event,bid_strategy,daily_budget,lifetime_budget,targeting&access_token=${accessToken}`);
+    const originalAdSetRes = await fetch(`https://graph.facebook.com/v18.0/${safeOriginalAdSetId}?fields=name,optimization_goal,billing_event,bid_strategy,daily_budget,lifetime_budget,targeting&access_token=${encodeURIComponent(accessToken)}`);
     const originalAdSetData = await originalAdSetRes.json();
 
     if (originalAdSetData.error) {

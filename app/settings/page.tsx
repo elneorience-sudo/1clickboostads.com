@@ -50,39 +50,44 @@ export default function SettingsPage() {
       }
 
       if (tokenHash && typeParam === "recovery") {
-        supabase.auth
-          .verifyOtp({ token_hash: tokenHash, type: "recovery" })
-          .then(({ error }) => {
-            if (error && isMounted) {
+        fetch('/api/auth/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ token_hash: tokenHash, type: 'recovery' }),
+        })
+          .then((r) => {
+            if (!r.ok && isMounted) {
               setMsg({
                 text: "❌ លិង្កប្ដូរលេខសម្ងាត់មិនត្រឹមត្រូវ ឬបានផុតកំណត់ហើយ! សូមស្នើសុំលិង្កថ្មីម្ដងទៀត។",
                 type: "error",
               });
             }
-          });
+          })
+          .catch(() => {});
       } else if (codeParam) {
-        supabase.auth.exchangeCodeForSession(codeParam).catch(() => {});
+        fetch('/api/auth/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ code: codeParam }),
+        }).catch(() => {});
+      } else {
+        supabase.auth.getUser().then(({ data: { user } }) => {
+          if (!isMounted || user) return;
+          const hasRecoveryInUrl =
+            window.location.hash.includes("type=recovery") ||
+            window.location.search.includes("type=recovery") ||
+            sessionStorage.getItem("sb_recovery_mode") === "1";
+          if (!hasRecoveryInUrl) {
+            router.push("/login");
+          }
+        });
       }
     }
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      if (!isMounted) return;
-      if (event === "PASSWORD_RECOVERY") {
-        setIsRecoveryFlow(true);
-      } else if (!s && event === "INITIAL_SESSION") {
-        const hasRecoveryInUrl =
-          typeof window !== "undefined" &&
-          (window.location.hash.includes("type=recovery") ||
-            window.location.search.includes("type=recovery"));
-        if (!hasRecoveryInUrl) {
-          router.push("/login");
-        }
-      }
-    });
-
     return () => {
       isMounted = false;
-      subscription.unsubscribe();
     };
   }, [router]);
 

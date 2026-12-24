@@ -1,40 +1,32 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, isAdminEmail, sanitizeAdAccountId, sanitizeDatePreset, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
-// 🌟 Helper function សម្រាប់ទាញយក Token (គាំទ្រទាំង Query Parameters និង Request Body)
-function getAccessToken(request: Request, body?: any) {
-  const { searchParams } = new URL(request.url);
-  const clientToken =
-    request.headers.get('x-fb-access-token') ||
-    searchParams.get('access_token') ||
-    body?.access_token;
-  return clientToken || process.env.FACEBOOK_ACCESS_TOKEN;
+// 🌟 Helper function សម្រាប់ទាញយក Token ពី Server DB តែប៉ុណ្ណោះ
+async function getAccessToken(user: any) {
+  return getServerFbTokenForUser(user);
 }
 
 export async function GET(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
-    const accessToken = getAccessToken(request);
-    const defaultAdAccountId = process.env.FACEBOOK_AD_ACCOUNT_ID;
+    const accessToken = await getAccessToken(user);
+    const defaultAdAccountId = isAdminEmail(user.email) ? process.env.FACEBOOK_AD_ACCOUNT_ID : undefined;
 
     const { searchParams } = new URL(request.url);
     const queryAdAccountId = searchParams.get('adAccountId');
-    let datePreset = searchParams.get('datePreset') || 'maximum';
+    const datePreset = sanitizeDatePreset(searchParams.get('datePreset'));
 
-    if (datePreset.toLowerCase() === 'lifetime' || datePreset.toLowerCase() === 'maximum') {
-      datePreset = 'maximum';
-    }
-
-    const targetAdAccountId = queryAdAccountId ? `act_${queryAdAccountId.replace('act_', '')}` : defaultAdAccountId;
+    const targetAdAccountId = sanitizeAdAccountId(queryAdAccountId || defaultAdAccountId);
 
     if (!accessToken || !targetAdAccountId) {
-      throw new Error("Missing Token or Ad Account ID");
+      throw new Error("Missing or invalid Token or Ad Account ID");
     }
 
     // 🌟 ទាញយក Campaigns ព្រមទាំង Ads និង Ad Sets ខាងក្នុង មកជាមួយ (ដើម្បីគណនា Total Daily Budget សម្រាប់ Active Campaigns/AdSets)
-    const endpoint = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,name,status,effective_status,daily_budget,lifetime_budget,objective,start_time,stop_time,ads{id,name,status,effective_status,issues_info},adsets{id,status,effective_status,daily_budget,lifetime_budget},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${accessToken}`;
+    const endpoint = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,name,status,effective_status,daily_budget,lifetime_budget,objective,start_time,stop_time,ads{id,name,status,effective_status,issues_info},adsets{id,status,effective_status,daily_budget,lifetime_budget},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
 
     const response = await fetch(endpoint, { cache: 'no-store' });
     const data = await response.json();
@@ -86,19 +78,20 @@ export async function GET(request: Request) {
 
 // 🌟 មុខងារ POST វៃឆ្លាត៖ គាំទ្រទាំង CBO និង ABO
 export async function POST(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const body = await request.json();
     const { campaignId, adsetId, budget, stopTime, name } = body;
-    const accessToken = getAccessToken(request, body);
+    const accessToken = await getAccessToken(user);
+    const safeCampaignId = sanitizeFbId(campaignId);
 
-    if (!campaignId) {
-      throw new Error("Missing Campaign ID");
+    if (!safeCampaignId || !accessToken) {
+      throw new Error("Missing or invalid Campaign ID or Token");
     }
 
-    const campInfoRes = await fetch(`https://graph.facebook.com/v18.0/${campaignId}?fields=daily_budget,lifetime_budget&access_token=${accessToken}`);
+    const campInfoRes = await fetch(`https://graph.facebook.com/v18.0/${safeCampaignId}?fields=daily_budget,lifetime_budget&access_token=${encodeURIComponent(accessToken)}`);
     const campInfo = await campInfoRes.json();
 
     let isCBO = false;
@@ -200,17 +193,18 @@ export async function POST(request: Request) {
 
 // មុខងារសម្រាប់ Update Status (On/Off) Campaign
 export async function PUT(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const body = await request.json();
     const { id, status } = body;
-    const accessToken = getAccessToken(request, body);
+    const accessToken = await getAccessToken(user);
+    const safeId = sanitizeFbId(id);
 
-    if (!id || !status) throw new Error("Missing Campaign ID or Status");
+    if (!safeId || !status || !accessToken) throw new Error("Missing or invalid Campaign ID, Status, or Token");
 
-    const response = await fetch(`https://graph.facebook.com/v18.0/${id}`, {
+    const response = await fetch(`https://graph.facebook.com/v18.0/${safeId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: status, access_token: accessToken }),
@@ -227,17 +221,17 @@ export async function PUT(request: Request) {
 
 // មុខងារសម្រាប់លុប Campaign
 export async function DELETE(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
-    const accessToken = getAccessToken(request);
+    const accessToken = await getAccessToken(user);
     const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
+    const safeId = sanitizeFbId(searchParams.get('id'));
 
-    if (!id) throw new Error("Missing Campaign ID");
+    if (!safeId || !accessToken) throw new Error("Missing or invalid Campaign ID or Token");
 
-    const response = await fetch(`https://graph.facebook.com/v18.0/${id}`, {
+    const response = await fetch(`https://graph.facebook.com/v18.0/${safeId}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ access_token: accessToken }),

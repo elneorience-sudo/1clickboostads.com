@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
 import { requireAuthUser } from '@/lib/auth-guard';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
-    const { postUrl, access_token } = await request.json();
+    const { postUrl } = await request.json();
+    const access_token = await getServerFbTokenForUser(user);
 
     if (!postUrl) {
       return NextResponse.json({ success: false, error: "Missing postUrl" }, { status: 400 });

@@ -26,14 +26,14 @@ export async function POST(request: Request) {
     const appMeta = (user.app_metadata || {}) as Record<string, any>;
     const resetExpiresAt = Number(appMeta.pw_reset_expires_at || 0);
 
-    // ពិនិត្យសុពលភាពលិង្ក ១៥ នាទី (បើមានកត់ត្រាពេលស្នើសុំតាម Forgot Password)
-    if (resetExpiresAt > 0 && Date.now() > resetExpiresAt) {
+    // 🔒 បង្ខំឱ្យមានសុពលភាពលិង្ក Reset ១៥ នាទីពិតប្រាកដ (ការពារ User Session ធម្មតា Bypass លេខសម្ងាត់ចាស់)
+    if (resetExpiresAt <= 0 || Date.now() > resetExpiresAt) {
       return NextResponse.json(
         {
           success: false,
           expired: true,
           error:
-            'លិង្កប្ដូរលេខសម្ងាត់នេះបានផុតកំណត់សុពលភាពហើយ (សុពលភាព ១៥ នាទី)! សូមត្រឡប់ទៅទំព័រ Login រួចចុច "ភ្លេចលេខសម្ងាត់?" ដើម្បីស្នើសុំលិង្កថ្មី។',
+            'លិង្កប្ដូរលេខសម្ងាត់នេះមិនត្រឹមត្រូវ ឬបានផុតកំណត់សុពលភាពហើយ (សុពលភាព ១៥ នាទី)! សូមត្រឡប់ទៅទំព័រ Login រួចចុច "ភ្លេចលេខសម្ងាត់?" ដើម្បីស្នើសុំលិង្កថ្មី។',
         },
         { status: 410 }
       );
@@ -52,7 +52,8 @@ export async function POST(request: Request) {
 
     const userMeta = (user.user_metadata || {}) as Record<string, any>;
     const bodyChatId = typeof body.telegramChatId === 'string' ? body.telegramChatId.trim() : '';
-    const targetChatId = String(userMeta.telegram_chat_id || bodyChatId || '').trim();
+    const validBodyChatId = /^-?[0-9]{5,20}$/.test(bodyChatId) ? bodyChatId : '';
+    const targetChatId = String(userMeta.telegram_chat_id || validBodyChatId || '').trim();
 
     const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
       password: newPassword,
@@ -70,6 +71,12 @@ export async function POST(request: Request) {
 
     if (updateError) {
       throw updateError;
+    }
+
+    // 🔒 បិទ Session ចាស់ៗលើឧបករណ៍ផ្សេងទាំងអស់បន្ទាប់ពី Reset លេខសម្ងាត់
+    const bearer = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
+    if (bearer) {
+      await supabaseAdmin.auth.admin.signOut(bearer, 'others').catch(() => {});
     }
 
     // ផ្ញើសារ Alert តាម Telegram ភ្លាមៗប្រសិនបើអតិថិជនមានភ្ជាប់ Telegram

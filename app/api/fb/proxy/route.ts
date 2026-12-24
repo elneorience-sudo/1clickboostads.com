@@ -1,0 +1,102 @@
+import { NextResponse } from 'next/server';
+import { requireAuthUser, sanitizeFbId, getClientIp } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import {
+  getServerFbTokenForUser,
+  getServerPageToken,
+  stripTokensDeep,
+} from '@/lib/fb-server';
+
+const ALLOWED_METHODS = new Set(['GET', 'POST', 'DELETE']);
+const ALLOWED_PATH_RE = /^(?:me|act_[0-9]+|[0-9_]+)(?:\/[a-zA-Z0-9_]+)*$/;
+const BLOCKED_PATH_SEGMENTS = new Set(['oauth', 'debug_token', 'permissions', 'app']);
+
+export async function POST(request: Request) {
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(request);
+  if (!(await checkRateLimitDistributed(`fb-proxy:${user.id}:${ip}`, 120, 60 * 1000))) {
+    return NextResponse.json(
+      { error: { message: 'Too many Facebook API requests. Please wait a moment.' } },
+      { status: 429 }
+    );
+  }
+
+  try {
+    const payload = await request.json();
+    const rawPath = String(payload?.path || '').trim().replace(/^\/+/, '');
+    const method = String(payload?.method || 'GET').toUpperCase();
+    const query = (payload?.query && typeof payload.query === 'object') ? payload.query : {};
+    const body = (payload?.body && typeof payload.body === 'object') ? payload.body : undefined;
+    const pageTokenFor = payload?.pageTokenFor ? sanitizeFbId(payload.pageTokenFor) : null;
+
+    if (!ALLOWED_METHODS.has(method)) {
+      return NextResponse.json({ error: { message: 'Method not allowed' } }, { status: 405 });
+    }
+
+    if (
+      !rawPath ||
+      rawPath.includes('..') ||
+      rawPath.includes('?') ||
+      rawPath.includes('#') ||
+      !ALLOWED_PATH_RE.test(rawPath)
+    ) {
+      return NextResponse.json({ error: { message: 'Invalid Facebook Graph API path' } }, { status: 400 });
+    }
+
+    const firstSegment = rawPath.split('/')[0].toLowerCase();
+    const anyBlocked = rawPath
+      .split('/')
+      .some((seg) => BLOCKED_PATH_SEGMENTS.has(seg.toLowerCase()));
+    if (anyBlocked || firstSegment === 'oauth') {
+      return NextResponse.json({ error: { message: 'Disallowed Graph API endpoint' } }, { status: 403 });
+    }
+
+    const userToken = await getServerFbTokenForUser(user);
+    if (!userToken) {
+      return NextResponse.json(
+        { error: { message: 'Facebook account not connected. Please connect Facebook first.', code: 190 } },
+        { status: 401 }
+      );
+    }
+
+    let effectiveToken = userToken;
+    if (pageTokenFor) {
+      const pageTok = await getServerPageToken(user.id, userToken, pageTokenFor);
+      if (pageTok) {
+        effectiveToken = pageTok;
+      }
+    }
+
+    const url = new URL(`https://graph.facebook.com/v18.0/${rawPath}`);
+    for (const [k, v] of Object.entries(query)) {
+      if (k === 'access_token' || v === undefined || v === null) continue;
+      url.searchParams.set(k, String(v));
+    }
+
+    let fbRes: Response;
+    if (method === 'GET') {
+      url.searchParams.set('access_token', effectiveToken);
+      fbRes = await fetch(url.toString(), { method: 'GET', cache: 'no-store' });
+    } else {
+      const cleanBody: Record<string, any> = { ...(body || {}) };
+      delete cleanBody.access_token;
+      cleanBody.access_token = effectiveToken;
+      fbRes = await fetch(url.toString(), {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cleanBody),
+        cache: 'no-store',
+      });
+    }
+
+    const data = await fbRes.json().catch(() => ({}));
+    // 🔒 លុប access_token ទាំងអស់ចេញពី JSON Response មុននឹងបញ្ជូនទៅ Browser
+    const sanitized = stripTokensDeep(data);
+    return NextResponse.json(sanitized, { status: fbRes.status });
+  } catch (err: any) {
+    console.error('FB Proxy Error:', err?.message);
+    return NextResponse.json({ error: { message: err?.message || 'Facebook proxy failed' } }, { status: 500 });
+  }
+}

@@ -1,25 +1,27 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const body = await request.json();
-    const { campaignId, access_token } = body;
+    const { campaignId } = body;
+    const safeCampaignId = sanitizeFbId(campaignId);
 
-    const clientToken = access_token || process.env.FACEBOOK_ACCESS_TOKEN;
+    const clientToken = await getServerFbTokenForUser(user);
     if (!clientToken) {
       return NextResponse.json({ success: false, error: "🔒 រកមិនឃើញ Access Token ទេ!" }, { status: 401 });
     }
 
-    if (!campaignId) {
-      return NextResponse.json({ success: false, error: "Missing Campaign ID" }, { status: 400 });
+    if (!safeCampaignId) {
+      return NextResponse.json({ success: false, error: "Missing or invalid Campaign ID" }, { status: 400 });
     }
 
     // 🌟 កែសម្រួល៖ ផ្ញើតែ access_token ទៅកាន់ Facebook API ដោយមិនបាច់ភ្ជាប់ status_option toISO ដើម្បីការពារ Invalid parameter
-    const res = await fetch(`https://graph.facebook.com/v18.0/${campaignId}/copies`, {
+    const res = await fetch(`https://graph.facebook.com/v18.0/${safeCampaignId}/copies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 

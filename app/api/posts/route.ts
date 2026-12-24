@@ -1,24 +1,27 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, sanitizeFbId } from '@/lib/auth-guard';
+import { getServerFbTokenForUser, getServerPageToken } from '@/lib/fb-server';
 
 export async function POST(request: Request) {
-  const { errorResponse } = await requireAuthUser(request);
-  if (errorResponse) return errorResponse;
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) return errorResponse;
 
   try {
     const contentType = request.headers.get("content-type") || "";
+    const serverUserToken = await getServerFbTokenForUser(user);
 
     // 🌟 ករណីទី១៖ បើ Frontend ផ្ញើមកជា JSON (សម្រាប់ទាញយក Posts មកបង្ហាញក្នុង Table)
     if (contentType.includes("application/json")) {
       const body = await request.json();
-      const { pageId, pageToken, access_token, after } = body;
+      const { pageId, after } = body;
+      const safePageId = sanitizeFbId(pageId);
       const cleanAfter = typeof after === 'string' && after.trim() ? after.trim() : '';
       
-      const cleanPageToken = (pageToken || '').replace(/['"]+/g, '').trim();
-      const cleanUserToken = (access_token || process.env.FACEBOOK_ACCESS_TOKEN || '').replace(/['"]+/g, '').trim();
+      const cleanUserToken = (serverUserToken || '').trim();
+      const cleanPageToken = (safePageId && cleanUserToken ? await getServerPageToken(user.id, cleanUserToken, safePageId) : '') || '';
       const token = cleanPageToken || cleanUserToken;
 
-      if (!pageId || !token) {
+      if (!safePageId || !token) {
         return NextResponse.json({ success: false, error: "ខ្វះ Page ID ឬ Token" }, { status: 400 });
       }
 
@@ -26,7 +29,7 @@ export async function POST(request: Request) {
       let validPageToken = token;
       const lookupToken = cleanUserToken || token;
       try {
-        const pageRes = await fetch(`https://graph.facebook.com/v18.0/${pageId}?fields=access_token&access_token=${lookupToken}`, { cache: 'no-store' });
+        const pageRes = await fetch(`https://graph.facebook.com/v18.0/${safePageId}?fields=access_token&access_token=${encodeURIComponent(lookupToken)}`, { cache: 'no-store' });
         const pageData = await pageRes.json();
         if (pageData.access_token) {
           validPageToken = pageData.access_token;
@@ -41,14 +44,14 @@ export async function POST(request: Request) {
       const afterParam = cleanAfter ? `&after=${encodeURIComponent(cleanAfter)}` : "";
 
       let res = await fetch(
-        `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsBase}&limit=50${afterParam}&access_token=${validPageToken}`,
+        `https://graph.facebook.com/v18.0/${safePageId}/posts?fields=${fieldsBase}&limit=50${afterParam}&access_token=${encodeURIComponent(validPageToken)}`,
         { cache: 'no-store' }
       );
       let data = await res.json();
 
       if (data.error) {
         res = await fetch(
-          `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsLight}&limit=25${afterParam}&access_token=${validPageToken}`,
+          `https://graph.facebook.com/v18.0/${safePageId}/posts?fields=${fieldsLight}&limit=25${afterParam}&access_token=${encodeURIComponent(validPageToken)}`,
           { cache: 'no-store' }
         );
         data = await res.json();
@@ -56,7 +59,7 @@ export async function POST(request: Request) {
 
       if (data.error && alternateToken) {
         res = await fetch(
-          `https://graph.facebook.com/v18.0/${pageId}/posts?fields=${fieldsBase}&limit=25${afterParam}&access_token=${alternateToken}`,
+          `https://graph.facebook.com/v18.0/${safePageId}/posts?fields=${fieldsBase}&limit=25${afterParam}&access_token=${encodeURIComponent(alternateToken)}`,
           { cache: 'no-store' }
         );
         data = await res.json();
@@ -176,15 +179,19 @@ export async function POST(request: Request) {
 
     // 🌟 ករណីទី២៖ បើ Frontend ផ្ញើមកជា FormData (សម្រាប់បង្កើត Post ថ្មី)
     const formData = await request.formData();
-    const pageId = formData.get("pageId") as string;
-    const pageToken = formData.get("pageToken") as string;
+    const rawPageId = formData.get("pageId") as string;
+    const safeFormPageId = sanitizeFbId(rawPageId);
+    const pageToken = (safeFormPageId && serverUserToken
+      ? await getServerPageToken(user.id, serverUserToken, safeFormPageId)
+      : null) || serverUserToken || '';
     const message = formData.get("message") as string || "";
     const file = formData.get("file") as File | null;
     const imageUrl = formData.get("imageUrl") as string | null;
 
-    if (!pageId || !pageToken) {
-      return NextResponse.json({ success: false, error: "Missing pageId or pageToken" }, { status: 400 });
+    if (!safeFormPageId || !pageToken) {
+      return NextResponse.json({ success: false, error: "Missing pageId or Facebook connection" }, { status: 400 });
     }
+    const pageId = safeFormPageId;
 
     let url = `https://graph.facebook.com/v18.0/${pageId}/feed`;
     let fbFormData = new FormData();
