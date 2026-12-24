@@ -7,12 +7,14 @@ interface PasswordStrengthMeterProps {
   password: string;
   currentPassword?: string;
   theme?: 'light' | 'dark';
+  lang?: 'kh' | 'en';
 }
 
 export default function PasswordStrengthMeter({
   password,
   currentPassword,
   theme = 'light',
+  lang = 'kh',
 }: PasswordStrengthMeterProps) {
   const evalResult = evaluatePasswordStrength(password);
   if (!password) {
@@ -44,10 +46,16 @@ export default function PasswordStrengthMeter({
         <div>
           <div className="flex items-center justify-between mb-1">
             <span className={theme === 'dark' ? 'text-slate-400 font-medium' : 'text-slate-500 font-medium'}>
-              កម្រិតសុវត្ថិភាព៖
+              {lang === 'kh' ? 'កម្រិតសុវត្ថិភាព៖' : 'Password Strength:'}
             </span>
             <span className={`font-bold ${labelColor}`}>
-              {evalResult.labelKh}
+              {lang === 'kh'
+                ? evalResult.labelKh
+                : evalResult.level === 'strong'
+                  ? 'Strong'
+                  : evalResult.level === 'medium'
+                    ? 'Medium'
+                    : 'Weak'}
             </span>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
@@ -74,7 +82,7 @@ export default function PasswordStrengthMeter({
           }`}
         >
           <span>{evalResult.hasMinLength ? '✓' : '○'}</span>
-          <span>យ៉ាងតិច ៨ តួអក្សរ</span>
+          <span>{lang === 'kh' ? 'យ៉ាងតិច ៨ តួអក្សរ' : 'At least 8 characters'}</span>
         </span>
 
         <span
@@ -87,7 +95,7 @@ export default function PasswordStrengthMeter({
           }`}
         >
           <span>{evalResult.hasLetter ? '✓' : '○'}</span>
-          <span>មានតួអក្សរ (a-z)</span>
+          <span>{lang === 'kh' ? 'មានតួអក្សរ (a-z)' : 'Contains letters (a-z)'}</span>
         </span>
 
         <span
@@ -100,13 +108,15 @@ export default function PasswordStrengthMeter({
           }`}
         >
           <span>{evalResult.hasNumber ? '✓' : '○'}</span>
-          <span>មានលេខ (0-9)</span>
+          <span>{lang === 'kh' ? 'មានលេខ (0-9)' : 'Contains numbers (0-9)'}</span>
         </span>
       </div>
 
       {isSameAsCurrent && (
         <p className="text-red-500 dark:text-red-400 font-semibold">
-          ⚠️ លេខសម្ងាត់ថ្មីមិនអាចដូចគ្នានឹងលេខសម្ងាត់ចាស់បានទេ!
+          {lang === 'kh'
+            ? '⚠️ លេខសម្ងាត់ថ្មីមិនអាចដូចគ្នានឹងលេខសម្ងាត់ចាស់បានទេ!'
+            : '⚠️ New password cannot be the same as your current password!'}
         </p>
       )}
     </div>

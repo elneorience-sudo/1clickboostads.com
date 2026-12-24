@@ -694,6 +694,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               password={newPassInput}
               currentPassword={currentPassInput}
               theme={theme}
+              lang={lang}
             />
           </div>
 
