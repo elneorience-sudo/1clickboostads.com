@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase, authFetch } from '@/lib/supabase';
 import { validateNewPasswordPolicy } from '@/lib/password-policy';
 import PasswordStrengthMeter from '@/components/PasswordStrengthMeter';
+import TrustedDevicesPanel from '@/components/TrustedDevicesPanel';
 
 interface SettingsTabProps {
   theme: 'light' | 'dark';
@@ -441,6 +442,11 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           )}
         </div>
       </div>
+
+      {/* ========================================================= */}
+      {/* 🛡️ ផ្នែកទី ១.៥៖ ឧបករណ៍ដែលបានចាក់សោ (1 PC + 1 Phone) */}
+      {/* ========================================================= */}
+      <TrustedDevicesPanel theme={theme} lang={lang} showToast={showToast} />
 
       {/* ========================================================= */}
       {/* 🌟 ផ្នែកទី ២៖ ផ្លាស់ប្ដូរលេខសម្ងាត់ (Change Password) */}

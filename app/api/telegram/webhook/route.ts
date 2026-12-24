@@ -149,6 +149,151 @@ export async function POST(req: Request) {
     const messageId = message?.message_id;
     const originalText = String(message?.text || '');
 
+    // 🔐 Device Lock Transfer Approval (`dev_ok:<reqId>` / `dev_no:<reqId>`)
+    // អនុញ្ញាតឱ្យម្ចាស់គណនីផ្ទាល់ (ទោះអតិថិជនទូទៅ ឬ Admin) ជាអ្នកចុច Approve / Reject!
+    if (data.startsWith('dev_ok:') || data.startsWith('dev_no:')) {
+      const isApprove = data.startsWith('dev_ok:');
+      const reqId = data.slice(7).trim();
+      const fromUserId = fromUser?.id ? String(fromUser.id) : '';
+
+      if (!reqId) {
+        await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Invalid request' });
+        return NextResponse.json({ ok: true });
+      }
+
+      const { data: reqRow, error: reqErr } = await supabaseAdmin
+        .from('device_transfer_requests')
+        .select('*')
+        .eq('id', reqId)
+        .maybeSingle();
+
+      if (reqErr || !reqRow) {
+        await tgCall('answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: '❌ រកមិនឃើញសំណើផ្ទេរឧបករណ៍នេះទេ!',
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: true });
+      }
+
+      // 🔒 Strictly verify ONLY the owner's Telegram account can approve/reject
+      const ownerChat = String(reqRow.owner_telegram_chat_id || '').trim();
+      if (!ownerChat || (fromUserId !== ownerChat && chatId !== ownerChat)) {
+        await tgCall('answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: '⛔ មានតែម្ចាស់គណនីផ្ទាល់ប៉ុណ្ណោះដែលអាចអនុញ្ញាត ឬបដិសេធបាន!',
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: true, denied: true });
+      }
+
+      if (reqRow.status !== 'pending') {
+        await tgCall('answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: `ℹ️ សំណើនេះត្រូវបានដោះស្រាយរួចហើយ (${reqRow.status})`,
+          show_alert: true,
+        });
+        return NextResponse.json({ ok: true, alreadyHandled: true });
+      }
+
+      if (new Date(reqRow.expires_at).getTime() < Date.now()) {
+        await supabaseAdmin
+          .from('device_transfer_requests')
+          .update({ status: 'expired' })
+          .eq('id', reqId);
+        await tgCall('answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: '⏳ សំណើនេះផុតកំណត់ហើយ (10 នាទី)!',
+          show_alert: true,
+        });
+        if (chatId && messageId) {
+          await tgCall('editMessageText', {
+            chat_id: chatId,
+            message_id: messageId,
+            text: `${originalText}\n\n⏳ <b>ផុតកំណត់ (Expired)</b>`,
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: [] },
+          });
+        }
+        return NextResponse.json({ ok: true, expired: true });
+      }
+
+      const nowIso = new Date().toISOString();
+      if (isApprove) {
+        // Atomic transition: pending -> approved
+        const { data: transitioned, error: updErr } = await supabaseAdmin
+          .from('device_transfer_requests')
+          .update({ status: 'approved', decided_at: nowIso })
+          .eq('id', reqId)
+          .eq('status', 'pending')
+          .select('id')
+          .maybeSingle();
+
+        if (updErr || !transitioned) {
+          await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Already handled' });
+          return NextResponse.json({ ok: true });
+        }
+
+        // Replace the locked device slot -> old device immediately loses access on next API call!
+        const { error: devErr } = await supabaseAdmin
+          .from('user_devices')
+          .upsert(
+            [
+              {
+                user_id: reqRow.user_id,
+                email: reqRow.email,
+                device_type: reqRow.device_type,
+                device_token_hash: reqRow.new_device_token_hash,
+                device_label: reqRow.new_device_label,
+                last_ip: reqRow.request_ip,
+                first_seen_at: nowIso,
+                last_seen_at: nowIso,
+              },
+            ],
+            { onConflict: 'user_id,device_type' }
+          );
+
+        if (devErr) throw devErr;
+
+        await tgCall('answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: '✅ បានអនុញ្ញាតផ្ទេរ! ឧបករណ៍ថ្មីអាចចូលបានហើយ។',
+        });
+        if (chatId && messageId) {
+          await tgCall('editMessageText', {
+            chat_id: chatId,
+            message_id: messageId,
+            text: `${originalText}\n\n✅ <b>បានអនុញ្ញាតផ្ទេរ (APPROVED)</b>\n🆕 ឧបករណ៍ថ្មី: ${escapeHtml(String(reqRow.new_device_label || ''))}\n🔒 ឧបករណ៍ចាស់ត្រូវបាន Logout ភ្លាមៗ!`,
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: [] },
+          });
+        }
+        return NextResponse.json({ ok: true, handled: 'device_approved' });
+      } else {
+        await supabaseAdmin
+          .from('device_transfer_requests')
+          .update({ status: 'rejected', decided_at: nowIso })
+          .eq('id', reqId)
+          .eq('status', 'pending');
+
+        await tgCall('answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: '🚫 បានបដិសេធ! ឧបករណ៍ចាស់នៅតែមានសុវត្ថិភាព។',
+          show_alert: true,
+        });
+        if (chatId && messageId) {
+          await tgCall('editMessageText', {
+            chat_id: chatId,
+            message_id: messageId,
+            text: `${originalText}\n\n🚫 <b>បានបដិសេធ (BLOCKED)</b>\n⚠️ ប្រសិនបើមិនមែនជាអ្នកព្យាយាម Login ទេ សូមប្ដូរលេខសម្ងាត់ភ្លាមៗ!`,
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: [] },
+          });
+        }
+        return NextResponse.json({ ok: true, handled: 'device_rejected' });
+      }
+    }
+
     // អនុញ្ញាតតែ Admin (@sengsoveasna) ប៉ុណ្ណោះ
     const adminChatId = process.env.TELEGRAM_CHAT_ID ? String(process.env.TELEGRAM_CHAT_ID) : '';
     if (!isTelegramAdmin(fromUser) && (!adminChatId || chatId !== adminChatId)) {

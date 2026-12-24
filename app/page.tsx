@@ -3523,6 +3523,37 @@ export default function Home() {
     setQuickExtendSubmitting(false);
   };
 
+  // 🔐 Admin Reset Devices (1 PC + 1 Phone)
+  const handleResetClientDevices = async (item: any) => {
+    if (!confirm(`តើបងពិតជាចង់ Reset ឧបករណ៍ (PC & Phone) របស់ ${item.email} មែនទេ?`)) return;
+    let adminPassword: string | undefined = undefined;
+    if (String(item.email || '').trim().toLowerCase() === String(ADMIN_EMAIL).trim().toLowerCase()) {
+      const entered = window.prompt('🔐 សូមបញ្ចូលលេខសម្ងាត់ Admin ដើម្បីបញ្ជាក់ការ Reset ឧបករណ៍គណនី Admin:');
+      if (!entered) return;
+      adminPassword = entered;
+    }
+    try {
+      const res = await authFetch('/api/admin/clients', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: item.id,
+          action: 'reset_devices',
+          ...(adminPassword ? { adminPassword } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast('❌ ' + (json.error || 'Reset ឧបករណ៍បរាជ័យ!'), 'error');
+        return;
+      }
+      showToast('🔓 ' + (json.message || 'បាន Reset ឧបករណ៍រួចរាល់!'), 'success');
+      fetchClients();
+    } catch (err: any) {
+      showToast('❌ ' + (err?.message || 'Error'), 'error');
+    }
+  };
+
   const handleConfirmQuickExtend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!quickExtendTarget) return;
@@ -6897,6 +6928,21 @@ const handleOpenDuplicateModal = () => {
                                             <span>⚡</span> <span>+30 ថ្ងៃ</span>
                                           </button>
                                         )}
+                                        {isAdmin && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleResetClientDevices(item)}
+                                            title={`Reset ឧបករណ៍ (${Array.isArray(item.active_devices) && item.active_devices.length > 0 ? item.active_devices.join(', ') : 'គ្មាន'})`}
+                                            className="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer flex items-center gap-1"
+                                          >
+                                            <span>🔓</span>
+                                            <span>
+                                              {Array.isArray(item.active_devices) && item.active_devices.length > 0
+                                                ? item.active_devices.map((t: string) => (t === 'phone' ? '📱' : '💻')).join('')
+                                                : 'Reset'}
+                                            </span>
+                                          </button>
+                                        )}
                                         {item.slip_url && (
                                           <button 
                                             type="button" 
@@ -7109,6 +7155,20 @@ const handleOpenDuplicateModal = () => {
                                     className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
                                   >
                                     <span>⚡</span> <span>+30 ថ្ងៃ</span>
+                                  </button>
+                                )}
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleResetClientDevices(item)}
+                                    className="py-2 px-3 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
+                                  >
+                                    <span>🔓</span>
+                                    <span>
+                                      {Array.isArray(item.active_devices) && item.active_devices.length > 0
+                                        ? item.active_devices.map((t: string) => (t === 'phone' ? '📱' : '💻')).join('')
+                                        : 'Reset'}
+                                    </span>
                                   </button>
                                 )}
                                 {item.slip_url && (

@@ -19,6 +19,18 @@ export default function LoginPage() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotMsg, setForgotMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [lang, setLang] = useState<'kh' | 'en'>('kh');
+  // 🔐 Device Lock (1 PC + 1 Phone) Telegram approval waiting state
+  const [deviceLockState, setDeviceLockState] = useState<{
+    requestId: string;
+    pollSecret: string;
+    deviceType: 'pc' | 'phone';
+    oldDeviceLabel: string;
+    newDeviceLabel: string;
+    hasTelegram: boolean;
+    telegramSent: boolean;
+    status: 'pending' | 'approved' | 'rejected' | 'expired';
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     const savedLang = typeof window !== 'undefined' ? localStorage.getItem('app_lang') : null;
@@ -116,10 +128,90 @@ export default function LoginPage() {
     };
   }, [router]);
 
+  const completeLoginSuccess = (trimmedEmail: string) => {
+    localStorage.removeItem("remembered_password");
+    localStorage.removeItem("fb_user_token");
+    if (rememberMe) {
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+      const expiryTimestamp = Date.now() + thirtyDaysMs;
+      localStorage.setItem("remembered_email", trimmedEmail);
+      localStorage.setItem("remember_session_expiry", String(expiryTimestamp));
+      if (typeof document !== "undefined") {
+        const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `sb_remember_30d=true; max-age=${30 * 24 * 60 * 60}; path=/; SameSite=Lax${secureAttr}`;
+      }
+    } else {
+      localStorage.removeItem("remembered_email");
+      localStorage.removeItem("remember_session_expiry");
+      if (typeof document !== "undefined") {
+        const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax${secureAttr}`;
+      }
+    }
+    router.push("/");
+    router.refresh();
+  };
+
+  // 🔄 Auto-poll Telegram Device Transfer Approval every 3s while locked
+  useEffect(() => {
+    if (!deviceLockState || deviceLockState.status !== 'pending' || !deviceLockState.requestId || !deviceLockState.pollSecret) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch('/api/auth/device-transfer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            requestId: deviceLockState.requestId,
+            pollSecret: deviceLockState.pollSecret,
+          }),
+        });
+        const json = await res.json();
+        if (cancelled || !json?.status) return;
+
+        if (json.status === 'approved') {
+          clearInterval(timer);
+          setDeviceLockState((prev) => (prev ? { ...prev, status: 'approved' } : null));
+          // Re-submit login automatically now that this browser is the approved trusted device
+          if (email && password) {
+            const retryRes = await fetch('/api/auth/session', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ email: email.trim(), password }),
+            });
+            const retryJson = await retryRes.json();
+            if (retryRes.ok && retryJson?.success && retryJson?.user) {
+              completeLoginSuccess(email.trim());
+              return;
+            }
+          }
+          setDeviceLockState(null);
+          setErrorMessage("✅ បានអនុញ្ញាតផ្ទេរឧបករណ៍រួចរាល់! សូមចុច «ចូលប្រព័ន្ធ (Login)» ម្ដងទៀត។");
+        } else if (json.status === 'rejected') {
+          clearInterval(timer);
+          setDeviceLockState((prev) => (prev ? { ...prev, status: 'rejected', message: '🚫 ម្ចាស់គណនីបានបដិសេធការព្យាយាម Login ពីឧបករណ៍នេះ!' } : null));
+        } else if (json.status === 'expired') {
+          clearInterval(timer);
+          setDeviceLockState((prev) => (prev ? { ...prev, status: 'expired', message: '⏳ សំណើផ្ទេរឧបករណ៍បានផុតកំណត់ហើយ (10 នាទី)។ សូមព្យាយាម Login ម្ដងទៀត!' } : null));
+        }
+      } catch {}
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [deviceLockState, email, password]);
+
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
     setErrorMessage("");
+    setDeviceLockState(null);
 
     // ស្រង់ទិន្នន័យពី Form Elements ឬ React State ដើម្បីគាំទ្រ Browser AutoFill 100%
     const form = e.currentTarget;
@@ -127,6 +219,8 @@ export default function LoginPage() {
     const formPassword = (form.elements.namedItem("password") as HTMLInputElement)?.value || password;
 
     const trimmedEmail = formEmail.trim();
+    setEmail(trimmedEmail);
+    setPassword(formPassword);
 
     try {
       const loginRes = await fetch('/api/auth/session', {
@@ -137,38 +231,27 @@ export default function LoginPage() {
       });
       const loginJson = await loginRes.json();
 
+      if (loginRes.status === 423 && loginJson?.deviceLocked) {
+        setDeviceLockState({
+          requestId: loginJson.requestId || '',
+          pollSecret: loginJson.pollSecret || '',
+          deviceType: loginJson.deviceType === 'phone' ? 'phone' : 'pc',
+          oldDeviceLabel: loginJson.oldDeviceLabel || '',
+          newDeviceLabel: loginJson.newDeviceLabel || '',
+          hasTelegram: Boolean(loginJson.hasTelegram),
+          telegramSent: Boolean(loginJson.telegramSent),
+          status: 'pending',
+          message: loginJson.error || '🔒 គណនីនេះត្រូវបានចាក់សោជាមួយឧបករណ៍ផ្សេង!',
+        });
+        return;
+      }
+
       if (!loginRes.ok || !loginJson?.success) {
         throw new Error(loginJson?.error || "Email ឬ Password មិនត្រឹមត្រូវទេ!");
       }
 
       if (loginJson.user) {
-        // សម្អាត password ចាស់ និង legacy tokens ចេញពី localStorage ជានិច្ច (Session រក្សាទុកក្នុង HttpOnly Cookie)
-        localStorage.removeItem("remembered_password");
-        localStorage.removeItem("fb_user_token");
-        if (rememberMe) {
-          // រក្សាទុកតែ Email និងរយៈពេល Session (មិនរក្សាទុក Password ទេ)
-          const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
-          const expiryTimestamp = Date.now() + thirtyDaysMs;
-          
-          localStorage.setItem("remembered_email", trimmedEmail);
-          localStorage.setItem("remember_session_expiry", String(expiryTimestamp));
-          
-          // រក្សាទុកក្នុង Document Cookie ផងដែរ (30 ថ្ងៃ) ដោយបន្ថែម Secure លើ HTTPS
-          if (typeof document !== "undefined") {
-            const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
-            document.cookie = `sb_remember_30d=true; max-age=${30 * 24 * 60 * 60}; path=/; SameSite=Lax${secureAttr}`;
-          }
-        } else {
-          localStorage.removeItem("remembered_email");
-          localStorage.removeItem("remember_session_expiry");
-          if (typeof document !== "undefined") {
-            const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
-            document.cookie = `sb_remember_30d=; max-age=0; path=/; SameSite=Lax${secureAttr}`;
-          }
-        }
-
-        router.push("/");
-        router.refresh();
+        completeLoginSuccess(trimmedEmail);
       }
     } catch (err: any) {
       setErrorMessage(err.message || "មានបញ្ហាពេលចូលគណនី។ សូមពិនិត្យ Email ឬ Password ឡើងវិញ!");
@@ -376,6 +459,57 @@ export default function LoginPage() {
           >
             {loading ? (lang === 'kh' ? "កំពុងចូល..." : "Signing in...") : (lang === 'kh' ? "ចូលប្រព័ន្ធ (Login)" : "Login")}
           </button>
+
+          {deviceLockState && (
+            <div
+              className={`mt-3 p-4 rounded-xl border text-xs space-y-2 ${
+                deviceLockState.status === 'rejected' || deviceLockState.status === 'expired'
+                  ? 'bg-rose-50 border-rose-200 text-rose-800'
+                  : deviceLockState.status === 'approved'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
+              }`}
+            >
+              <div className="font-black text-sm flex items-center gap-2">
+                <span>
+                  {deviceLockState.status === 'approved'
+                    ? '✅'
+                    : deviceLockState.status === 'rejected'
+                    ? '🚫'
+                    : deviceLockState.status === 'expired'
+                    ? '⏳'
+                    : '🔐'}
+                </span>
+                <span>
+                  {deviceLockState.status === 'approved'
+                    ? (lang === 'kh' ? 'បានអនុញ្ញាតផ្ទេរឧបករណ៍! កំពុងចូល...' : 'Approved! Signing you in...')
+                    : deviceLockState.status === 'rejected'
+                    ? (lang === 'kh' ? 'ត្រូវបានបដិសេធដោយម្ចាស់គណនី' : 'Blocked by Account Owner')
+                    : deviceLockState.status === 'expired'
+                    ? (lang === 'kh' ? 'សំណើផុតកំណត់' : 'Request Expired')
+                    : (lang === 'kh' ? 'ជាប់ Device Lock (1 PC + 1 Phone)' : 'Device Lock Active (1 PC + 1 Phone)')}
+                </span>
+              </div>
+              <p className="leading-relaxed font-medium">{deviceLockState.message}</p>
+              {deviceLockState.status === 'pending' && deviceLockState.telegramSent && (
+                <div className="flex items-center gap-2 pt-1 text-[11px] font-bold text-blue-700">
+                  <span className="inline-block w-2 h-2 rounded-full bg-blue-600 animate-ping" />
+                  <span>
+                    {lang === 'kh'
+                      ? 'កំពុងរង់ចាំបងចុច «✅ អនុញ្ញាតផ្ទេរ» លើ Telegram (Auto-login)...'
+                      : 'Waiting for your Telegram approval (auto-login)...'}
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setDeviceLockState(null)}
+                className="text-[11px] font-bold underline cursor-pointer pt-1"
+              >
+                {lang === 'kh' ? 'បិទសារនេះ' : 'Dismiss'}
+              </button>
+            </div>
+          )}
         </form>
         )}
 

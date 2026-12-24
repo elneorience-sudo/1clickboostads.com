@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { getClientIp, getCookieValue, resolveSafeOrigin } from '@/lib/auth-guard';
+import {
+  ADMIN_EMAIL,
+  getClientIp,
+  getCookieValue,
+  resolveSafeOrigin,
+} from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import {
   ACCESS_TOKEN_COOKIE,
@@ -9,10 +15,22 @@ import {
   clearAuthCookies,
   createEphemeralSupabaseClient,
 } from '@/lib/auth-cookies';
+import {
+  DEVICE_COOKIE_NAME,
+  TRANSFER_TTL_MS,
+  checkOrRegisterTrustedDevice,
+  detectDeviceType,
+  deviceTypeLabelKh,
+  generateDeviceToken,
+  hashDeviceToken,
+  parseDeviceLabel,
+  resolveOwnerTelegramChatId,
+  sendDeviceTransferTelegramAlert,
+  setDeviceCookie,
+} from '@/lib/device-lock';
 
 function isAllowedSameOrigin(request: Request): boolean {
   const originHeader = request.headers.get('origin');
-  // Non-browser / same-origin requests without Origin header are allowed
   if (!originHeader) return true;
   try {
     const reqOrigin = new URL(originHeader).origin.toLowerCase();
@@ -36,9 +54,51 @@ function sanitizeUser(user: any) {
 }
 
 /**
+ * Helper: enforces Zero-Trust Device Lock (1 PC + 1 Phone) on authenticated GET session check.
+ */
+async function enforceDeviceOnGet(request: Request, user: any, sessionToRefresh?: any) {
+  const existingDid = getCookieValue(request, DEVICE_COOKIE_NAME);
+  const deviceToken = existingDid || generateDeviceToken();
+  const deviceType = detectDeviceType(request.headers.get('user-agent'));
+  const deviceLabel = parseDeviceLabel(request.headers.get('user-agent'));
+  const ip = getClientIp(request);
+
+  const check = await checkOrRegisterTrustedDevice({
+    userId: user.id,
+    email: String(user.email || ''),
+    deviceToken,
+    deviceType,
+    deviceLabel,
+    ip,
+    autoRegisterIfEmpty: true,
+  });
+
+  if (!check.allowed) {
+    const res = NextResponse.json(
+      {
+        authenticated: false,
+        user: null,
+        deviceRevoked: true,
+        error: 'ឧបករណ៍នេះត្រូវបានដកសិទ្ធិ ឬផ្ទេរទៅឧបករណ៍ថ្មីរួចហើយ!',
+      },
+      { status: 401 }
+    );
+    return clearAuthCookies(res, request);
+  }
+
+  const res = NextResponse.json({ authenticated: true, user: sanitizeUser(user) });
+  if (sessionToRefresh) {
+    setAuthCookies(res, sessionToRefresh, request);
+  }
+  if (!existingDid && !check.tableMissing) {
+    setDeviceCookie(res, deviceToken, request);
+  }
+  return res;
+}
+
+/**
  * GET /api/auth/session
- * Verifies the HttpOnly `sb_at` cookie (auto-refreshing via `sb_rt` if expired).
- * Never returns raw JWT or refresh tokens to browser JavaScript.
+ * Verifies HttpOnly `sb_at` cookie (auto-refreshing via `sb_rt`) AND enforces Device Lock (1 PC + 1 Phone).
  */
 export async function GET(request: Request) {
   const accessToken = getCookieValue(request, ACCESS_TOKEN_COOKIE);
@@ -47,7 +107,7 @@ export async function GET(request: Request) {
   if (accessToken) {
     const { data, error } = await supabaseAdmin.auth.getUser(accessToken);
     if (!error && data?.user) {
-      return NextResponse.json({ authenticated: true, user: sanitizeUser(data.user) });
+      return enforceDeviceOnGet(request, data.user);
     }
   }
 
@@ -56,8 +116,7 @@ export async function GET(request: Request) {
       const client = createEphemeralSupabaseClient();
       const { data, error } = await client.auth.refreshSession({ refresh_token: refreshToken });
       if (!error && data?.session && data?.user) {
-        const res = NextResponse.json({ authenticated: true, user: sanitizeUser(data.user) });
-        return setAuthCookies(res, data.session, request);
+        return enforceDeviceOnGet(request, data.user, data.session);
       }
     } catch {}
   }
@@ -68,8 +127,10 @@ export async function GET(request: Request) {
 
 /**
  * POST /api/auth/session
- * Mode 1: { email, password } -> Login via server & store tokens ONLY in HttpOnly cookies.
- * Mode 2: { access_token, refresh_token } -> Exchange recovery/OAuth URL tokens into HttpOnly cookies.
+ * Mode 1: { email, password } -> Login via server, enforce Device Lock (1 PC + 1 Phone, including Admin!).
+ *   If another device already holds that slot, DO NOT kick the old device — send Telegram Approve/Reject alert!
+ * Mode 2: { access_token, refresh_token } -> Exchange recovery URL tokens into HttpOnly cookies.
+ * Mode 3: { code } / { token_hash, type: 'recovery' } -> Recovery flow into HttpOnly cookies.
  */
 export async function POST(request: Request) {
   if (!isAllowedSameOrigin(request)) {
@@ -106,8 +167,106 @@ export async function POST(request: Request) {
         );
       }
 
+      // 🔐 Enforce Zero-Trust Device Lock (1 PC + 1 Phone) for ALL users — including Admin!
+      const existingDid = getCookieValue(request, DEVICE_COOKIE_NAME);
+      const deviceToken = existingDid || generateDeviceToken();
+      const deviceType = detectDeviceType(request.headers.get('user-agent'));
+      const deviceLabel = parseDeviceLabel(request.headers.get('user-agent'));
+
+      const check = await checkOrRegisterTrustedDevice({
+        userId: data.user.id,
+        email,
+        deviceToken,
+        deviceType,
+        deviceLabel,
+        ip,
+        autoRegisterIfEmpty: true,
+      });
+
+      if (!check.allowed) {
+        // Immediately revoke the unapproved login session — NEVER kick the existing trusted device!
+        await supabaseAdmin.auth.admin
+          .signOut(data.session.access_token, 'local')
+          .catch(() => {});
+
+        const ownerChatId = resolveOwnerTelegramChatId(data.user, ADMIN_EMAIL);
+        const pollSecret = crypto.randomBytes(24).toString('hex');
+        const pollSecretHash = hashDeviceToken(pollSecret);
+        const newDeviceHash = hashDeviceToken(deviceToken);
+        const expiresAt = new Date(Date.now() + TRANSFER_TTL_MS).toISOString();
+        const oldDeviceLabel = check.existing?.device_label || deviceTypeLabelKh(deviceType);
+
+        // Expire older pending requests for the same (user, slot)
+        await supabaseAdmin
+          .from('device_transfer_requests')
+          .update({ status: 'expired' })
+          .eq('user_id', data.user.id)
+          .eq('device_type', deviceType)
+          .eq('status', 'pending');
+
+        const { data: transferRow, error: transferErr } = await supabaseAdmin
+          .from('device_transfer_requests')
+          .insert([
+            {
+              user_id: data.user.id,
+              email,
+              device_type: deviceType,
+              new_device_token_hash: newDeviceHash,
+              new_device_label: deviceLabel,
+              old_device_label: oldDeviceLabel,
+              request_ip: ip,
+              owner_telegram_chat_id: ownerChatId,
+              poll_secret_hash: pollSecretHash,
+              status: 'pending',
+              expires_at: expiresAt,
+            },
+          ])
+          .select('id')
+          .single();
+
+        let telegramSent = false;
+        if (!transferErr && transferRow?.id && ownerChatId) {
+          const tgRes = await sendDeviceTransferTelegramAlert({
+            chatId: ownerChatId,
+            requestId: transferRow.id,
+            email,
+            deviceType,
+            oldDeviceLabel,
+            newDeviceLabel: deviceLabel,
+            ip,
+          });
+          telegramSent = tgRes.success;
+        }
+
+        const typeKh = deviceTypeLabelKh(deviceType);
+        const message = ownerChatId && telegramSent
+          ? `🔒 គណនីនេះត្រូវបានចាក់សោជាមួយ ${typeKh} ចាស់ (${oldDeviceLabel}) រួចហើយ! យើងបានផ្ញើប៊ូតុង «✅ អនុញ្ញាតផ្ទេរ / 🚫 បដិសេធ» ទៅកាន់ Telegram របស់ម្ចាស់គណនីរួចហើយ — សូមចុចអនុញ្ញាតដើម្បីចូល!`
+          : `🔒 គណនីនេះត្រូវបានចាក់សោជាមួយ ${typeKh} ចាស់ (${oldDeviceLabel}) រួចហើយ! សូមដកឧបករណ៍ចាស់ចេញពី Settings លើឧបករណ៍ចាស់ ឬទាក់ទង Admin ដើម្បី Reset ឧបករណ៍។`;
+
+        const lockedRes = NextResponse.json(
+          {
+            success: false,
+            deviceLocked: true,
+            requestId: transferRow?.id || null,
+            pollSecret: transferRow?.id ? pollSecret : null,
+            deviceType,
+            oldDeviceLabel,
+            newDeviceLabel: deviceLabel,
+            hasTelegram: Boolean(ownerChatId),
+            telegramSent,
+            error: message,
+          },
+          { status: 423 }
+        );
+        return setDeviceCookie(lockedRes, deviceToken, request);
+      }
+
       const res = NextResponse.json({ success: true, user: sanitizeUser(data.user) });
-      return setAuthCookies(res, data.session, request);
+      setAuthCookies(res, data.session, request);
+      if (!check.tableMissing) {
+        setDeviceCookie(res, deviceToken, request);
+      }
+      return res;
     }
 
     if (typeof body?.access_token === 'string' && body.access_token.trim()) {
@@ -215,6 +374,7 @@ export async function PATCH(request: Request) {
 /**
  * DELETE /api/auth/session
  * Logs out the current session on Supabase and clears HttpOnly auth cookies.
+ * NOTE: Intentionally keeps `sb_did` cookie so the SAME trusted device can log back in smoothly.
  */
 export async function DELETE(request: Request) {
   if (!isAllowedSameOrigin(request)) {

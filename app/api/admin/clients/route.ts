@@ -21,12 +21,30 @@ export async function GET(request: Request) {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
+
+    // Fetch active locked device slots per email (gracefully ignored if migration not yet run)
+    const deviceSummaryByEmail = new Map<string, string[]>();
+    try {
+      const { data: devRows } = await supabaseAdmin
+        .from('user_devices')
+        .select('email, device_type');
+      for (const row of devRows || []) {
+        const em = String(row.email || '').trim().toLowerCase();
+        if (!em) continue;
+        const list = deviceSummaryByEmail.get(em) || [];
+        if (!list.includes(row.device_type)) list.push(row.device_type);
+        deviceSummaryByEmail.set(em, list);
+      }
+    } catch {}
+
     const sanitizedClients = await Promise.all(
       (data || []).map(async ({ access_token, ...rest }) => {
         const signed = await signClientSlipUrls(rest, 3600);
+        const em = String(rest.email || '').trim().toLowerCase();
         return {
           ...signed,
           has_fb_connected: Boolean(access_token),
+          active_devices: deviceSummaryByEmail.get(em) || [],
         };
       })
     );
@@ -170,6 +188,71 @@ export async function PATCH(request: Request) {
         .eq('id', id);
       if (error) throw error;
       return NextResponse.json({ success: true });
+    }
+
+    if (action === 'reset_devices') {
+      const { data: targetClient, error: fetchErr } = await supabaseAdmin
+        .from('customer_subscriptions')
+        .select('id, email, user_id')
+        .eq('id', id)
+        .single();
+      if (fetchErr || !targetClient) {
+        return NextResponse.json({ success: false, error: 'រកមិនឃើញគណនីអតិថិជននេះទេ!' }, { status: 404 });
+      }
+
+      const targetEmail = String(targetClient.email || '').trim().toLowerCase();
+      const adminEmail = String(user?.email || '').trim().toLowerCase();
+
+      // If resetting Admin's own devices, require Admin password confirmation too
+      if (targetEmail === adminEmail) {
+        const adminPassword = typeof body.adminPassword === 'string' ? body.adminPassword : '';
+        if (!adminPassword.trim()) {
+          return NextResponse.json(
+            { success: false, error: 'សូមបញ្ចូលលេខសម្ងាត់ Admin ដើម្បី Reset ឧបករណ៍គណនី Admin!' },
+            { status: 400 }
+          );
+        }
+        const verifyClient = createClient(supabaseUrl, supabaseAnonKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const { data: verifyData, error: verifyError } = await verifyClient.auth.signInWithPassword({
+          email: adminEmail,
+          password: adminPassword,
+        });
+        if (verifyData?.session?.access_token) {
+          await supabaseAdmin.auth.admin.signOut(verifyData.session.access_token, 'local').catch(() => {});
+        }
+        if (verifyError || !verifyData?.user) {
+          return NextResponse.json({ success: false, error: 'លេខសម្ងាត់ Admin មិនត្រឹមត្រូវទេ!' }, { status: 401 });
+        }
+      }
+
+      const matchQuery = targetClient.user_id
+        ? supabaseAdmin.from('user_devices').delete().or(`user_id.eq.${targetClient.user_id},email.eq.${targetEmail}`)
+        : supabaseAdmin.from('user_devices').delete().eq('email', targetEmail);
+
+      const { error: delErr } = await matchQuery;
+      if (delErr) {
+        const msg = String(delErr.message || '').toLowerCase();
+        if (delErr.code === '42P01' || delErr.code === 'PGRST205' || msg.includes('does not exist')) {
+          return NextResponse.json(
+            { success: false, error: 'តារាង user_devices មិនទាន់ត្រូវបានបង្កើត! សូម Run supabase_device_lock.sql ក្នុង Supabase SQL Editor ជាមុនសិន។' },
+            { status: 400 }
+          );
+        }
+        throw delErr;
+      }
+
+      await supabaseAdmin
+        .from('device_transfer_requests')
+        .update({ status: 'expired' })
+        .eq('email', targetEmail)
+        .eq('status', 'pending');
+
+      return NextResponse.json({
+        success: true,
+        message: `បាន Reset ឧបករណ៍ (PC & Phone) របស់ ${targetEmail} រួចរាល់!`,
+      });
     }
 
     if (action === 'reject_slip') {
