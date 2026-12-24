@@ -1515,9 +1515,11 @@ export default function Home() {
       if (data.success && data.result) {
         const resData = data.result;
 
-        // 1. បំពេញ Campaign & Ad Set Name
+        // 1. បំពេញ Campaign, Ad Set & Ad Name
         if (resData.campaignName) saveParam("campaignName", resData.campaignName, setCampaignName);
         if (resData.adsetName) saveParam("adsetName", resData.adsetName, setAdsetName);
+        const generatedAdName = resData.adName || `Ad - ${autoFillInput.trim().slice(0, 30)}`;
+        saveParam("adName", generatedAdName, setAdName);
 
         // 2. កំណត់ Age & Gender
         if (resData.ageMin) saveParam("ageMin", String(resData.ageMin), setAgeMin);
