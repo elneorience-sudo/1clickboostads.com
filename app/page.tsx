@@ -2599,6 +2599,7 @@ export default function Home() {
 
   // 🌟 State សម្រាប់ Post Selection ក្នុង Modal ថ្មី
   const [tempSelectedPost, setTempSelectedPost] = useState("");
+  const [hoveredPostThumb, setHoveredPostThumb] = useState<{ src: string; x: number; y: number } | null>(null);
 
   const handleAddQuestion = () => {
     if (msgQuestions.length < 5) {
@@ -9364,7 +9365,21 @@ const handleOpenDuplicateModal = () => {
                                   <td className="p-3 align-middle border-r border-slate-200 dark:border-slate-700">
                                     <div className="flex items-start gap-3">
                                       {post.full_picture ? (
-                                        <img loading="lazy" decoding="async" src={post.full_picture} className="w-[50px] h-[50px] object-cover rounded shadow-sm shrink-0" alt="Thumbnail" />
+                                        <img
+                                          loading="lazy"
+                                          decoding="async"
+                                          src={post.full_picture}
+                                          onMouseEnter={(e) => {
+                                            const rect = e.currentTarget.getBoundingClientRect();
+                                            const previewSize = 320;
+                                            const left = Math.min(rect.right + 12, window.innerWidth - previewSize - 16);
+                                            const top = Math.max(16, Math.min(rect.top - 40, window.innerHeight - previewSize - 16));
+                                            setHoveredPostThumb({ src: post.full_picture, x: left, y: top });
+                                          }}
+                                          onMouseLeave={() => setHoveredPostThumb(null)}
+                                          className="w-[50px] h-[50px] object-cover rounded shadow-sm shrink-0 cursor-zoom-in transition-transform hover:scale-105 hover:ring-2 hover:ring-[#1877F2]"
+                                          alt="Thumbnail"
+                                        />
                                       ) : (
                                         <div className="w-[50px] h-[50px] bg-slate-200 rounded shrink-0 flex items-center justify-center text-[10px] text-slate-500">No Img</div>
                                       )}
@@ -14895,6 +14910,22 @@ const handleOpenDuplicateModal = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* 🌟 Hover Zoom Preview for Post Thumbnails */}
+      {hoveredPostThumb && (
+        <div
+          className={`fixed z-[10050] pointer-events-none rounded-2xl border shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 ${
+            theme === 'dark' ? 'bg-[#0D1117] border-slate-700' : 'bg-white border-slate-200'
+          }`}
+          style={{ left: hoveredPostThumb.x, top: hoveredPostThumb.y }}
+        >
+          <img
+            src={hoveredPostThumb.src}
+            alt="Zoomed preview"
+            className="w-[304px] h-[304px] object-contain rounded-xl bg-black/5"
+          />
         </div>
       )}
 
