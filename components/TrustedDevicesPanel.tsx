@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { authFetch } from '@/lib/supabase';
+import { collectClientDeviceLabel } from '@/lib/device-info-client';
 
 interface DeviceItem {
   id: string;
@@ -38,8 +39,29 @@ export default function TrustedDevicesPanel({ theme, lang = 'kh', showToast }: T
       const res = await authFetch('/api/devices');
       const json = await res.json();
       if (json.success) {
-        setDevices(json.devices || []);
+        const list: DeviceItem[] = json.devices || [];
+        setDevices(list);
         setMigrationPending(Boolean(json.migrationPending));
+
+        // Silently upgrade current device's stored label to detailed hardware/model name
+        const currentItem = list.find((d) => d.isCurrent);
+        if (currentItem && !json.migrationPending) {
+          const richLabel = await collectClientDeviceLabel();
+          if (richLabel && richLabel !== currentItem.device_label) {
+            const patchRes = await authFetch('/api/devices', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ deviceLabel: richLabel }),
+            }).catch(() => null);
+            if (patchRes?.ok) {
+              const patchJson = await patchRes.json().catch(() => null);
+              const updatedLabel = patchJson?.device?.device_label || richLabel;
+              setDevices((prev) =>
+                prev.map((d) => (d.id === currentItem.id ? { ...d, device_label: updatedLabel } : d))
+              );
+            }
+          }
+        }
       }
     } catch {
       // ignore transient errors
@@ -140,9 +162,39 @@ export default function TrustedDevicesPanel({ theme, lang = 'kh', showToast }: T
               </div>
 
               {device ? (
-                <div className={`text-[11px] mt-1 space-y-0.5 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                  <p className="font-semibold truncate">{device.device_label}</p>
-                  <p>
+                <div className={`text-[11px] mt-1.5 space-y-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {(() => {
+                    const parts = String(device.device_label || '')
+                      .split('·')
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    const primaryModel = parts[0] || device.device_label;
+                    const extraSpecs = parts.slice(1);
+                    return (
+                      <>
+                        <p className={`text-[12px] font-bold break-words leading-snug ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>
+                          {primaryModel}
+                        </p>
+                        {extraSpecs.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {extraSpecs.map((spec, idx) => (
+                              <span
+                                key={`${device.id}-spec-${idx}`}
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
+                                  theme === 'dark'
+                                    ? 'bg-[#0D1117] border-slate-700 text-slate-300'
+                                    : 'bg-white border-slate-200 text-slate-600'
+                                }`}
+                              >
+                                {spec}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+                  <p className="text-[10.5px] pt-0.5">
                     IP: <span className="font-mono">{device.last_ip || 'unknown'}</span> •{' '}
                     {new Date(device.last_seen_at).toLocaleString(lang === 'kh' ? 'km-KH' : 'en-US')}
                   </p>

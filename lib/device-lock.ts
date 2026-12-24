@@ -40,21 +40,96 @@ export function detectDeviceType(userAgent?: string | null): DeviceType {
 export function parseDeviceLabel(userAgent?: string | null): string {
   const ua = String(userAgent || '');
   let os = 'Unknown OS';
-  if (/iPhone/i.test(ua)) os = 'iPhone';
-  else if (/iPad/i.test(ua)) os = 'iPad';
-  else if (/Android/i.test(ua)) os = 'Android';
-  else if (/Windows NT/i.test(ua)) os = 'Windows PC';
-  else if (/Macintosh|Mac OS X/i.test(ua)) os = 'Mac';
-  else if (/Linux/i.test(ua)) os = 'Linux PC';
+  if (/iPhone/i.test(ua)) {
+    const iosMatch = ua.match(/OS (\d+)[_.](\d+)/i);
+    os = iosMatch ? `iPhone · iOS ${iosMatch[1]}.${iosMatch[2]}` : 'iPhone';
+  } else if (/iPad/i.test(ua)) {
+    const osMatch = ua.match(/OS (\d+)[_.](\d+)/i);
+    os = osMatch ? `iPad · iPadOS ${osMatch[1]}.${osMatch[2]}` : 'iPad';
+  } else if (/Android/i.test(ua)) {
+    const ver = ua.match(/Android\s+(\d+(?:\.\d+)?)/i)?.[1];
+    const model = ua.match(/Android\s+[\d.]+;\s*([^;)]+?)(?:\s+Build\/|\))/i)?.[1]?.trim();
+    const cleanModel = model && model.toLowerCase() !== 'k' ? model : 'Android Phone';
+    os = ver ? `${cleanModel} · Android ${ver}` : cleanModel;
+  } else if (/Windows NT 6\.3/i.test(ua)) {
+    os = 'Windows 8.1';
+  } else if (/Windows NT 6\.1/i.test(ua)) {
+    os = 'Windows 7';
+  } else if (/Windows NT/i.test(ua)) {
+    os = /Win64|x64|WOW64/i.test(ua) ? 'Windows 10/11 (x64)' : 'Windows PC';
+  } else if (/Macintosh|Mac OS X/i.test(ua)) {
+    const macMatch = ua.match(/Mac OS X (\d+)[_.](\d+)/i);
+    os = macMatch ? `macOS ${macMatch[1]}.${macMatch[2]}` : 'Mac';
+  } else if (/CrOS/i.test(ua)) {
+    os = 'Chromebook';
+  } else if (/Linux/i.test(ua)) {
+    os = 'Linux PC';
+  }
 
   let browser = 'Browser';
-  if (/Edg\//i.test(ua)) browser = 'Edge';
-  else if (/OPR\//i.test(ua) || /Opera/i.test(ua)) browser = 'Opera';
-  else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
-  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
-  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  if (/FBAN|FBAV|FB_IAB/i.test(ua)) browser = 'Facebook App';
+  else if (/Instagram/i.test(ua)) browser = 'Instagram App';
+  else if (/Telegram/i.test(ua)) browser = 'Telegram App';
+  else if (/EdgA?\/|EdgiOS\//i.test(ua)) {
+    const v = ua.match(/(?:EdgA?|EdgiOS)\/(\d+)/i)?.[1];
+    browser = v ? `Edge ${v}` : 'Edge';
+  } else if (/OPR\/|OPT\/|Opera/i.test(ua)) {
+    const v = ua.match(/(?:OPR|OPT)\/(\d+)/i)?.[1];
+    browser = v ? `Opera ${v}` : 'Opera';
+  } else if (/SamsungBrowser\//i.test(ua)) {
+    const v = ua.match(/SamsungBrowser\/(\d+)/i)?.[1];
+    browser = v ? `Samsung Browser ${v}` : 'Samsung Browser';
+  } else if (/CriOS\//i.test(ua)) {
+    const v = ua.match(/CriOS\/(\d+)/i)?.[1];
+    browser = v ? `Chrome ${v}` : 'Chrome';
+  } else if (/FxiOS\//i.test(ua)) {
+    const v = ua.match(/FxiOS\/(\d+)/i)?.[1];
+    browser = v ? `Firefox ${v}` : 'Firefox';
+  } else if (/Chrome\//i.test(ua) && !/Edg/i.test(ua)) {
+    const v = ua.match(/Chrome\/(\d+)/i)?.[1];
+    browser = v ? `Chrome ${v}` : 'Chrome';
+  } else if (/Firefox\//i.test(ua)) {
+    const v = ua.match(/Firefox\/(\d+)/i)?.[1];
+    browser = v ? `Firefox ${v}` : 'Firefox';
+  } else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) {
+    const v = ua.match(/Version\/(\d+)/i)?.[1];
+    browser = v ? `Safari ${v}` : 'Safari';
+  }
 
-  return `${browser} · ${os}`;
+  return `${os} · ${browser}`;
+}
+
+export function sanitizeClientDeviceLabel(raw: unknown, fallbackUa?: string | null): string {
+  if (typeof raw === 'string') {
+    const cleaned = raw
+      .replace(/[\u0000-\u001F\u007F<>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 140);
+    if (cleaned.length >= 3) {
+      return cleaned;
+    }
+  }
+  return parseDeviceLabel(fallbackUa);
+}
+
+/**
+ * Avoids letting a generic server-only UA fallback overwrite a richer client-detected label
+ * (e.g., "iPhone 16 Pro Max / 17 Pro Max · iOS 26.1 · Safari" or "Windows 11 (x64) · Chrome 131 · RTX 3060").
+ */
+function shouldUpdateStoredDeviceLabel(existingLabel: string | null | undefined, incomingLabel: string, preferIncoming?: boolean): boolean {
+  if (!incomingLabel) return false;
+  if (preferIncoming) return existingLabel !== incomingLabel;
+  const current = String(existingLabel || '').trim();
+  if (!current) return true;
+  // Upgrade old 2-part legacy labels (e.g. "Chrome · Windows PC", "Safari · iPhone")
+  const currentParts = current.split('·').map((s) => s.trim()).filter(Boolean).length;
+  const incomingParts = incomingLabel.split('·').map((s) => s.trim()).filter(Boolean).length;
+  if (currentParts < 3 && incomingParts >= 3) return true;
+  if (/^(Chrome|Safari|Edge|Firefox|Opera|Browser)\s*·/i.test(current) && !/^(Chrome|Safari|Edge|Firefox|Opera|Browser)\s*·/i.test(incomingLabel)) {
+    return true;
+  }
+  return false;
 }
 
 export function deviceTypeLabelKh(type: DeviceType): string {
@@ -141,8 +216,9 @@ export async function checkOrRegisterTrustedDevice(params: {
   deviceLabel: string;
   ip: string;
   autoRegisterIfEmpty: boolean;
+  preferIncomingLabel?: boolean;
 }): Promise<DeviceCheckResult> {
-  const { userId, email, deviceToken, deviceType, deviceLabel, ip, autoRegisterIfEmpty } = params;
+  const { userId, email, deviceToken, deviceType, deviceLabel, ip, autoRegisterIfEmpty, preferIncomingLabel } = params;
   const tokenHash = hashDeviceToken(deviceToken);
 
   const { data: existing, error } = await supabaseAdmin
@@ -200,12 +276,15 @@ export async function checkOrRegisterTrustedDevice(params: {
   }
 
   if (existing.device_token_hash === tokenHash) {
-    // Update heartbeat asynchronously (throttled: only if > 5 min old)
+    // Update heartbeat asynchronously (throttled: only if > 5 min old, or immediately when client sent a richer label)
+    const updateLabel = shouldUpdateStoredDeviceLabel(existing.device_label, deviceLabel, preferIncomingLabel);
     const lastSeenMs = new Date(existing.last_seen_at).getTime();
-    if (!Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > 5 * 60 * 1000) {
+    if (updateLabel || !Number.isFinite(lastSeenMs) || Date.now() - lastSeenMs > 5 * 60 * 1000) {
+      const patch: Record<string, any> = { last_seen_at: new Date().toISOString(), last_ip: ip };
+      if (updateLabel) patch.device_label = deviceLabel;
       supabaseAdmin
         .from('user_devices')
-        .update({ last_seen_at: new Date().toISOString(), last_ip: ip, device_label: deviceLabel })
+        .update(patch)
         .eq('id', existing.id)
         .then(() => undefined, () => undefined);
     }

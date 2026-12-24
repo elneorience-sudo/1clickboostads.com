@@ -25,6 +25,7 @@ import {
   hashDeviceToken,
   parseDeviceLabel,
   resolveOwnerTelegramChatId,
+  sanitizeClientDeviceLabel,
   sendDeviceTransferTelegramAlert,
   setDeviceCookie,
 } from '@/lib/device-lock';
@@ -171,7 +172,8 @@ export async function POST(request: Request) {
       const existingDid = getCookieValue(request, DEVICE_COOKIE_NAME);
       const deviceToken = existingDid || generateDeviceToken();
       const deviceType = detectDeviceType(request.headers.get('user-agent'));
-      const deviceLabel = parseDeviceLabel(request.headers.get('user-agent'));
+      const hasClientLabel = typeof body?.deviceLabel === 'string' && body.deviceLabel.trim().length >= 3;
+      const deviceLabel = sanitizeClientDeviceLabel(body?.deviceLabel, request.headers.get('user-agent'));
 
       const check = await checkOrRegisterTrustedDevice({
         userId: data.user.id,
@@ -181,6 +183,7 @@ export async function POST(request: Request) {
         deviceLabel,
         ip,
         autoRegisterIfEmpty: true,
+        preferIncomingLabel: hasClientLabel,
       });
 
       if (!check.allowed) {

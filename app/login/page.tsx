@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { collectClientDeviceLabel } from "@/lib/device-info-client";
 import Link from "next/link";
 
 export default function LoginPage() {
@@ -177,11 +178,12 @@ export default function LoginPage() {
           setDeviceLockState((prev) => (prev ? { ...prev, status: 'approved' } : null));
           // Re-submit login automatically now that this browser is the approved trusted device
           if (email && password) {
+            const deviceLabel = await collectClientDeviceLabel();
             const retryRes = await fetch('/api/auth/session', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'same-origin',
-              body: JSON.stringify({ email: email.trim(), password }),
+              body: JSON.stringify({ email: email.trim(), password, deviceLabel }),
             });
             const retryJson = await retryRes.json();
             if (retryRes.ok && retryJson?.success && retryJson?.user) {
@@ -223,11 +225,12 @@ export default function LoginPage() {
     setPassword(formPassword);
 
     try {
+      const deviceLabel = await collectClientDeviceLabel();
       const loginRes = await fetch('/api/auth/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ email: trimmedEmail, password: formPassword }),
+        body: JSON.stringify({ email: trimmedEmail, password: formPassword, deviceLabel }),
       });
       const loginJson = await loginRes.json();
 

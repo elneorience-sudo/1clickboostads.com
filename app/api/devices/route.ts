@@ -7,6 +7,7 @@ import {
   DEVICE_COOKIE_NAME,
   clearDeviceCookie,
   hashDeviceToken,
+  sanitizeClientDeviceLabel,
 } from '@/lib/device-lock';
 
 /**
@@ -43,6 +44,61 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: true, devices });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message || 'Error loading devices' }, { status: 500 });
+  }
+}
+
+/**
+ * PATCH /api/devices
+ * Refreshes the detailed hardware/model label for the CALLER's currently trusted device only.
+ */
+export async function PATCH(request: Request) {
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) {
+    return errorResponse || NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const ip = getClientIp(request);
+  if (!(await checkRateLimitDistributed(`devices-label:${user.id}:${ip}`, 20, 60 * 1000))) {
+    return NextResponse.json({ success: false, error: 'Too many requests' }, { status: 429 });
+  }
+
+  try {
+    const currentToken = getCookieValue(request, DEVICE_COOKIE_NAME);
+    if (!currentToken) {
+      return NextResponse.json({ success: false, error: 'Missing device token' }, { status: 400 });
+    }
+    const currentHash = hashDeviceToken(currentToken);
+
+    const body = await request.json();
+    const deviceLabel = sanitizeClientDeviceLabel(body?.deviceLabel, request.headers.get('user-agent'));
+
+    const { data, error } = await supabaseAdmin
+      .from('user_devices')
+      .update({
+        device_label: deviceLabel,
+        last_ip: ip,
+        last_seen_at: new Date().toISOString(),
+      })
+      .eq('user_id', user.id)
+      .eq('device_token_hash', currentHash)
+      .select('id, device_type, device_label')
+      .maybeSingle();
+
+    if (error) {
+      const msg = String(error.message || '').toLowerCase();
+      if (error.code === '42P01' || error.code === 'PGRST205' || msg.includes('does not exist')) {
+        return NextResponse.json({ success: false, migrationPending: true }, { status: 200 });
+      }
+      throw error;
+    }
+
+    if (!data) {
+      return NextResponse.json({ success: false, error: 'Current device not found' }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true, device: data });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err?.message || 'Error updating device label' }, { status: 500 });
   }
 }
 
