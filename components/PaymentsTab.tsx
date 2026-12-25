@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase, authFetch } from '@/lib/supabase';
+import { compressImageFile } from '@/lib/image-compress';
 import DigitalInvoiceModal, { InvoiceData } from './DigitalInvoiceModal';
 
 interface PaymentsTabProps {
@@ -182,10 +183,11 @@ export default function PaymentsTab({
 
       let result: any = null;
 
-      // ១. បើមានភ្ជាប់រូប Slip ផ្ញើតាម FormData ទៅ /api/payments/upload-slip (Server-side bypass RLS)
+      // ១. បើមានភ្ជាប់រូប Slip បង្រួមជា WebP (max 1280px) មុនផ្ញើទៅ /api/payments/upload-slip (សន្សំ RAM & Bandwidth!)
       if (slipFile) {
+        const compressedSlip = await compressImageFile(slipFile, { maxDimension: 1280, quality: 0.82 });
         const formData = new FormData();
-        formData.append('slipFile', slipFile);
+        formData.append('slipFile', compressedSlip);
         formData.append('email', user.email);
         formData.append('amount', String(selectedPlan.amount));
         formData.append('planName', selectedPlan.name);
@@ -272,8 +274,9 @@ export default function PaymentsTab({
       const form = e.currentTarget;
       const amountInput = (form.elements.namedItem('amount') as HTMLInputElement).value;
 
+      const compressedManualSlip = await compressImageFile(manualSlipFile, { maxDimension: 1280, quality: 0.82 });
       const formData = new FormData();
-      formData.append('slipFile', manualSlipFile);
+      formData.append('slipFile', compressedManualSlip);
       formData.append('email', user.email);
       formData.append('amount', amountInput || String(selectedPlan.amount));
       formData.append('planName', selectedPlan.name);

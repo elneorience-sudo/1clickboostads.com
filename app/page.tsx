@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { supabase, authFetch, handleDeviceRevokedRedirect } from "@/lib/supabase";
 import { fbGraphFetch } from "@/lib/fb-client";
+import { compressImageFile } from "@/lib/image-compress";
 import type { InvoiceData } from "@/components/DigitalInvoiceModal";
 
 const AICopywriterTab = dynamic(() => import("@/components/AICopywriterTab"), { ssr: false });
@@ -1061,8 +1062,9 @@ export default function Home() {
     if (!file) return;
 
     try {
+      const compressedQr = await compressImageFile(file, { maxDimension: 1280, quality: 0.85 });
       const formData = new FormData();
-      formData.append('qrFile', file);
+      formData.append('qrFile', compressedQr);
       const res = await authFetch('/api/admin/qr', {
         method: 'POST',
         body: formData,
@@ -4411,7 +4413,8 @@ export default function Home() {
           formData.append("message", selectedPostObj.message || "");
           
           if (selectedPostObj.file) {
-            formData.append("file", selectedPostObj.file);
+            const compressedPostFile = await compressImageFile(selectedPostObj.file, { maxDimension: 1280, quality: 0.82 });
+            formData.append("file", compressedPostFile);
           } else if (selectedPostObj.full_picture && !selectedPostObj.full_picture.startsWith('blob:')) {
             formData.append("imageUrl", selectedPostObj.full_picture);
           }
