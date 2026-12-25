@@ -1619,15 +1619,36 @@ export default function Home() {
       }
     };
 
-    const interval = setInterval(verifyDeviceStillTrusted, 15000);
+    // Single merged timer: Device Lock Guard + Session Keep-Alive (pauses completely when tab is hidden)
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const startTimer = () => {
+      if (interval !== null) return;
+      interval = setInterval(verifyDeviceStillTrusted, 15000);
+    };
+    const stopTimer = () => {
+      if (interval !== null) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+
+    if (document.visibilityState === 'visible') {
+      startTimer();
+    }
+
     const onFocusOrVisible = () => {
-      if (document.visibilityState === 'visible') verifyDeviceStillTrusted();
+      if (document.visibilityState === 'visible') {
+        verifyDeviceStillTrusted();
+        startTimer();
+      } else {
+        stopTimer();
+      }
     };
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
 
     return () => {
-      clearInterval(interval);
+      stopTimer();
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
@@ -1683,18 +1704,9 @@ export default function Home() {
 
     verifyAndMaintainSession();
 
-    // ៤. Silent Keep-Alive រៀងរាល់ ១០ នាទី ដើម្បីរក្សា Session និង Token ឱ្យនៅជាប់រហូតដល់ ១ ខែពេញ
-    const keepAliveInterval = setInterval(async () => {
-      try {
-        await supabase.auth.getSession();
-      } catch (e) {
-        // silent
-      }
-    }, 10 * 60 * 1000);
-
+    // Note: Silent Session Keep-Alive is now merged into the visibility-aware Device Lock guard above.
     return () => {
       isMounted = false;
-      clearInterval(keepAliveInterval);
     };
   }, []);
 
@@ -3666,13 +3678,38 @@ export default function Home() {
   useEffect(() => {
     if (!isAdmin) return;
     fetchClients(true);
-    
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      fetchClients(false);
-    }, 30000);
 
-    return () => clearInterval(interval);
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const startPolling = () => {
+      if (interval !== null) return;
+      interval = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        fetchClients(false);
+      }, 30000);
+    };
+    const stopPolling = () => {
+      if (interval !== null) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      startPolling();
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchClients(false);
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      stopPolling();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [isAdmin]);
 
   // 🌟 Auto-Sync ឈ្មោះផេក និង Token ពី Browser ចូលទៅក្នុង Supabase តាម API សុវត្ថិភាព (១ ទល់ ១)
@@ -3754,16 +3791,47 @@ export default function Home() {
       }
     };
 
-    // ដំណើរការត្រួតពិនិត្យលើកទី ១ ក្រោយពេល Login ចូលបាន ១០ វិនាទី
-    const initialTimer = setTimeout(checkSmartRulesAuto, 10000);
+    // ដំណើរការត្រួតពិនិត្យលើកទី ១ ក្រោយពេល Login ចូលបាន ១០ វិនាទី (តែពេល Tab កំពុងបើក)
+    let lastSmartRuleRun = 0;
+    const runSmartRulesIfVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      lastSmartRuleRun = Date.now();
+      checkSmartRulesAuto();
+    };
+    const initialTimer = setTimeout(runSmartRulesIfVisible, 10000);
 
-    // បន្ទាប់មកដំណើរការរៀងរាល់ ១៥ នាទី
-    const intervalTimer = setInterval(checkSmartRulesAuto, 15 * 60 * 1000);
+    // បន្ទាប់មកដំណើរការរៀងរាល់ ១៥ នាទី (ផ្អាកទាំងស្រុងពេលលាក់ Tab)
+    let intervalTimer: ReturnType<typeof setInterval> | null = null;
+    const startSmartTimer = () => {
+      if (intervalTimer !== null) return;
+      intervalTimer = setInterval(runSmartRulesIfVisible, 15 * 60 * 1000);
+    };
+    const stopSmartTimer = () => {
+      if (intervalTimer !== null) {
+        clearInterval(intervalTimer);
+        intervalTimer = null;
+      }
+    };
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      startSmartTimer();
+    }
+    const onSmartVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastSmartRuleRun >= 15 * 60 * 1000) {
+          runSmartRulesIfVisible();
+        }
+        startSmartTimer();
+      } else {
+        stopSmartTimer();
+      }
+    };
+    document.addEventListener('visibilitychange', onSmartVisibility);
 
     return () => {
       cancelled = true;
       clearTimeout(initialTimer);
-      clearInterval(intervalTimer);
+      stopSmartTimer();
+      document.removeEventListener('visibilitychange', onSmartVisibility);
     };
   }, [isFbConnected, selectedAdAccount]);
 
@@ -5155,9 +5223,9 @@ const fetchAdsets = async () => {
   });
 
   useEffect(() => {
-    const checkPendingInterval = setInterval(() => {
+    const checkPendingAds = () => {
       try {
-        if (typeof window === 'undefined' || document.hidden) return;
+        if (typeof window === 'undefined' || document.visibilityState !== 'visible') return;
         const stored = localStorage.getItem('pending_review_ads');
         const pending = stored ? JSON.parse(stored) : [];
         if (pending && pending.length > 0) {
@@ -5167,8 +5235,35 @@ const fetchAdsets = async () => {
           }
         }
       } catch (e) {}
-    }, 30000);
-    return () => clearInterval(checkPendingInterval);
+    };
+
+    let checkPendingInterval: ReturnType<typeof setInterval> | null = null;
+    const startPendingTimer = () => {
+      if (checkPendingInterval !== null) return;
+      checkPendingInterval = setInterval(checkPendingAds, 30000);
+    };
+    const stopPendingTimer = () => {
+      if (checkPendingInterval !== null) {
+        clearInterval(checkPendingInterval);
+        checkPendingInterval = null;
+      }
+    };
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      startPendingTimer();
+    }
+    const onPendingVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        startPendingTimer();
+      } else {
+        stopPendingTimer();
+      }
+    };
+    document.addEventListener('visibilitychange', onPendingVisibility);
+
+    return () => {
+      stopPendingTimer();
+      document.removeEventListener('visibilitychange', onPendingVisibility);
+    };
   }, []);
   
 
