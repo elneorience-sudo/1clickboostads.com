@@ -98,6 +98,36 @@ function safeCachePosts(key: string, posts: any[]): void {
   }
 }
 
+function pruneOversizedPostCaches(): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const toTrim: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith('cached_posts_')) continue;
+      const val = localStorage.getItem(k);
+      if (val && val.length > 40 * 1024) toTrim.push(k);
+    }
+    for (const k of toTrim) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(k) || '[]');
+        if (Array.isArray(parsed)) {
+          const trimmed = JSON.stringify(parsed.slice(0, MAX_CACHED_POSTS_IN_STORAGE));
+          if (trimmed.length <= 40 * 1024) {
+            localStorage.setItem(k, trimmed);
+          } else {
+            localStorage.removeItem(k);
+          }
+        } else {
+          localStorage.removeItem(k);
+        }
+      } catch {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch {}
+}
+
 export default function Home() {
   const alertedAdsRef = useRef<Set<string>>(new Set());
   const alertedApprovedAdsRef = useRef<Set<string>>(new Set());
@@ -1601,6 +1631,10 @@ export default function Home() {
       localStorage.removeItem('selectedAdAccount');
       localStorage.removeItem('cached_ad_accounts');
       localStorage.removeItem('cached_fb_pages');
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('cached_posts_')) localStorage.removeItem(k);
+      }
       localStorage.removeItem('activeTab');
       localStorage.removeItem('remembered_password');
       localStorage.removeItem('remembered_email');
@@ -1749,9 +1783,10 @@ export default function Home() {
   });
   const [isMounted, setIsMounted] = useState(false);
 
-  // 🌟 បន្ថែមទីនេះ៖ ការពារកុំឱ្យគាំង Blank Screen ពេល Refresh
+  // 🌟 បន្ថែមទីនេះ៖ ការពារកុំឱ្យគាំង Blank Screen ពេល Refresh + សម្អាត cached_posts_* ចាស់ៗធំៗ
   useEffect(() => {
     setIsMounted(true);
+    pruneOversizedPostCaches();
   }, []);
 
   // 🌟 ឆែកមើលការតភ្ជាប់ Facebook ពី Supabase Database (ការពារ Error JSON 100%)
