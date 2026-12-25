@@ -1,5 +1,6 @@
 // app/api/middleware/rateLimit.ts
 const rateLimitMap = new Map<string, { count: number; lastReset: number }>();
+const MAX_RATE_LIMIT_ENTRIES = 1000;
 
 /**
  * Synchronous in-memory rate limiter (single-instance / dev fallback).
@@ -10,14 +11,19 @@ export function checkRateLimit(ip: string, limit = 30, windowMs = 60000): boolea
   const windowData = rateLimitMap.get(key);
 
   if (!windowData || now - windowData.lastReset > windowMs) {
-    rateLimitMap.set(key, { count: 1, lastReset: now });
-    // Prevent unbounded memory growth
-    if (rateLimitMap.size > 5000) {
+    // Prevent unbounded memory growth (prune expired first, then evict oldest)
+    if (rateLimitMap.size >= MAX_RATE_LIMIT_ENTRIES) {
       const cutoff = now - windowMs;
       for (const [k, v] of rateLimitMap.entries()) {
         if (v.lastReset < cutoff) rateLimitMap.delete(k);
       }
+      while (rateLimitMap.size >= MAX_RATE_LIMIT_ENTRIES) {
+        const oldestKey = rateLimitMap.keys().next().value;
+        if (!oldestKey) break;
+        rateLimitMap.delete(oldestKey);
+      }
     }
+    rateLimitMap.set(key, { count: 1, lastReset: now });
     return true;
   }
 

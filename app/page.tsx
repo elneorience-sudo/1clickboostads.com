@@ -75,6 +75,28 @@ const datePresetOptions = [
   { value: 'maximum', label: 'Lifetime' },
 ];
 
+const MAX_CLIENT_SET_SIZE = 300;
+const MAX_CACHED_POSTS_IN_STORAGE = 20;
+
+function addToBoundedSet(set: Set<string>, value: string, maxSize = MAX_CLIENT_SET_SIZE): void {
+  if (set.has(value)) return;
+  while (set.size >= maxSize) {
+    const oldest = set.values().next().value;
+    if (oldest === undefined) break;
+    set.delete(oldest);
+  }
+  set.add(value);
+}
+
+function safeCachePosts(key: string, posts: any[]): void {
+  try {
+    if (typeof window === 'undefined' || !Array.isArray(posts)) return;
+    localStorage.setItem(key, JSON.stringify(posts.slice(0, MAX_CACHED_POSTS_IN_STORAGE)));
+  } catch {
+    // Ignore storage quota errors safely
+  }
+}
+
 export default function Home() {
   const alertedAdsRef = useRef<Set<string>>(new Set());
   const alertedApprovedAdsRef = useRef<Set<string>>(new Set());
@@ -870,7 +892,7 @@ export default function Home() {
 
       const isDisapproved = eff === 'DISAPPROVED' || cfgStatus === 'DISAPPROVED' || (ad.issues_info && ad.issues_info.length > 0);
       if (isDisapproved && !alertedAdsRef.current.has(ad.id)) {
-        alertedAdsRef.current.add(ad.id);
+        addToBoundedSet(alertedAdsRef.current, ad.id);
         const alertPayload = {
           adName: ad.name,
           adId: ad.id,
@@ -897,7 +919,7 @@ export default function Home() {
       const pendingMatch = pendingReviewAds.find((p: any) => String(p.id) === String(ad.id));
 
       if (isApproved && pendingMatch && !alertedApprovedAdsRef.current.has(String(ad.id)) && !notifiedApprovedAds.includes(String(ad.id))) {
-        alertedApprovedAdsRef.current.add(String(ad.id));
+        addToBoundedSet(alertedApprovedAdsRef.current, String(ad.id));
         notifiedApprovedAds.push(String(ad.id));
 
         pendingReviewAds = pendingReviewAds.filter((p: any) => String(p.id) !== String(ad.id));
@@ -928,7 +950,7 @@ export default function Home() {
 
     if (pendingUpdated) {
       try {
-        localStorage.setItem('pending_review_ads', JSON.stringify(pendingReviewAds));
+        localStorage.setItem('pending_review_ads', JSON.stringify(pendingReviewAds.slice(-50)));
         localStorage.setItem('notified_approved_ads', JSON.stringify(notifiedApprovedAds.slice(-100)));
       } catch (e) {}
     }
@@ -2161,7 +2183,7 @@ export default function Home() {
     if (data.success && data.accounts) {
       setAdAccountsList(data.accounts);
       // 💾 រក្សាទុក Cache សម្រាប់បើកលើកក្រោយភ្លាមៗ
-      localStorage.setItem('cached_ad_accounts', JSON.stringify(data.accounts));
+      try { localStorage.setItem('cached_ad_accounts', JSON.stringify((data.accounts || []).slice(0, 50))); } catch {}
       
       // 🤖 ឆែករក Ad Account ដែលជាប់បញ្ហាហិរញ្ញវត្ថុ/គាំងលុយ និងផ្ញើ Alert តាម Telegram (ជូន Client & Admin)
       const clientChatId = typeof window !== 'undefined' ? localStorage.getItem('client_telegram_chat_id') : null;
@@ -2170,7 +2192,7 @@ export default function Home() {
 
       data.accounts.forEach((acc: any) => {
         if ((acc.account_status === 2 || acc.account_status === 3) && !alertedAccountsRef.current.has(acc.account_id)) {
-          alertedAccountsRef.current.add(acc.account_id);
+          addToBoundedSet(alertedAccountsRef.current, acc.account_id);
           const alertPayload = {
             accountName: acc.name,
             accountId: acc.account_id,
@@ -3243,7 +3265,7 @@ export default function Home() {
             if (data.success && data.posts && data.posts.length > 0) {
               setPosts(data.posts);
               setPostsNextCursor(data.nextCursor || null);
-              localStorage.setItem(`cached_posts_${pageInfo.id}`, JSON.stringify(data.posts));
+              safeCachePosts(`cached_posts_${pageInfo.id}`, data.posts);
               const savedPost = localStorage.getItem("selectedPost");
               if (savedPost && data.posts.find((p: any) => p.id === savedPost)) {
                 setSelectedPost(savedPost);
@@ -3555,7 +3577,7 @@ export default function Home() {
           !attemptedFbLogoIdsRef.current.has(pageId) &&
           (!newLogos[client.id] || newLogos[client.id].includes('graph.facebook.com'))
         ) {
-          attemptedFbLogoIdsRef.current.add(pageId);
+          addToBoundedSet(attemptedFbLogoIdsRef.current, pageId);
           try {
             const res = await fbGraphFetch(`${encodeURIComponent(pageId)}?fields=picture{url}`);
             if (!res.ok) return;
@@ -4204,7 +4226,7 @@ export default function Home() {
         setPostsNextCursor(data.nextCursor || null);
         
         // 💾 រក្សាទុកចូលក្នុង localStorage (Cache) ទុកប្រើប្រាស់លើកក្រោយភ្លាមៗ
-        localStorage.setItem(cacheKey, JSON.stringify(data.posts));
+        safeCachePosts(cacheKey, data.posts);
 
         const savedPost = localStorage.getItem("selectedPost");
         if (savedPost && data.posts.find((p: any) => p.id === savedPost)) {
@@ -4241,15 +4263,13 @@ export default function Home() {
         if (resetPagination) {
           setPosts(data.posts);
           setPostsNextCursor(data.nextCursor || null);
-          localStorage.setItem(`cached_posts_${selectedPage}`, JSON.stringify(data.posts));
+          safeCachePosts(`cached_posts_${selectedPage}`, data.posts);
         } else {
           setPosts(prev => {
             const freshIds = new Set(data.posts.map((p: any) => p.id));
             const olderExtra = prev.filter((p: any) => p?.id && !freshIds.has(p.id));
             const merged = [...data.posts, ...olderExtra];
-            try {
-              localStorage.setItem(`cached_posts_${selectedPage}`, JSON.stringify(merged.slice(0, 100)));
-            } catch {}
+            safeCachePosts(`cached_posts_${selectedPage}`, merged);
             return merged;
           });
           setPostsNextCursor(prevCursor => prevCursor || data.nextCursor || null);
@@ -4287,9 +4307,7 @@ export default function Home() {
           const existingIds = new Set(prev.map((p: any) => p.id));
           const appended = data.posts.filter((p: any) => p?.id && !existingIds.has(p.id));
           const combined = [...prev, ...appended];
-          try {
-            localStorage.setItem(`cached_posts_${selectedPage}`, JSON.stringify(combined.slice(0, 100)));
-          } catch {}
+          safeCachePosts(`cached_posts_${selectedPage}`, combined);
           return combined;
         });
         setPostsNextCursor(data.nextCursor || null);

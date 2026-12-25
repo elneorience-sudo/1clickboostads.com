@@ -6,6 +6,7 @@ import { isAdminEmail, sanitizeFbId } from '@/lib/auth-guard';
 // Short-lived in-memory cache for Page Access Tokens (server-side only, never sent to browser)
 const pageTokenCache = new Map<string, { token: string; expiresAt: number }>();
 const PAGE_TOKEN_TTL_MS = 5 * 60 * 1000;
+const MAX_PAGE_TOKEN_CACHE = 500;
 
 /**
  * Fetches and decrypts the authenticated user's Facebook User Access Token from DB.
@@ -88,16 +89,21 @@ export async function getServerPageToken(
     );
     const data = await res.json();
     if (data?.access_token && typeof data.access_token === 'string') {
-      pageTokenCache.set(cacheKey, {
-        token: data.access_token,
-        expiresAt: Date.now() + PAGE_TOKEN_TTL_MS,
-      });
-      if (pageTokenCache.size > 2000) {
+      if (pageTokenCache.size >= MAX_PAGE_TOKEN_CACHE) {
         const now = Date.now();
         for (const [k, v] of pageTokenCache.entries()) {
           if (v.expiresAt < now) pageTokenCache.delete(k);
         }
+        while (pageTokenCache.size >= MAX_PAGE_TOKEN_CACHE) {
+          const oldestKey = pageTokenCache.keys().next().value;
+          if (!oldestKey) break;
+          pageTokenCache.delete(oldestKey);
+        }
       }
+      pageTokenCache.set(cacheKey, {
+        token: data.access_token,
+        expiresAt: Date.now() + PAGE_TOKEN_TTL_MS,
+      });
       return data.access_token;
     }
   } catch {}
