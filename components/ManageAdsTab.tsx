@@ -1,12 +1,17 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+
+const PAGE_SIZE = 30;
 
 interface ManageAdsTabProps {
   ctx: Record<string, any>;
 }
 
 export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
+  const [visibleCampaigns, setVisibleCampaigns] = useState(PAGE_SIZE);
+  const [visibleAdSets, setVisibleAdSets] = useState(PAGE_SIZE);
+  const [visibleAds, setVisibleAds] = useState(PAGE_SIZE);
   const {
     TradingViewAnalytics,
     activeManageTab,
@@ -631,7 +636,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                             <td colSpan={13} className={`p-10 text-center font-medium ${theme === 'dark' ? 'bg-[#0D1117] text-slate-500' : 'bg-slate-50 text-slate-500'}`}>No campaigns found.</td>
                           </tr>
                         ) : (
-                          campaignsList.map((c: any) => {
+                          campaignsList.slice(0, visibleCampaigns).map((c: any) => {
                             const ins = getInsights(c);
                             const results = getResults(ins, c.objective); 
                             const spend = ins ? ins.spend : null;
@@ -961,6 +966,25 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                             );
                           })
                         )}
+                        {campaignsList.length > visibleCampaigns && (
+                          <tr>
+                            <td colSpan={13} className="p-4 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setVisibleCampaigns((prev) => prev + PAGE_SIZE)}
+                                className={`px-5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer shadow-xs ${
+                                  theme === 'dark'
+                                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+                                    : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+                                }`}
+                              >
+                                {lang === 'kh'
+                                  ? `ផ្ទុកបន្ថែម +${Math.min(PAGE_SIZE, campaignsList.length - visibleCampaigns)} Campaigns (កំពុងបង្ហាញ ${visibleCampaigns} / ${campaignsList.length})`
+                                  : `Load more +${Math.min(PAGE_SIZE, campaignsList.length - visibleCampaigns)} Campaigns (showing ${visibleCampaigns} / ${campaignsList.length})`}
+                              </button>
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
 
 
@@ -1051,7 +1075,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                         ) : adsetsList.length === 0 ? (
                           <tr><td colSpan={15} className="p-10 text-center text-slate-500">រកមិនឃើញ Ad Sets ក្រោម Campaign នេះទេ</td></tr>
                         ) : (
-                          adsetsList.map((adset: any) => {
+                          adsetsList.slice(0, visibleAdSets).map((adset: any) => {
                             const ins = getInsights(adset);
                             const parentCamp = campaignsList.find((c: any) => c.id === selectedCampaigns[0]);
                             const objective = parentCamp?.objective || 'OUTCOME_ENGAGEMENT';
@@ -1377,6 +1401,25 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                             );
                           })
                         )}
+                        {adsetsList.length > visibleAdSets && (
+                          <tr>
+                            <td colSpan={15} className="p-4 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setVisibleAdSets((prev) => prev + PAGE_SIZE)}
+                                className={`px-5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer shadow-xs ${
+                                  theme === 'dark'
+                                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+                                    : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+                                }`}
+                              >
+                                {lang === 'kh'
+                                  ? `ផ្ទុកបន្ថែម +${Math.min(PAGE_SIZE, adsetsList.length - visibleAdSets)} Ad Sets (កំពុងបង្ហាញ ${visibleAdSets} / ${adsetsList.length})`
+                                  : `Load more +${Math.min(PAGE_SIZE, adsetsList.length - visibleAdSets)} Ad Sets (showing ${visibleAdSets} / ${adsetsList.length})`}
+                              </button>
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                       
                       {/* 🌟 ដាក់កូដ Total Footer Ad Sets ថ្មីនៅទីនេះ */}
@@ -1465,7 +1508,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                           ) : adsList.length === 0 ? (
                             <tr><td colSpan={12} className="p-10 text-center text-slate-500">រកមិនឃើញ Ads ក្រោម Campaign នេះទេ</td></tr>
                           ) : (
-                            adsList.map((ad: any) => {
+                            adsList.slice(0, visibleAds).map((ad: any) => {
                               const ins = ad.insights && ad.insights.data && ad.insights.data.length > 0 ? ad.insights.data[0] : null;
                               
                               const parentCamp = campaignsList.find((c: any) => c.id === (ad.campaign_id || selectedCampaigns[0])) || campaignsList[0];
@@ -1901,6 +1944,25 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                 </tr>
                               );
                             })
+                          )}
+                          {adsList.length > visibleAds && (
+                            <tr>
+                              <td colSpan={12} className="p-4 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => setVisibleAds((prev) => prev + PAGE_SIZE)}
+                                  className={`px-5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer shadow-xs ${
+                                    theme === 'dark'
+                                      ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+                                      : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+                                  }`}
+                                >
+                                  {lang === 'kh'
+                                    ? `ផ្ទុកបន្ថែម +${Math.min(PAGE_SIZE, adsList.length - visibleAds)} Ads (កំពុងបង្ហាញ ${visibleAds} / ${adsList.length})`
+                                    : `Load more +${Math.min(PAGE_SIZE, adsList.length - visibleAds)} Ads (showing ${visibleAds} / ${adsList.length})`}
+                                </button>
+                              </td>
+                            </tr>
                           )}
                         </tbody>
                       

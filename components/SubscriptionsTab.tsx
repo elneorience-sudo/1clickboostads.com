@@ -1,12 +1,15 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+
+const PAGE_SIZE = 30;
 
 interface SubscriptionsTabProps {
   ctx: Record<string, any>;
 }
 
 export default function SubscriptionsTab({ ctx }: SubscriptionsTabProps) {
+  const [visibleClients, setVisibleClients] = useState(PAGE_SIZE);
   const {
     BankTransactionsPanel,
     alert,
@@ -473,7 +476,7 @@ export default function SubscriptionsTab({ ctx }: SubscriptionsTabProps) {
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
-                              {displayedClients.map((item: any) => {
+                              {displayedClients.slice(0, visibleClients).map((item: any) => {
                                 const isExpired = new Date(item.expiry_date) < new Date();
                                 const isPendingSlip = item.slip_status === 'pending';
                                 const isHighlighted = highlightedClientId === item.id;
@@ -784,6 +787,25 @@ export default function SubscriptionsTab({ ctx }: SubscriptionsTabProps) {
                                   </tr>
                                 );
                               })}
+                              {displayedClients.length > visibleClients && (
+                                <tr>
+                                  <td colSpan={6} className="py-4 px-4 text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() => setVisibleClients((prev) => prev + PAGE_SIZE)}
+                                      className={`px-5 py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer shadow-xs ${
+                                        theme === 'dark'
+                                          ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+                                          : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+                                      }`}
+                                    >
+                                      {lang === 'kh'
+                                        ? `ផ្ទុកបន្ថែម +${Math.min(PAGE_SIZE, displayedClients.length - visibleClients)} (កំពុងបង្ហាញ ${visibleClients} / ${displayedClients.length})`
+                                        : `Load more +${Math.min(PAGE_SIZE, displayedClients.length - visibleClients)} (showing ${visibleClients} / ${displayedClients.length})`}
+                                    </button>
+                                  </td>
+                                </tr>
+                              )}
                             </tbody>
                           </table>
                         </div>
@@ -793,7 +815,7 @@ export default function SubscriptionsTab({ ctx }: SubscriptionsTabProps) {
                       {/* 📱 Mobile Client Cards Feed (Ultra Modern Touch View) */}
                       {/* ========================================================= */}
                       <div className="block lg:hidden space-y-3.5">
-                        {displayedClients.map((item: any) => {
+                        {displayedClients.slice(0, visibleClients).map((item: any) => {
                           const isExpired = new Date(item.expiry_date) < new Date();
                           const isPendingSlip = item.slip_status === 'pending';
                           const today = new Date();
@@ -1010,6 +1032,23 @@ export default function SubscriptionsTab({ ctx }: SubscriptionsTabProps) {
                             </div>
                           );
                         })}
+                        {displayedClients.length > visibleClients && (
+                          <div className="pt-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() => setVisibleClients((prev) => prev + PAGE_SIZE)}
+                              className={`w-full py-3 rounded-xl text-xs font-bold border transition cursor-pointer shadow-xs ${
+                                theme === 'dark'
+                                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+                                  : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+                              }`}
+                            >
+                              {lang === 'kh'
+                                ? `ផ្ទុកបន្ថែម +${Math.min(PAGE_SIZE, displayedClients.length - visibleClients)} (កំពុងបង្ហាញ ${visibleClients} / ${displayedClients.length})`
+                                : `Load more +${Math.min(PAGE_SIZE, displayedClients.length - visibleClients)} (showing ${visibleClients} / ${displayedClients.length})`}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </>
                   );
