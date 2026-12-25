@@ -1073,6 +1073,8 @@ export default function Home() {
 
   const fetchAdminQR = async () => {
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
       const res = await authFetch('/api/admin/qr');
       const json = await res.json();
       if (json.success && json.bank_qr_url) {
@@ -1793,6 +1795,8 @@ export default function Home() {
   useEffect(() => {
     const checkSupabaseConnection = async () => {
       try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
         const res = await authFetch('/api/auth/facebook/get-account');
         const contentType = res.headers.get("content-type");
 
@@ -5673,7 +5677,7 @@ const handleOpenDuplicateModal = () => {
           {/* Logo និង ទឹកប្រាក់ជំពាក់សម្រាប់ Mobile */}
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-2xl p-1 bg-gradient-to-br from-blue-500/15 via-indigo-500/15 to-purple-500/15 border border-indigo-500/25 shadow-sm flex items-center justify-center shrink-0 overflow-hidden backdrop-blur-md">
-              <img loading="lazy" decoding="async" src="/logo.png" alt="1 Click Boost Logo" className="w-[85%] h-[85%] object-contain pointer-events-none drop-shadow-xs" />
+              <img loading="lazy" decoding="async" src="/logo.webp" alt="1 Click Boost Logo" className="w-[85%] h-[85%] object-contain pointer-events-none drop-shadow-xs" />
             </div>
             <div className="flex flex-col min-w-0">
               <h1 className="text-sm sm:text-lg font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 truncate drop-shadow-xs">

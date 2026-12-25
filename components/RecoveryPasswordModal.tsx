@@ -151,7 +151,7 @@ export default function RecoveryPasswordModal({ theme = "light" }: RecoveryPassw
           <>
             <div className="flex items-center gap-3 mb-5 pb-4 border-b border-slate-200 dark:border-slate-800">
               <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200/60 dark:border-blue-800/50 flex items-center justify-center overflow-hidden shrink-0">
-                <img loading="lazy" decoding="async" src="/logo.png" alt="1Click Boost Ads" className="w-7 h-7 object-contain" />
+                <img loading="lazy" decoding="async" src="/logo.webp" alt="1Click Boost Ads" className="w-7 h-7 object-contain" />
               </div>
               <div>
                 <h2 className="text-base font-black">កំណត់លេខសម្ងាត់ថ្មី (Reset Password)</h2>

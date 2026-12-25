@@ -239,7 +239,7 @@ export default function DigitalInvoiceModal({
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-200">
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-600 p-1 flex items-center justify-center shadow-md shrink-0">
-                  <img loading="lazy" decoding="async" src="/logo.png" alt="1Click Boost Ads" className="w-[85%] h-[85%] object-contain" />
+                  <img loading="lazy" decoding="async" src="/logo.webp" alt="1Click Boost Ads" className="w-[85%] h-[85%] object-contain" />
                 </div>
                 <div>
                   <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900">

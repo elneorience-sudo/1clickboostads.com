@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { authFetch } from '@/lib/supabase';
+import { supabase, authFetch } from '@/lib/supabase';
 import { collectClientDeviceLabel } from '@/lib/device-info-client';
 
 interface DeviceItem {
@@ -36,6 +36,11 @@ export default function TrustedDevicesPanel({ theme, lang = 'kh', showToast }: T
   const loadDevices = useCallback(async () => {
     setLoading(true);
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setDevices([]);
+        return;
+      }
       const res = await authFetch('/api/devices');
       const json = await res.json();
       if (json.success) {

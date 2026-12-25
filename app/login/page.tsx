@@ -322,7 +322,7 @@ export default function LoginPage() {
         {/* Header Logo & Title */}
         <div className="flex flex-col items-center mb-6">
           <div className="w-12 h-12 bg-white rounded-[22.5%] overflow-hidden shadow-sm border border-slate-200 flex items-center justify-center mb-2">
-            <img src="/logo.png" alt="Logo" className="w-[85%] h-[85%] object-contain" />
+            <img src="/logo.webp" alt="Logo" className="w-[85%] h-[85%] object-contain" />
           </div>
           <h1 className="text-xl font-black text-blue-600">Ads Manager Pro</h1>
           <p className="text-xs text-slate-500 mt-0.5">
