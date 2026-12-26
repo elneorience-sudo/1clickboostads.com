@@ -3253,6 +3253,23 @@ export default function Home() {
     setSortField(field);
     setSortDirection(direction);
 
+    const getItemCpa = (item: any): number | null => {
+      const ins = getInsights(item);
+      const rawResults = getResults(ins, item.objective);
+      const spend = Number(ins?.spend || 0);
+      const resNum = rawResults !== "-" ? Number(rawResults) : 0;
+      if (resNum > 0 && spend > 0) return spend / resNum;
+      return null;
+    };
+
+    const getCpaTierRank = (cpa: number): number => {
+      if (cpa <= 0.50) return 1; // Very Cheap (ល្អខ្លាំង)
+      if (cpa <= 1.00) return 2; // Good (ល្អ)
+      if (cpa <= 2.00) return 3; // Normal (មធ្យម)
+      if (cpa <= 5.00) return 4; // Elevated (ថ្លៃបន្តិច)
+      return 5;                  // High / Critical (ថ្លៃខ្លាំង)
+    };
+
     const sorted = [...campaignsList].sort((a, b) => {
       let valA: any = "";
       let valB: any = "";
@@ -3267,6 +3284,18 @@ export default function Home() {
       } else if (field === 'results') {
         valA = Number(getResults(getInsights(a), a.objective)) || 0;
         valB = Number(getResults(getInsights(b), b.objective)) || 0;
+      } else if (field === 'cpa' || field === 'ai_cpa') {
+        const cpaA = getItemCpa(a);
+        const cpaB = getItemCpa(b);
+        // ដាក់ជួរដែលគ្មាន CPA (-) នៅខាងក្រោមជានិច្ច
+        if (cpaA === null && cpaB === null) return 0;
+        if (cpaA === null) return 1;
+        if (cpaB === null) return -1;
+        if (field === 'ai_cpa') {
+          const rankDiff = getCpaTierRank(cpaA) - getCpaTierRank(cpaB);
+          if (rankDiff !== 0) return direction === 'asc' ? rankDiff : -rankDiff;
+        }
+        return direction === 'asc' ? cpaA - cpaB : cpaB - cpaA;
       } else if (field === 'spend') {
         valA = Number(getInsights(a)?.spend) || 0;
         valB = Number(getInsights(b)?.spend) || 0;

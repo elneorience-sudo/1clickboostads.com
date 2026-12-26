@@ -608,11 +608,13 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                           <th onClick={() => handleSort('results')} className={`p-3 border-r min-w-[150px] font-bold cursor-pointer select-none ${theme === 'dark' ? 'border-slate-700 hover:bg-[#1C2128]' : 'border-slate-200 hover:bg-slate-200'}`}>
                             <div className="flex items-center justify-between"><span>Results</span><span>{sortField === 'results' ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span></div>
                           </th>
-                          <th className={`p-3 border-r min-w-[120px] font-bold ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>Cost per result</th>
+                          <th onClick={() => handleSort('cpa')} className={`p-3 border-r min-w-[140px] font-bold cursor-pointer select-none transition ${theme === 'dark' ? 'border-slate-700 hover:bg-[#1C2128]' : 'border-slate-200 hover:bg-slate-200'}`}>
+                            <div className="flex items-center justify-between gap-2"><span>Cost per result</span><span>{sortField === 'cpa' ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span></div>
+                          </th>
                           
                           {/* 🌟 ជួរឈរថ្មី៖ បង្ហាញការវាយតម្លៃ AI លើកម្រិត CPA */}
-                          <th className={`p-3 border-r min-w-[150px] font-bold text-blue-600 dark:text-blue-400 ${theme === 'dark' ? 'border-slate-700 bg-blue-950/20' : 'border-slate-200 bg-blue-50/50'}`}>
-                            ការវាយតម្លៃ AI (CPA)
+                          <th onClick={() => handleSort('ai_cpa')} className={`p-3 border-r min-w-[175px] font-bold text-blue-600 dark:text-blue-400 cursor-pointer select-none transition ${theme === 'dark' ? 'border-slate-700 bg-blue-950/20 hover:bg-blue-950/40' : 'border-slate-200 bg-blue-50/50 hover:bg-blue-100/70'}`}>
+                            <div className="flex items-center justify-between gap-2"><span className="whitespace-nowrap">ការវាយតម្លៃ AI (CPA)</span><span>{sortField === 'ai_cpa' ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span></div>
                           </th>
 
                           <th onClick={() => handleSort('budget')} className={`p-3 border-r min-w-[100px] font-bold cursor-pointer select-none ${theme === 'dark' ? 'border-slate-700 hover:bg-[#1C2128]' : 'border-slate-200 hover:bg-slate-200'}`}>
