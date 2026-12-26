@@ -1245,6 +1245,8 @@ export default function Home() {
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditResult, setAuditResult] = useState<any>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [ttsLoading, setTtsLoading] = useState(false);
+  const [ttsSpeed, setTtsSpeed] = useState<number>(1.2);
 
   // 🌟 States បន្ថែមសម្រាប់ Duplicate Ad พร้อม Popup ជ្រើសរើស Post ស្អាត
   const [isAdDuplicateModalOpen, setIsAdDuplicateModalOpen] = useState(false);
@@ -1273,90 +1275,94 @@ export default function Home() {
     setIsAuditModalOpen(true);
     setAuditLoading(true);
     setAuditResult(null);
-    if (typeof stopKhmerSpeech === 'function') stopKhmerSpeech();
+    stopKhmerSpeech();
+    clearTtsCache();
+    // 🔓 ដោះសោ Audio ភ្លាមៗក្នុង User Click Gesture ដើម្បីឱ្យ Auto-play ដំណើរការបាន 100% លើគ្រប់ Browser
+    unlockKhmerAudio();
 
-    // 🌟 ១. ទាញយកទិន្នន័យពី Facebook ឱ្យដូចគ្នាបេះបិទ ១០០% ជាមួយតារាង Ads
+    // 🌟 ១. ទាញយកទិន្នន័យពិតប្រាកដពី Facebook Insights (រួមទាំង CTR, Clicks, CPC, CPM, Frequency)
     const ins = adItem.insights && adItem.insights.data && adItem.insights.data.length > 0 ? adItem.insights.data[0] : null;
     const spendNum = Number(ins?.spend || 0);
     const spend = spendNum.toFixed(2);
     const impressions = Number(ins?.impressions || 0);
     const reach = Number(ins?.reach || 0);
+    const frequency = Number(ins?.frequency || 0);
+    const clicks = Number(ins?.clicks || 0);
+    const linkClickObj = ins?.actions?.find((a: any) => a.action_type === 'link_click');
+    const linkClicks = Number(ins?.inline_link_clicks || linkClickObj?.value || 0);
+    const metaCtr = Number(ins?.ctr || 0);
+    const metaLinkCtr = Number(ins?.inline_link_click_ctr || 0);
+    const metaCpc = Number(ins?.cpc || 0);
+    const metaCpm = Number(ins?.cpm || 0);
 
-    // ប្រើប្រាស់អនុគមន៍ getResults ដូចក្នុងតារាង ដើម្បីចាប់យកចំនួនឆាតពិតប្រាកដ (មិនច្រឡំជាមួយ Link Click)
-    const parentCamp = campaignsList.find(c => c.id === (adItem.campaign_id || selectedCampaigns[0])) || campaignsList[0];
+    // ប្រើប្រាស់ Campaign ពិតប្រាកដរបស់ Ad នេះ (កុំច្រឡំយក Campaign ផ្សេង)
+    const parentCamp = campaignsList.find(c => c.id === adItem.campaign_id)
+      || campaignsList.find(c => c.id === selectedCampaigns[0])
+      || null;
     const objective = parentCamp?.objective || 'OUTCOME_ENGAGEMENT';
+    const isMessageObjective = objective === 'OUTCOME_ENGAGEMENT' || objective === 'MESSAGES';
+    const resultLabel = isMessageObjective ? 'ឆាត (Messages)' : 'ចុចតំណ (Link Clicks)';
     const rawResults = getResults(ins, objective);
     const results = rawResults !== "-" ? Number(rawResults) : 0;
 
-    // គណនា CTR ពីចំនួន Click ឬ Results និងគណនា CPA ពិតប្រាកដដូចក្នុងតារាង
-    const linkClickObj = ins?.actions?.find((a: any) => a.action_type === 'link_click');
-    const clicksForCtr = linkClickObj ? Number(linkClickObj.value) : results;
-    const ctr = impressions > 0 ? ((clicksForCtr / impressions) * 100).toFixed(2) : "0.00";
-    const cpaNum = results > 0 ? (spendNum / results) : 0;
+    // គណនា CTR / CPA ត្រឹមត្រូវ (កែបញ្ហា $0.87 / 2 = $0.43 -> $0.44)
+    const ctrVal = metaCtr > 0
+      ? metaCtr
+      : impressions > 0 && (clicks > 0 || linkClicks > 0)
+        ? ((clicks || linkClicks) / impressions) * 100
+        : 0;
+    const linkCtrVal = metaLinkCtr > 0
+      ? metaLinkCtr
+      : impressions > 0 && linkClicks > 0
+        ? (linkClicks / impressions) * 100
+        : 0;
+    const ctr = ctrVal.toFixed(2);
+    const cpaNum = results > 0 ? Math.round(((spendNum / results) + Number.EPSILON) * 100) / 100 : 0;
     const cpa = results > 0 ? cpaNum.toFixed(2) : "0.00";
 
-    // 🌟 ២. កំណត់ចំណាត់ថ្នាក់ស្តង់ដារឱ្យត្រូវគ្នា ១០០% ជាមួយជួរឈរ "ការវាយតម្លៃ AI (CPA)" ក្នុងតារាង
-    let standardStatusColor: 'green' | 'yellow' | 'red' = 'green';
-    let standardTitle = '';
-    let standardTierLabel = '';
-
-    if (results === 0 && spendNum > 0) {
-      standardStatusColor = 'red';
-      standardTierLabel = 'អត់ល្អ (Critical - ចំណាយប្រាក់តែមិនទាន់មានលទ្ធផល)';
-      standardTitle = `ចំណាយអស់ $${spend} តែមិនទាន់ទទួលបានឆាត (កម្រិតអត់ល្អ / Critical)`;
-    } else if (results === 0 && spendNum === 0) {
-      standardStatusColor = 'yellow';
-      standardTierLabel = 'មិនទាន់មានទិន្នន័យគ្រប់គ្រាន់';
-      standardTitle = `ប៉ុស្តិ៍នេះមិនទាន់មានការចំណាយ និងលទ្ធផលនៅឡើយទេ`;
-    } else if (cpaNum <= 0.50) {
-      standardStatusColor = 'green';
-      standardTierLabel = 'ល្អខ្លាំង (Excellent - CPA ≤ $0.50)';
-      standardTitle = `ថ្លៃដើមក្នុងមួយឆាត ($${cpa}) ស្ថិតក្នុងកម្រិតល្អខ្លាំង (Excellent)`;
-    } else if (cpaNum <= 1.00) {
-      standardStatusColor = 'green';
-      standardTierLabel = 'ល្អ (Good - CPA $0.51 - $1.00)';
-      standardTitle = `ថ្លៃដើមក្នុងមួយឆាត ($${cpa}) ស្ថិតក្នុងកម្រិតល្អ (Good)`;
-    } else if (cpaNum <= 2.00) {
-      standardStatusColor = 'yellow';
-      standardTierLabel = 'មធ្យម (Average - CPA $1.01 - $2.00)';
-      standardTitle = `ថ្លៃដើមក្នុងមួយឆាត ($${cpa}) ស្ថិតក្នុងកម្រិតមធ្យម (Average) គួរកែលម្អបន្ថែម`;
-    } else if (cpaNum <= 5.00) {
-      standardStatusColor = 'red';
-      standardTierLabel = 'ខ្សោយ (Poor - CPA $2.01 - $5.00)';
-      standardTitle = `ថ្លៃដើមក្នុងមួយឆាត ($${cpa}) ខ្ពស់ពេក ស្ថិតក្នុងកម្រិតខ្សោយ (Poor)`;
-    } else {
-      standardStatusColor = 'red';
-      standardTierLabel = 'អត់ល្អ (Critical - CPA > $5.00)';
-      standardTitle = `ថ្លៃដើមក្នុងមួយឆាត ($${cpa}) ថ្លៃខ្លាំង ស្ថិតក្នុងកម្រិតអត់ល្អ (Critical)`;
-    }
+    const dailyBudgetRaw = Number(adItem.daily_budget || adItem.adset?.daily_budget || 0);
+    const dailyBudget = dailyBudgetRaw > 0 ? dailyBudgetRaw / 100 : 0;
 
     try {
       const res = await authFetch('/api/ai-audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          adName: `${adItem.name} [ការវាយតម្លៃស្តង់ដារតារាង៖ ${standardTierLabel}, ចំនួនឆាតពិតប្រាកដ៖ ${results}, ថ្លៃក្នុងមួយឆាត CPA៖ $${cpa}, ចំនួនអ្នកឃើញ Reach៖ ${reach}]`,
-          spend,
+          adName: adItem.name || 'N/A',
+          campaignName: parentCamp?.name || '',
+          objective,
+          resultLabel,
+          datePreset: selectedDatePreset || 'last_30d',
+          effectiveStatus: adItem.effective_status || adItem.status || '',
+          dailyBudget,
+          spend: spendNum,
           results,
           impressions,
           reach,
-          ctr,
-          cpa
+          frequency,
+          clicks,
+          linkClicks,
+          ctr: Number(ctr),
+          linkCtr: Number(linkCtrVal.toFixed(2)),
+          cpc: metaCpc,
+          cpm: metaCpm,
+          cpa: cpaNum
         })
       });
       const data = await res.json();
       
       if (data.success && data.audit) {
-        // 🌟 ៣. បង្ខំឱ្យពណ៌ (statusColor) និងចំណាត់ថ្នាក់ (title) ត្រូវគ្នា ១០០% ជាមួយតារាង Facebook
-        setAuditResult({
-          ...data.audit,
-          statusColor: standardStatusColor,
-          title: standardTitle
-        });
-        // 👇 ថែមកូដ ២ ជួរនេះចូល ដើម្បីកត់ចំណាំថាប្រើរួចហើយ ថ្ងៃនេះ
+        // 🌟 រក្សាការវាយតម្លៃពិតប្រាកដពី AI (ដែលគិតទាំង CPA និង Sample Size)
+        setAuditResult(data.audit);
+        // 👇 កត់ចំណាំថាប្រើរួចហើយ ថ្ងៃនេះ
         localStorage.setItem('lastAiAuditDate', Date.now().toString());
         setCanUseAiAudit(false);
 
+        // 🔊 ចាក់សំឡេងនិយាយខ្មែរពិរោះ Auto ភ្លាមៗ (ប្រើ Audio Element ដែលបានដោះសោរួច)
+        const speechText = buildAuditSpeechText(data.audit);
+        if (speechText) {
+          void speakKhmerText(speechText, { forceStart: true });
+        }
       } else {
         if (data.error && data.error.includes("429")) {
           alert("⚠️ AI ជាប់ដែនកំណត់ Free Tier មួយភ្លែត (Rate Limit)! សូមរង់ចាំ ១០ វិនាទីរួចចុចមើលម្ដងទៀត។");
@@ -1380,149 +1386,262 @@ export default function Home() {
   };
   
 
-  // 🔊 មុខងារ AI Voice និយាយភាសាខ្មែរពិតប្រាកដ (បំបែកប្រយោគខ្លីៗ + អានតគ្នារលូន ១០០%)
+  // 🔊 មុខងារ AI Voice និយាយភាសាខ្មែរពិរោះ (Gemini 3.8 Studio TTS + Fast Playback + Auto-Play Unlock)
+  const SILENT_WAV_DATA_URL = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsBlobUrlRef = useRef<string | null>(null);
+  const ttsCachedTextRef = useRef<string>("");
+  const ttsRequestIdRef = useRef<number>(0);
   const isSpeakingRef = useRef<boolean>(false);
 
+  const ensureAudioElement = () => {
+    if (typeof window === "undefined") return null;
+    if (!ttsAudioRef.current) {
+      const audio = new Audio();
+      audio.preload = "auto";
+      ttsAudioRef.current = audio;
+    }
+    return ttsAudioRef.current;
+  };
+
+  const applyAudioSpeed = (audio: HTMLAudioElement, speed: number) => {
+    audio.playbackRate = speed;
+    // រក្សាកម្រិតសំឡេងធម្មជាតិ មិនឱ្យស្រួចដូចរ៉ូបូតពេលបង្កើនល្បឿន
+    try {
+      (audio as HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
+      (audio as HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+    } catch {}
+  };
+
+  const unlockKhmerAudio = () => {
+    const audio = ensureAudioElement();
+    if (!audio) return;
+    try {
+      audio.muted = true;
+      audio.src = SILENT_WAV_DATA_URL;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise
+          .then(() => {
+            if (!isSpeakingRef.current) {
+              audio.pause();
+              audio.currentTime = 0;
+            }
+            audio.muted = false;
+          })
+          .catch(() => {
+            audio.muted = false;
+          });
+      } else {
+        audio.muted = false;
+      }
+    } catch {
+      audio.muted = false;
+    }
+  };
+
+  const clearTtsCache = () => {
+    if (ttsBlobUrlRef.current) {
+      URL.revokeObjectURL(ttsBlobUrlRef.current);
+      ttsBlobUrlRef.current = null;
+    }
+    ttsCachedTextRef.current = "";
+  };
+
+  const buildAuditSpeechText = (audit: any) => {
+    if (!audit) return "";
+    return `${audit.title || ""}។ ${audit.analysis || ""}។ យោបល់ណែនាំ៖ ${audit.recommendation || ""}`
+      .replace(/\s+/g, " ")
+      .trim();
+  };
+
   const stopKhmerSpeech = () => {
+    ttsRequestIdRef.current++;
     isSpeakingRef.current = false;
     setIsSpeaking(false);
+    setTtsLoading(false);
     if (ttsAudioRef.current) {
-      ttsAudioRef.current.pause();
-      ttsAudioRef.current.currentTime = 0;
-      ttsAudioRef.current = null;
+      try {
+        ttsAudioRef.current.pause();
+        ttsAudioRef.current.currentTime = 0;
+      } catch {}
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
   };
 
-  const speakKhmerText = (text: string) => {
+  const playGoogleTtsFallback = (cleanText: string, reqId: number) => {
+    const audio = ensureAudioElement();
+    if (!audio || reqId !== ttsRequestIdRef.current) return;
+
+    if (typeof document !== "undefined" && !document.querySelector('meta[name="referrer"]')) {
+      const meta = document.createElement("meta");
+      meta.name = "referrer";
+      meta.content = "no-referrer";
+      document.head.appendChild(meta);
+    }
+
+    const rawParts = cleanText.split(/(?<=[។!?.\n])\s*/);
+    const chunks: string[] = [];
+    let current = "";
+    for (const part of rawParts) {
+      if ((current + " " + part).trim().length <= 140) {
+        current = (current + " " + part).trim();
+      } else {
+        if (current) chunks.push(current);
+        if (part.length <= 140) {
+          current = part.trim();
+        } else {
+          for (const w of part.split(" ")) {
+            if ((current + " " + w).trim().length <= 140) {
+              current = (current + " " + w).trim();
+            } else {
+              if (current) chunks.push(current);
+              current = w;
+            }
+          }
+        }
+      }
+    }
+    if (current) chunks.push(current);
+    if (chunks.length === 0) {
+      setIsSpeaking(false);
+      isSpeakingRef.current = false;
+      return;
+    }
+
+    let index = 0;
+    const playNextChunk = () => {
+      if (!isSpeakingRef.current || reqId !== ttsRequestIdRef.current || index >= chunks.length) {
+        if (reqId === ttsRequestIdRef.current) {
+          isSpeakingRef.current = false;
+          setIsSpeaking(false);
+          setTtsLoading(false);
+        }
+        return;
+      }
+      const q = encodeURIComponent(chunks[index]);
+      audio.src = `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=km&dt=t&q=${q}`;
+      applyAudioSpeed(audio, Math.max(1.2, ttsSpeed));
+      audio.muted = false;
+      audio.onended = () => { index++; playNextChunk(); };
+      audio.onerror = () => { index++; playNextChunk(); };
+      audio.play().catch(() => {
+        if (reqId === ttsRequestIdRef.current) {
+          isSpeakingRef.current = false;
+          setIsSpeaking(false);
+          setTtsLoading(false);
+        }
+      });
+    };
+
+    isSpeakingRef.current = true;
+    setTtsLoading(false);
+    setIsSpeaking(true);
+    playNextChunk();
+  };
+
+  const speakKhmerText = async (text: string, options?: { forceStart?: boolean }) => {
     if (!text) return;
 
-    // បើកំពុងនិយាយ ឱ្យវាឈប់ភ្លាមពេលចុចម្ដងទៀត
-    if (isSpeakingRef.current || isSpeaking) {
+    // បើកំពុងនិយាយ ហើយចុចប៊ូតុងម្ដងទៀត ឱ្យឈប់ភ្លាម (លើកលែង Auto-play forceStart)
+    if (!options?.forceStart && (isSpeakingRef.current || isSpeaking || ttsLoading)) {
       stopKhmerSpeech();
       return;
     }
 
-    try {
-      // ១. បន្ថែម meta no-referrer ដើម្បីកុំឱ្យ Google ប្លុកសំឡេងពេលហៅពី Browser
-      if (typeof document !== "undefined" && !document.querySelector('meta[name="referrer"]')) {
-        const meta = document.createElement("meta");
-        meta.name = "referrer";
-        meta.content = "no-referrer";
-        document.head.appendChild(meta);
-      }
+    stopKhmerSpeech();
+    const reqId = ++ttsRequestIdRef.current;
+    const audio = ensureAudioElement();
+    if (!audio) return;
 
-      // ២. សម្អាតសញ្ញា Emoji និងតួអក្សរពិសេស ដើម្បីឱ្យអានភាសាខ្មែរបានរលូន
-      const cleanText = text
-        .replace(/[🤖📊💡🟢🟡🔴📌🔊✓✕*#_~`>]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+    const cleanText = text
+      .replace(/[🤖📊💡🟢🟡🔴📌🔊✓✕*#_~`>]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleanText) return;
 
-      // ៣. បំបែកអត្ថបទវែងៗឱ្យទៅជាប្រយោគខ្លីៗ (ក្រោម ១៤០ តួអក្សរ) ដើម្បីអានតគ្នាไม่ដាច់
-      const rawParts = cleanText.split(/(?<=[។!?.\n])\s*/);
-      const chunks: string[] = [];
-      let current = "";
-
-      for (const part of rawParts) {
-        if ((current + " " + part).trim().length <= 140) {
-          current = (current + " " + part).trim();
-        } else {
-          if (current) chunks.push(current);
-          if (part.length <= 140) {
-            current = part.trim();
-          } else {
-            const words = part.split(" ");
-            let sub = "";
-            for (const w of words) {
-              if ((sub + " " + w).trim().length <= 140) {
-                sub = (sub + " " + w).trim();
-              } else {
-                if (sub) chunks.push(sub);
-                sub = w;
-              }
-            }
-            current = sub;
-          }
-        }
-      }
-      if (current) chunks.push(current);
-
-      if (chunks.length === 0) return;
-
-      isSpeakingRef.current = true;
-      setIsSpeaking(true);
-
-      // ៤. ចាក់សំឡេងភាសាខ្មែរតាមលំដាប់ប្រយោគនីមួយៗរហូតដល់ចប់
-      let index = 0;
-      const playNextChunk = () => {
-        if (!isSpeakingRef.current || index >= chunks.length) {
+    const playBlobUrl = (blobUrl: string) => {
+      if (reqId !== ttsRequestIdRef.current) return;
+      audio.muted = false;
+      audio.src = blobUrl;
+      applyAudioSpeed(audio, ttsSpeed);
+      audio.onended = () => {
+        if (reqId === ttsRequestIdRef.current) {
           isSpeakingRef.current = false;
           setIsSpeaking(false);
-          return;
         }
-
-        const q = encodeURIComponent(chunks[index]);
-        const audioUrl = `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=km&dt=t&q=${q}`;
-        const audio = new Audio(audioUrl);
-        ttsAudioRef.current = audio;
-
-        audio.onended = () => {
-          index++;
-          playNextChunk();
-        };
-
-        audio.onerror = () => {
-          const fallbackUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${q}&tl=km&client=tw-ob`;
-          const fallbackAudio = new Audio(fallbackUrl);
-          ttsAudioRef.current = fallbackAudio;
-
-          fallbackAudio.onended = () => {
-            index++;
-            playNextChunk();
-          };
-          fallbackAudio.onerror = () => {
-            index++;
-            playNextChunk();
-          };
-          fallbackAudio.play().catch(() => {
-            isSpeakingRef.current = false;
-            setIsSpeaking(false);
-          });
-        };
-
-        audio.play().catch(() => {
-          isSpeakingRef.current = false;
-          setIsSpeaking(false);
-        });
       };
+      audio.onerror = () => {
+        if (reqId === ttsRequestIdRef.current) {
+          isSpeakingRef.current = false;
+          setIsSpeaking(false);
+        }
+      };
+      isSpeakingRef.current = true;
+      setTtsLoading(false);
+      setIsSpeaking(true);
+      audio.play().catch(() => {
+        if (reqId === ttsRequestIdRef.current) {
+          isSpeakingRef.current = false;
+          setIsSpeaking(false);
+          setTtsLoading(false);
+        }
+      });
+    };
 
-      playNextChunk();
-    } catch (e) {
-      isSpeakingRef.current = false;
-      setIsSpeaking(false);
+    // ✅ ប្រើសំឡេងដែលបាន Cache រួច បើអានអត្ថបទដដែល (Replay ភ្លាមៗ)
+    if (ttsBlobUrlRef.current && ttsCachedTextRef.current === cleanText) {
+      playBlobUrl(ttsBlobUrlRef.current);
+      return;
+    }
+
+    // 🎙️ ហៅ Gemini 3.8 Studio TTS (សំឡេងខ្មែរពិរោះ ធម្មជាតិ មិនមែនរ៉ូបូត)
+    setTtsLoading(true);
+    try {
+      const res = await authFetch('/api/ai-tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: cleanText, voice: 'Aoede' }),
+      });
+
+      if (reqId !== ttsRequestIdRef.current) return;
+
+      if (res.ok && (res.headers.get('content-type') || '').startsWith('audio/')) {
+        const blob = await res.blob();
+        if (reqId !== ttsRequestIdRef.current) return;
+        clearTtsCache();
+        const blobUrl = URL.createObjectURL(blob);
+        ttsBlobUrlRef.current = blobUrl;
+        ttsCachedTextRef.current = cleanText;
+        playBlobUrl(blobUrl);
+        return;
+      }
+    } catch {
+      // fallback ខាងក្រោម
+    }
+
+    // Fallback ទៅ Google Translate TTS (ក៏បង្កើនល្បឿនឱ្យលឿនជាងមុនដែរ)
+    if (reqId === ttsRequestIdRef.current) {
+      playGoogleTtsFallback(cleanText, reqId);
     }
   };
 
-  // 🔊 មុខងារ Auto-Play ពេល Pop-up ផ្ទាំងលោតមកដល់និយាយភ្លាមៗជាខ្មែរ និងបិទសំឡេងពេលបិទផ្ទាំង
+  // បិទសំឡេង និងសម្អាត Cache ពេលបិទផ្ទាំង Modal ឬចាកចេញពីទំព័រ
   useEffect(() => {
-    if (auditResult && isAuditModalOpen) {
-      const fullText = `ចំណាត់ថ្នាក់ពាណិជ្ជកម្ម៖ ${auditResult.title}។ ការវិភាគស៊ីជម្រៅ៖ ${auditResult.analysis}។ យោបល់ណែនាំ៖ ${auditResult.recommendation}`;
-      
-      const timer = setTimeout(() => {
-        speakKhmerText(fullText);
-      }, 400);
-
-      return () => {
-        clearTimeout(timer);
-        stopKhmerSpeech();
-      };
-    } else {
+    if (!isAuditModalOpen) {
       stopKhmerSpeech();
+      clearTtsCache();
     }
-  }, [auditResult, isAuditModalOpen]);
+  }, [isAuditModalOpen]);
+
+  // កែល្បឿនសំឡេងភ្លាមៗពេលអ្នកប្រើចុចប្ដូរ Speed Pill
+  useEffect(() => {
+    if (ttsAudioRef.current) {
+      applyAudioSpeed(ttsAudioRef.current, ttsSpeed);
+    }
+  }, [ttsSpeed]);
 
   // 🔗 មុខងារ Connect Facebook (បន្ថែមសិទ្ធិ business_management និង HMAC Signed State ការពារការលួចភ្ជាប់)
   const handleFacebookConnect = async () => {
@@ -7953,30 +8072,75 @@ const handleOpenDuplicateModal = () => {
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
           <div className={`rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 ${theme === 'dark' ? 'bg-[#0D1117] text-white border border-slate-700' : 'bg-white text-slate-900'}`}>
 
-            <div className="flex justify-between items-center border-b pb-3 mb-3">
-              <div className="flex items-center gap-3">
+            <div className="flex justify-between items-center border-b pb-3 mb-3 gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-bold text-lg flex items-center gap-2">
                   <span>🤖</span> វិភាគការផ្សាយពាណិជ្ជកម្ម (AI Audit)
                 </h3>
                 {auditResult && !auditLoading && (
-                  <button 
-                    type="button"
-                    onClick={() => speakKhmerText(`${auditResult.title}។ ${auditResult.analysis}។ ${auditResult.recommendation}`)}
-                    className={`p-2 rounded-full border transition cursor-pointer flex items-center gap-1 text-xs font-bold ${
-                      isSpeaking ? 'bg-red-500 text-white border-red-600 animate-pulse' : 'bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-200'
-                    }`}
-                  >
-                    <span>🔊</span> <span>{isSpeaking ? "ឈប់អាន" : "ស្តាប់សំឡេង"}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void speakKhmerText(buildAuditSpeechText(auditResult))}
+                      className={`px-3 py-1.5 rounded-full border transition cursor-pointer flex items-center gap-1 text-xs font-bold ${
+                        isSpeaking
+                          ? 'bg-red-500 text-white border-red-600 animate-pulse'
+                          : ttsLoading
+                          ? 'bg-amber-100 text-amber-700 border-amber-200'
+                          : 'bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-200'
+                      }`}
+                    >
+                      <span>{ttsLoading ? '⏳' : isSpeaking ? '⏹' : '🔊'}</span>
+                      <span>{ttsLoading ? 'កំពុងបើកសំឡេង...' : isSpeaking ? 'ឈប់អាន' : 'ស្តាប់សំឡេង'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTtsSpeed((prev) => (prev === 1.0 ? 1.2 : prev === 1.2 ? 1.35 : 1.0))}
+                      title="ប្ដូរល្បឿនសំឡេង"
+                      className={`px-2 py-1.5 rounded-full border text-[11px] font-bold cursor-pointer transition ${
+                        theme === 'dark'
+                          ? 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+                          : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {ttsSpeed.toFixed(ttsSpeed === 1.2 || ttsSpeed === 1.0 ? 1 : 2)}x
+                    </button>
+                  </div>
                 )}
               </div>
-              <button onClick={() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setIsAuditModalOpen(false); }} className="text-xl font-bold text-slate-400 hover:text-red-500 cursor-pointer">&times;</button>
+              <button onClick={() => { stopKhmerSpeech(); setIsAuditModalOpen(false); }} className="text-xl font-bold text-slate-400 hover:text-red-500 cursor-pointer shrink-0">&times;</button>
             </div>
 
             {/* 🏷️ Source Badge: បង្ហាញច្បាស់ៗថាប្រើ Gemini Key ទីប៉ុន្មាន */}
             {auditResult && !auditLoading && auditResult.source && (
-              <div className="mb-4 px-3 py-1.5 bg-blue-500/10 border border-blue-500/30 text-blue-600 dark:text-blue-400 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs">
+              <div className="mb-3 px-3 py-1.5 bg-blue-500/10 border border-blue-500/30 text-blue-600 dark:text-blue-400 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs">
                 <span>📌</span> <span>{auditResult.source}</span>
+              </div>
+            )}
+
+            {/* 📊 តារាងតួលេខសង្ខេបពិតប្រាកដដែល AI បានយកទៅវិភាគ */}
+            {auditResult && !auditLoading && auditResult.metrics && (
+              <div className={`mb-3 grid grid-cols-5 gap-1.5 text-center p-2 rounded-xl border text-[11px] ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                <div>
+                  <div className="text-slate-400 font-semibold">Spend</div>
+                  <div className="font-black">${auditResult.metrics.spend}</div>
+                </div>
+                <div>
+                  <div className="text-slate-400 font-semibold">Results</div>
+                  <div className="font-black">{auditResult.metrics.results}</div>
+                </div>
+                <div>
+                  <div className="text-slate-400 font-semibold">CPA</div>
+                  <div className="font-black">{auditResult.metrics.cpa ? `$${auditResult.metrics.cpa}` : '-'}</div>
+                </div>
+                <div>
+                  <div className="text-slate-400 font-semibold">Reach</div>
+                  <div className="font-black">{Number(auditResult.metrics.reach || 0).toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-slate-400 font-semibold">CTR</div>
+                  <div className="font-black">{auditResult.metrics.ctr}%</div>
+                </div>
               </div>
             )}
 
@@ -8016,7 +8180,7 @@ const handleOpenDuplicateModal = () => {
             )}
 
             <div className="mt-6 flex justify-end">
-              <button onClick={() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); setIsAuditModalOpen(false); }} className="px-6 py-2.5 bg-slate-600 hover:bg-slate-700 text-white font-bold rounded-xl text-sm transition cursor-pointer">
+              <button onClick={() => { stopKhmerSpeech(); setIsAuditModalOpen(false); }} className="px-6 py-2.5 bg-slate-600 hover:bg-slate-700 text-white font-bold rounded-xl text-sm transition cursor-pointer">
                 បិទ (Close)
               </button>
             </div>

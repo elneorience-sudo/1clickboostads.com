@@ -1846,7 +1846,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
 
                                   {/* Cost Per Result */}
                                   <td className={`p-3 border-r text-right align-middle min-w-[120px] ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
-                                    <div className="font-black text-slate-900 dark:text-white tabular-nums tracking-tight text-[13px]">{cpa ? "$" + cpa.toFixed(2) : "-"}</div>
+                                    <div className="font-black text-slate-900 dark:text-white tabular-nums tracking-tight text-[13px]">{cpa !== null ? "$" + (Math.round((cpa + Number.EPSILON) * 100) / 100).toFixed(2) : "-"}</div>
                                     <div className="text-[10px] text-slate-500 uppercase mt-0.5">Per Result</div>
                                   </td>
 
