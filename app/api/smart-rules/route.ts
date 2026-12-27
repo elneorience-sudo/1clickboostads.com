@@ -89,11 +89,12 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 1. Fetch all ads and their insights from Meta Marketing API
+    // 1. Fetch all ads and their insights from Meta Marketing API (Authorization header, limit=100)
+    const fbAuthHeader = { Authorization: `Bearer ${accessToken}` };
     const fields = 'id,name,status,effective_status,adset_id,campaign_id,adset{id,name,daily_budget,lifetime_budget},insights.date_preset(' + date_preset + '){spend,impressions,reach,actions}';
-    const adsUrl = `https://graph.facebook.com/v24.0/${cleanAccountId}/ads?fields=${fields}&limit=250&access_token=${accessToken}`;
+    const adsUrl = `https://graph.facebook.com/v24.0/${cleanAccountId}/ads?fields=${fields}&limit=100`;
 
-    const fbRes = await fetch(adsUrl);
+    const fbRes = await fetch(adsUrl, { headers: fbAuthHeader, cache: 'no-store' });
     const fbData = await fbRes.json();
 
     if (fbData.error) {
@@ -121,12 +122,12 @@ export async function POST(req: NextRequest) {
         try {
           const pauseRes = await fetch(`https://graph.facebook.com/v24.0/${ad.id}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...fbAuthHeader },
             body: JSON.stringify({
-              status: 'PAUSED',
-              access_token: accessToken
+              status: 'PAUSED'
             })
           });
+          await new Promise((resolve) => setTimeout(resolve, 250));
           const pauseData = await pauseRes.json();
 
           if (pauseData.success || !pauseData.error) {
@@ -167,12 +168,12 @@ export async function POST(req: NextRequest) {
           try {
             const pauseRes = await fetch(`https://graph.facebook.com/v24.0/${ad.id}`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', ...fbAuthHeader },
               body: JSON.stringify({
-                status: 'PAUSED',
-                access_token: accessToken
+                status: 'PAUSED'
               })
             });
+            await new Promise((resolve) => setTimeout(resolve, 250));
             const pauseData = await pauseRes.json();
 
             if (pauseData.success || !pauseData.error) {
@@ -213,12 +214,12 @@ export async function POST(req: NextRequest) {
             try {
               await fetch(`https://graph.facebook.com/v24.0/${ad.adset.id}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...fbAuthHeader },
                 body: JSON.stringify({
-                  daily_budget: newBudget,
-                  access_token: accessToken
+                  daily_budget: newBudget
                 })
               });
+              await new Promise((resolve) => setTimeout(resolve, 250));
 
               if (ruleConfig.chatId) {
                 await notifySmartRuleHighCpaTriggered({

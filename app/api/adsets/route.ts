@@ -22,16 +22,22 @@ export async function GET(request: Request) {
       throw new Error("Missing Facebook Access Token");
     }
 
+    const fbHeaders = { Authorization: `Bearer ${accessToken}` };
     let allAdsets: any[] = [];
 
     if (campaignIdsParam) {
       const campaignIds = campaignIdsParam.split(',').map((id) => sanitizeFbId(id)).filter((id): id is string => Boolean(id));
       
-      for (const campId of campaignIds) {
-        const url = `https://graph.facebook.com/v24.0/${campId}/adsets?fields=id,name,status,effective_status,daily_budget,lifetime_budget,end_time,bid_strategy,updated_time,ads{id,status,effective_status,name},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
+      for (let i = 0; i < campaignIds.length; i++) {
+        const campId = campaignIds[i];
+        const url = `https://graph.facebook.com/v24.0/${campId}/adsets?fields=id,name,status,effective_status,daily_budget,lifetime_budget,end_time,bid_strategy,updated_time,ads{id,status,effective_status,name},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=100`;
         
-        const response = await fetch(url, { cache: 'no-store' });
+        const response = await fetch(url, { headers: fbHeaders, cache: 'no-store' });
         const data = await response.json();
+
+        if (i < campaignIds.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 120));
+        }
 
         if (data.error) continue;
 
@@ -70,9 +76,9 @@ export async function GET(request: Request) {
     } 
     else if (adAccountId) {
       const targetAccount = adAccountId.startsWith('act_') ? adAccountId : `act_${adAccountId}`;
-      const url = `https://graph.facebook.com/v24.0/${targetAccount}/adsets?fields=id,name,status,effective_status,daily_budget,lifetime_budget,end_time,bid_strategy,updated_time,ads{id,status,effective_status,name},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${accessToken}`;
+      const url = `https://graph.facebook.com/v24.0/${targetAccount}/adsets?fields=id,name,status,effective_status,daily_budget,lifetime_budget,end_time,bid_strategy,updated_time,ads{id,status,effective_status,name},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=100`;
       
-      const response = await fetch(url, { cache: 'no-store' });
+      const response = await fetch(url, { headers: fbHeaders, cache: 'no-store' });
       const data = await response.json();
 
       if (data.error) throw new Error(data.error.message);
