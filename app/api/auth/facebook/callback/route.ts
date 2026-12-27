@@ -26,6 +26,20 @@ export async function GET(request: Request) {
   };
 
   try {
+    const fbError = requestUrl.searchParams.get('error');
+    const fbErrorDesc = requestUrl.searchParams.get('error_description');
+    if (fbError) {
+      const friendlyMsg =
+        fbError === 'access_denied'
+          ? 'អ្នកបានបោះបង់ការភ្ជាប់ Facebook (Canceled).'
+          : fbErrorDesc || `Facebook OAuth Error: ${fbError}`;
+      return clearNonceCookie(
+        NextResponse.redirect(
+          new URL(`/?error=facebook_failed&reason=${encodeURIComponent(friendlyMsg)}`, origin)
+        )
+      );
+    }
+
     const code = requestUrl.searchParams.get('code');
     const stateStr = requestUrl.searchParams.get('state');
 
@@ -101,8 +115,9 @@ export async function GET(request: Request) {
 
     // 5. ប្រើប្រាស់ Supabase Admin Client ដែលមានសុវត្ថិភាព
 
-    // 6. Update Token ចូល database (Encrypt ជាមួយ AES-256-GCM)
-    const { error: dbError } = await supabaseAdmin
+    // 6. Update Token ចូល database (Encrypt ជាមួយ AES-256-GCM) និងផ្ទៀងផ្ទាត់ថាបាន Save ពិតប្រាកដ
+    const normalizedEmail = userEmail.trim().toLowerCase();
+    const { data: updatedRows, error: dbError } = await supabaseAdmin
       .from('customer_subscriptions')
       .update({
         facebook_user_id: String(facebookUserId),
@@ -111,11 +126,17 @@ export async function GET(request: Request) {
         page_name: firstPage ? firstPage.name : null,
         ad_account_id: firstAdAccount ? String(firstAdAccount.id) : null
       })
-      .eq('email', userEmail);
+      .ilike('email', normalizedEmail)
+      .select('email');
 
     if (dbError) {
       console.error("DB Update error saving FB token:", dbError.message);
       throw new Error("Could not save Facebook connection securely. Please try again.");
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      console.error("No customer_subscriptions row matched email during FB OAuth callback");
+      throw new Error("រកមិនឃើញគណនីអតិថិជនក្នុងប្រព័ន្ធសម្រាប់រក្សាទុក Facebook Token ទេ! សូមទាក់ទង Admin។");
     }
 
     // 7. Redirect ត្រឡប់ទៅ Website វិញដោយមិនបញ្ជូន Facebook Access Token ទៅ Browser / URL ឡើយ!

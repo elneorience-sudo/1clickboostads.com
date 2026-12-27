@@ -1663,12 +1663,8 @@ export default function Home() {
         return alert("❌ មិនអាចបង្កើតតំណភ្ជាប់ Facebook បានទេ!");
       }
       const fbOAuthUrl = data.url;
-      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-      if (isMobile) {
-        window.open(fbOAuthUrl, '_system') || (window.location.href = fbOAuthUrl);
-      } else {
-        window.location.href = fbOAuthUrl;
-      }
+      // ប្រើ window.location.href ទាំង Desktop & Mobile ដើម្បីរក្សា HttpOnly cookie fb_oauth_nonce ក្នុង Browser តែមួយ
+      window.location.href = fbOAuthUrl;
     } catch {
       alert("❌ មានបញ្ហាតភ្ជាប់ទៅកាន់ Server!");
     }
