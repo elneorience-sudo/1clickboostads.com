@@ -1247,6 +1247,7 @@ export default function Home() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [ttsLoading, setTtsLoading] = useState(false);
   const [ttsSpeed, setTtsSpeed] = useState<number>(1.2);
+  const [ttsHint, setTtsHint] = useState<string>("");
 
   // 🌟 States បន្ថែមសម្រាប់ Duplicate Ad พร้อม Popup ជ្រើសរើស Post ស្អាត
   const [isAdDuplicateModalOpen, setIsAdDuplicateModalOpen] = useState(false);
@@ -1358,10 +1359,10 @@ export default function Home() {
         localStorage.setItem('lastAiAuditDate', Date.now().toString());
         setCanUseAiAudit(false);
 
-        // 🔊 ចាក់សំឡេងនិយាយខ្មែរពិរោះ Auto ភ្លាមៗ (ប្រើ Audio Element ដែលបានដោះសោរួច)
-        const speechText = buildAuditSpeechText(data.audit);
-        if (speechText) {
-          void speakKhmerText(speechText, { forceStart: true });
+        // 🔊 ចាក់សំឡេងនិយាយខ្មែរពិរោះ Auto ភ្លាមៗ (Parallel Chunks → ចាប់ផ្ដើមនិយាយក្នុង ~3 វិនាទី!)
+        const speechChunks = buildAuditSpeechChunks(data.audit);
+        if (speechChunks.length > 0) {
+          void speakKhmerChunks(speechChunks, { forceStart: true });
         }
       } else {
         if (data.error && data.error.includes("429")) {
@@ -1386,12 +1387,13 @@ export default function Home() {
   };
   
 
-  // 🔊 មុខងារ AI Voice និយាយភាសាខ្មែរពិរោះ (Gemini 3.8 Studio TTS + Fast Playback + Auto-Play Unlock)
+  // 🔊 មុខងារ AI Voice និយាយភាសាខ្មែរពិរោះ (Parallel Chunked Gemini 3.8 Studio TTS + Fast Auto-Play)
   const SILENT_WAV_DATA_URL = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
-  const ttsBlobUrlRef = useRef<string | null>(null);
-  const ttsCachedTextRef = useRef<string>("");
+  const ttsBlobUrlsRef = useRef<string[]>([]);
+  const ttsCachedKeyRef = useRef<string>("");
   const ttsRequestIdRef = useRef<number>(0);
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const isSpeakingRef = useRef<boolean>(false);
 
   const ensureAudioElement = () => {
@@ -1399,6 +1401,7 @@ export default function Home() {
     if (!ttsAudioRef.current) {
       const audio = new Audio();
       audio.preload = "auto";
+      audio.volume = 1;
       ttsAudioRef.current = audio;
     }
     return ttsAudioRef.current;
@@ -1416,14 +1419,16 @@ export default function Home() {
   const unlockKhmerAudio = () => {
     const audio = ensureAudioElement();
     if (!audio) return;
+    const reqSnapshot = ttsRequestIdRef.current;
     try {
       audio.muted = true;
+      audio.volume = 1;
       audio.src = SILENT_WAV_DATA_URL;
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.then === "function") {
         playPromise
           .then(() => {
-            if (!isSpeakingRef.current) {
+            if (!isSpeakingRef.current && reqSnapshot === ttsRequestIdRef.current) {
               audio.pause();
               audio.currentTime = 0;
             }
@@ -1441,18 +1446,27 @@ export default function Home() {
   };
 
   const clearTtsCache = () => {
-    if (ttsBlobUrlRef.current) {
-      URL.revokeObjectURL(ttsBlobUrlRef.current);
-      ttsBlobUrlRef.current = null;
+    for (const url of ttsBlobUrlsRef.current) {
+      try { URL.revokeObjectURL(url); } catch {}
     }
-    ttsCachedTextRef.current = "";
+    ttsBlobUrlsRef.current = [];
+    ttsCachedKeyRef.current = "";
   };
 
-  const buildAuditSpeechText = (audit: any) => {
-    if (!audit) return "";
-    return `${audit.title || ""}។ ${audit.analysis || ""}។ យោបល់ណែនាំ៖ ${audit.recommendation || ""}`
+  const cleanSpeechChunk = (raw: string) =>
+    String(raw || "")
+      .replace(/[🤖📊💡🟢🟡🔴📌🔊✓✕*#_~`>]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
+
+  const buildAuditSpeechChunks = (audit: any): string[] => {
+    if (!audit) return [];
+    const parts = [
+      cleanSpeechChunk(audit.title || ""),
+      cleanSpeechChunk(audit.analysis || ""),
+      audit.recommendation ? cleanSpeechChunk(`យោបល់ណែនាំ៖ ${audit.recommendation}`) : "",
+    ].filter(Boolean);
+    return parts;
   };
 
   const stopKhmerSpeech = () => {
@@ -1460,8 +1474,15 @@ export default function Home() {
     isSpeakingRef.current = false;
     setIsSpeaking(false);
     setTtsLoading(false);
+    setTtsHint("");
+    if (ttsAbortRef.current) {
+      try { ttsAbortRef.current.abort(); } catch {}
+      ttsAbortRef.current = null;
+    }
     if (ttsAudioRef.current) {
       try {
+        ttsAudioRef.current.onended = null;
+        ttsAudioRef.current.onerror = null;
         ttsAudioRef.current.pause();
         ttsAudioRef.current.currentTime = 0;
       } catch {}
@@ -1471,79 +1492,28 @@ export default function Home() {
     }
   };
 
-  const playGoogleTtsFallback = (cleanText: string, reqId: number) => {
-    const audio = ensureAudioElement();
-    if (!audio || reqId !== ttsRequestIdRef.current) return;
-
-    if (typeof document !== "undefined" && !document.querySelector('meta[name="referrer"]')) {
-      const meta = document.createElement("meta");
-      meta.name = "referrer";
-      meta.content = "no-referrer";
-      document.head.appendChild(meta);
-    }
-
-    const rawParts = cleanText.split(/(?<=[។!?.\n])\s*/);
-    const chunks: string[] = [];
-    let current = "";
-    for (const part of rawParts) {
-      if ((current + " " + part).trim().length <= 140) {
-        current = (current + " " + part).trim();
-      } else {
-        if (current) chunks.push(current);
-        if (part.length <= 140) {
-          current = part.trim();
-        } else {
-          for (const w of part.split(" ")) {
-            if ((current + " " + w).trim().length <= 140) {
-              current = (current + " " + w).trim();
-            } else {
-              if (current) chunks.push(current);
-              current = w;
-            }
-          }
-        }
-      }
-    }
-    if (current) chunks.push(current);
-    if (chunks.length === 0) {
-      setIsSpeaking(false);
-      isSpeakingRef.current = false;
-      return;
-    }
-
-    let index = 0;
-    const playNextChunk = () => {
-      if (!isSpeakingRef.current || reqId !== ttsRequestIdRef.current || index >= chunks.length) {
-        if (reqId === ttsRequestIdRef.current) {
-          isSpeakingRef.current = false;
-          setIsSpeaking(false);
-          setTtsLoading(false);
-        }
-        return;
-      }
-      const q = encodeURIComponent(chunks[index]);
-      audio.src = `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=km&dt=t&q=${q}`;
-      applyAudioSpeed(audio, Math.max(1.2, ttsSpeed));
-      audio.muted = false;
-      audio.onended = () => { index++; playNextChunk(); };
-      audio.onerror = () => { index++; playNextChunk(); };
-      audio.play().catch(() => {
-        if (reqId === ttsRequestIdRef.current) {
-          isSpeakingRef.current = false;
-          setIsSpeaking(false);
-          setTtsLoading(false);
-        }
+  const fetchTtsChunkBlobUrl = async (chunkText: string, signal: AbortSignal): Promise<string | null> => {
+    try {
+      const res = await authFetch('/api/ai-tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: chunkText, voice: 'Aoede' }),
+        signal,
       });
-    };
-
-    isSpeakingRef.current = true;
-    setTtsLoading(false);
-    setIsSpeaking(true);
-    playNextChunk();
+      if (!res.ok) return null;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.startsWith('audio/')) return null;
+      const blob = await res.blob();
+      if (blob.size < 200) return null;
+      return URL.createObjectURL(blob);
+    } catch {
+      return null;
+    }
   };
 
-  const speakKhmerText = async (text: string, options?: { forceStart?: boolean }) => {
-    if (!text) return;
+  const speakKhmerChunks = async (rawChunks: string[], options?: { forceStart?: boolean }) => {
+    const chunks = rawChunks.map(cleanSpeechChunk).filter(Boolean);
+    if (chunks.length === 0) return;
 
     // បើកំពុងនិយាយ ហើយចុចប៊ូតុងម្ដងទៀត ឱ្យឈប់ភ្លាម (លើកលែង Auto-play forceStart)
     if (!options?.forceStart && (isSpeakingRef.current || isSpeaking || ttsLoading)) {
@@ -1556,75 +1526,109 @@ export default function Home() {
     const audio = ensureAudioElement();
     if (!audio) return;
 
-    const cleanText = text
-      .replace(/[🤖📊💡🟢🟡🔴📌🔊✓✕*#_~`>]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (!cleanText) return;
+    const cacheKey = chunks.join("||");
+    const abortController = new AbortController();
+    ttsAbortRef.current = abortController;
 
-    const playBlobUrl = (blobUrl: string) => {
+    setTtsHint("");
+
+    // ✅ បើមាន Cache គ្រប់ Chunk រួចហើយ ចាក់ភ្លាមៗ (Replay 0ms!)
+    const useCache =
+      ttsCachedKeyRef.current === cacheKey &&
+      ttsBlobUrlsRef.current.length === chunks.length &&
+      ttsBlobUrlsRef.current.every(Boolean);
+
+    const chunkPromises: Promise<string | null>[] = useCache
+      ? ttsBlobUrlsRef.current.map((u) => Promise.resolve(u))
+      : chunks.map((c) => fetchTtsChunkBlobUrl(c, abortController.signal));
+
+    if (!useCache) {
+      clearTtsCache();
+      setTtsLoading(true);
+    }
+
+    const resolvedUrls: string[] = new Array(chunks.length).fill("");
+    let playedAny = false;
+    let blockedByBrowser = false;
+
+    const playSingleUrl = (url: string) =>
+      new Promise<'ended' | 'blocked' | 'error'>((resolve) => {
+        if (reqId !== ttsRequestIdRef.current) {
+          resolve('error');
+          return;
+        }
+        audio.muted = false;
+        audio.volume = 1;
+        audio.src = url;
+        applyAudioSpeed(audio, ttsSpeed);
+        audio.onended = () => resolve('ended');
+        audio.onerror = () => resolve('error');
+        const p = audio.play();
+        if (p && typeof p.then === 'function') {
+          p.catch((err: unknown) => {
+            const name = err && typeof err === 'object' && 'name' in err ? String((err as { name?: string }).name) : '';
+            if (name === 'NotAllowedError') {
+              resolve('blocked');
+            } else {
+              resolve('error');
+            }
+          });
+        }
+      });
+
+    for (let i = 0; i < chunkPromises.length; i++) {
       if (reqId !== ttsRequestIdRef.current) return;
-      audio.muted = false;
-      audio.src = blobUrl;
-      applyAudioSpeed(audio, ttsSpeed);
-      audio.onended = () => {
-        if (reqId === ttsRequestIdRef.current) {
-          isSpeakingRef.current = false;
-          setIsSpeaking(false);
+      if (i > 0 && playedAny) setTtsLoading(false);
+
+      const url = await chunkPromises[i];
+      if (reqId !== ttsRequestIdRef.current) {
+        if (url && !useCache) {
+          try { URL.revokeObjectURL(url); } catch {}
         }
-      };
-      audio.onerror = () => {
-        if (reqId === ttsRequestIdRef.current) {
-          isSpeakingRef.current = false;
-          setIsSpeaking(false);
-        }
-      };
+        return;
+      }
+
+      if (!url) continue;
+      if (!useCache) resolvedUrls[i] = url;
+
       isSpeakingRef.current = true;
       setTtsLoading(false);
       setIsSpeaking(true);
-      audio.play().catch(() => {
-        if (reqId === ttsRequestIdRef.current) {
-          isSpeakingRef.current = false;
-          setIsSpeaking(false);
-          setTtsLoading(false);
-        }
-      });
-    };
 
-    // ✅ ប្រើសំឡេងដែលបាន Cache រួច បើអានអត្ថបទដដែល (Replay ភ្លាមៗ)
-    if (ttsBlobUrlRef.current && ttsCachedTextRef.current === cleanText) {
-      playBlobUrl(ttsBlobUrlRef.current);
-      return;
-    }
-
-    // 🎙️ ហៅ Gemini 3.8 Studio TTS (សំឡេងខ្មែរពិរោះ ធម្មជាតិ មិនមែនរ៉ូបូត)
-    setTtsLoading(true);
-    try {
-      const res = await authFetch('/api/ai-tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: cleanText, voice: 'Aoede' }),
-      });
-
+      const outcome = await playSingleUrl(url);
       if (reqId !== ttsRequestIdRef.current) return;
 
-      if (res.ok && (res.headers.get('content-type') || '').startsWith('audio/')) {
-        const blob = await res.blob();
-        if (reqId !== ttsRequestIdRef.current) return;
-        clearTtsCache();
-        const blobUrl = URL.createObjectURL(blob);
-        ttsBlobUrlRef.current = blobUrl;
-        ttsCachedTextRef.current = cleanText;
-        playBlobUrl(blobUrl);
-        return;
+      if (outcome === 'blocked') {
+        blockedByBrowser = true;
+        // រក្សា url ដែលទាញបានរួចទុកក្នុង cache ដើម្បីចុចស្ដាប់ភ្លាមៗ
+        break;
       }
-    } catch {
-      // fallback ខាងក្រោម
+      if (outcome === 'ended') {
+        playedAny = true;
+      }
     }
 
-    // Fallback ទៅ Google Translate TTS (ក៏បង្កើនល្បឿនឱ្យលឿនជាងមុនដែរ)
+    // រង់ចាំ chunk ដែលនៅសល់ទុកក្នុង Cache ដើម្បីឱ្យ Replay លើកក្រោយលឿន 0ms
+    if (!useCache) {
+      Promise.all(chunkPromises).then((all) => {
+        if (reqId !== ttsRequestIdRef.current) return;
+        const valid = all.filter((u): u is string => Boolean(u));
+        if (valid.length === chunks.length) {
+          ttsBlobUrlsRef.current = valid;
+          ttsCachedKeyRef.current = cacheKey;
+        }
+      }).catch(() => {});
+    }
+
     if (reqId === ttsRequestIdRef.current) {
-      playGoogleTtsFallback(cleanText, reqId);
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      setTtsLoading(false);
+      if (blockedByBrowser) {
+        setTtsHint("🔇 Browser បានបិទ Auto-play — សូមចុចប៊ូតុង «ស្តាប់សំឡេង» ម្ដងដើម្បីស្ដាប់!");
+      } else if (!playedAny) {
+        setTtsHint("⚠️ មិនអាចទាញយកសំឡេងបានទេពេលនេះ សូមចុច «ស្តាប់សំឡេង» សាកម្ដងទៀត!");
+      }
     }
   };
 
@@ -8107,10 +8111,10 @@ const handleOpenDuplicateModal = () => {
                   <span>🤖</span> វិភាគការផ្សាយពាណិជ្ជកម្ម (AI Audit)
                 </h3>
                 {auditResult && !auditLoading && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => void speakKhmerText(buildAuditSpeechText(auditResult))}
+                      onClick={() => void speakKhmerChunks(buildAuditSpeechChunks(auditResult))}
                       className={`px-3 py-1.5 rounded-full border transition cursor-pointer flex items-center gap-1 text-xs font-bold ${
                         isSpeaking
                           ? 'bg-red-500 text-white border-red-600 animate-pulse'
@@ -8134,6 +8138,11 @@ const handleOpenDuplicateModal = () => {
                     >
                       {ttsSpeed.toFixed(ttsSpeed === 1.2 || ttsSpeed === 1.0 ? 1 : 2)}x
                     </button>
+                    {ttsHint && (
+                      <span className="w-full text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                        {ttsHint}
+                      </span>
+                    )}
                   </div>
                 )}
               </div>

@@ -3,6 +3,7 @@ import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 
 const AUDIT_MODELS = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-2.5-flash'];
+export const maxDuration = 60;
 
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
