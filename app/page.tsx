@@ -5482,19 +5482,37 @@ const fetchAdsets = async () => {
     }
   }, [activeManageTab, selectedCampaigns, selectedAdSets]);
 
-  // 🔄 Background Poller ស្វ័យប្រវត្តិតាមដានស្ថានភាព Ad Approved ពី Facebook (រៀងរាល់ ៣០ វិនាទី, មិន reset interval)
+  // 🔄 Background Poller ស្វ័យប្រវត្តិតាមដានស្ថានភាព Ad Approved ពី Facebook (រៀងរាល់ ២.៥ នាទី, auto-clear > 48h ការពារ rate limit)
   const pendingPollerRef = useRef({ fetchCampaigns, fetchAds, activeManageTab });
   useEffect(() => {
     pendingPollerRef.current = { fetchCampaigns, fetchAds, activeManageTab };
   });
 
   useEffect(() => {
+    const MAX_PENDING_AGE_MS = 48 * 60 * 60 * 1000; // 48 ម៉ោង
+    const POLL_INTERVAL_MS = 150000; // 2.5 នាទី
+
     const checkPendingAds = () => {
       try {
         if (typeof window === 'undefined' || document.visibilityState !== 'visible') return;
         const stored = localStorage.getItem('pending_review_ads');
-        const pending = stored ? JSON.parse(stored) : [];
-        if (pending && pending.length > 0) {
+        const pending: any[] = stored ? JSON.parse(stored) : [];
+        if (!Array.isArray(pending) || pending.length === 0) return;
+
+        // 🧹 លុប Ad ណាដែលចាស់លើស 48 ម៉ោង ចេញស្វ័យប្រវត្តិ កុំឱ្យ Poll ឥតប្រយោជន៍
+        const now = Date.now();
+        const freshPending = pending.filter((p) => {
+          if (!p?.id) return false;
+          if (!p.createdAt) return true;
+          const createdMs = Date.parse(p.createdAt);
+          return Number.isNaN(createdMs) || (now - createdMs) < MAX_PENDING_AGE_MS;
+        });
+
+        if (freshPending.length !== pending.length) {
+          localStorage.setItem('pending_review_ads', JSON.stringify(freshPending.slice(-50)));
+        }
+
+        if (freshPending.length > 0) {
           pendingPollerRef.current.fetchCampaigns();
           if (pendingPollerRef.current.activeManageTab === 'ADS') {
             pendingPollerRef.current.fetchAds();
@@ -5506,7 +5524,7 @@ const fetchAdsets = async () => {
     let checkPendingInterval: ReturnType<typeof setInterval> | null = null;
     const startPendingTimer = () => {
       if (checkPendingInterval !== null) return;
-      checkPendingInterval = setInterval(checkPendingAds, 30000);
+      checkPendingInterval = setInterval(checkPendingAds, POLL_INTERVAL_MS);
     };
     const stopPendingTimer = () => {
       if (checkPendingInterval !== null) {
