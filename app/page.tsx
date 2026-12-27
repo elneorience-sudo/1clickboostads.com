@@ -1968,12 +1968,14 @@ export default function Home() {
 
   const [userProfilePic, setUserProfilePic] = useState("");
   const fbBootstrappedTokenRef = useRef<string | null>(null);
+  const justConnectedRef = useRef<boolean>(false);
 
   // 🌟 1. សម្អាត legacy fb_user_token ពី localStorage និងពិនិត្យ ?connected=true ក្រោយ Facebook OAuth Callback
   useEffect(() => {
     localStorage.removeItem('fb_user_token');
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('connected') === 'true') {
+      justConnectedRef.current = true;
       setIsFbConnected(true);
       window.history.replaceState({}, document.title, window.location.pathname);
     }
@@ -1982,27 +1984,82 @@ export default function Home() {
     }
   }, []);
 
-  // 🌟 2. ទាញយក Profile, Ad Accounts, និង Pages តាម Server Proxy (គ្មាន Token លើ Browser)
+  // 🌟 2. ទាញយក Page / Ad Account ពី Supabase DB មុន (0 Graph API call) រួចទើបទាញបន្តិចម្ដងៗ (Staggered) កុំឱ្យ Facebook Checkpoint
   useEffect(() => {
     if (!isFbConnected) return;
     if (fbBootstrappedTokenRef.current === 'connected') return;
     fbBootstrappedTokenRef.current = 'connected';
 
-    // 2a. User Profile Picture
-    fbGraphFetch('me?fields=id,name,picture')
-      .then(res => res.json())
-      .then(data => {
-        if (data.picture?.data?.url) {
-          setUserProfilePic(data.picture.data.url);
+    let cancelled = false;
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    const bootstrapFacebookGentle = async () => {
+      // 2a. អានព័ត៌មាន Page / Ad Account ពី Supabase DB មុន (គ្មានការបាញ់ទៅ Facebook ទេ)
+      try {
+        const meDbRes = await authFetch('/api/client/me');
+        const meDbJson = await meDbRes.json();
+        const sub = meDbJson?.subscription;
+        if (!cancelled && sub) {
+          if (sub.page_id && !localStorage.getItem('selectedPage')) {
+            setSelectedPage(String(sub.page_id));
+            localStorage.setItem('selectedPage', String(sub.page_id));
+          }
+          if (sub.page_name && !localStorage.getItem('fbPageName')) {
+            setFbPageName(String(sub.page_name));
+            localStorage.setItem('fbPageName', String(sub.page_name));
+          }
+          if (sub.ad_account_id && !localStorage.getItem('selectedAdAccount')) {
+            const cleanAcc = String(sub.ad_account_id).replace(/^act_/, '');
+            setSelectedAdAccount(cleanAcc);
+            localStorage.setItem('selectedAdAccount', cleanAcc);
+          }
         }
-      })
-      .catch(err => console.error("Error fetching user profile:", err));
+      } catch {
+        // continue gracefully
+      }
 
-    // 2b. Ad Accounts (មាន localStorage cache + Telegram alert រួចស្រេច)
-    fetchAdAccounts();
+      if (cancelled) return;
 
-    // 2c. Facebook Pages គ្រប់ប្រភព (Personal + BM + promote_pages)
-    fetchFacebookPages('server');
+      // 2b. បើទើបភ្ជាប់ថ្មីៗ (?connected=true) រង់ចាំបន្តិច 2 វិនាទី កុំឱ្យ API burst ភ្លាមៗ
+      await sleep(justConnectedRef.current ? 2000 : 400);
+      justConnectedRef.current = false;
+      if (cancelled) return;
+
+      // 2c. ទាញម្តងមួយៗតាមលំដាប់ (មិនបាញ់ព្រមគ្នា 5-10 requests ក្នុងវិនាទីដំបូងទេ)
+      try {
+        await fetchAdAccounts();
+      } catch {}
+      if (cancelled) return;
+
+      await sleep(800);
+      if (cancelled) return;
+
+      try {
+        await fetchFacebookPages('server');
+      } catch {}
+      if (cancelled) return;
+
+      await sleep(800);
+      if (cancelled) return;
+
+      if (!userProfilePic) {
+        try {
+          const profRes = await fbGraphFetch('me?fields=id,name,picture');
+          const profData = await profRes.json();
+          if (!cancelled && profData?.picture?.data?.url) {
+            setUserProfilePic(profData.picture.data.url);
+          }
+        } catch (err) {
+          console.error("Error fetching user profile:", err);
+        }
+      }
+    };
+
+    void bootstrapFacebookGentle();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isFbConnected]);
 
   // 🌟 3. មុខងារពេលចុចប្ដូរ Page ក្នុង Dropdown (ចងចាំទុកអចិន្ត្រៃយ៍ និងរក្សាទុកចូល Supabase តាមអ៊ីមែលអតិថិជន)
