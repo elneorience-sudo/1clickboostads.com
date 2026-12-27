@@ -152,12 +152,13 @@ export async function POST(request: Request) {
       // យក Campaign ID ដែលជាប់ជាមួយ Ad Set នោះមកប្រើប្រាស់ផ្ទាល់
       const resolvedCampId = campaignId || infoData.campaign_id;
 
-      // 🌟 ២. ឆែកមើលថាតើ Campaign មេប្រើប្រាស់ CBO ដែរឬទេ
+      // 🌟 ២. ឆែកមើលថាតើ Campaign មេប្រើប្រាស់ CBO ដែរឬទេ (ឆែកតែពេលត្រូវកែ Budget ប៉ុណ្ណោះ កុំឱ្យប៉ះ #613 rate limit)
       let isUsingCBO = false;
       let campLifetime = 0;
       let campDaily = 0;
+      const wantsBudgetUpdate = budget !== undefined && budget !== "";
 
-      if (resolvedCampId) {
+      if (resolvedCampId && wantsBudgetUpdate) {
         const campRes = await fetch(`https://graph.facebook.com/v24.0/${resolvedCampId}?fields=daily_budget,lifetime_budget`, { headers: fbAuthHeaders, cache: 'no-store' });
         const campData = await campRes.json();
         if (!campData.error) {

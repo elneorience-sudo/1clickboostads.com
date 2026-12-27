@@ -218,6 +218,15 @@ export default function Home() {
   // =====================================================================
   const [isFullEditModalOpen, setIsFullEditModalOpen] = useState(false);
   const [fullEditContext, setFullEditContext] = useState({ campaignId: '', adsetId: '', adId: '' });
+  const [fullEditOriginal, setFullEditOriginal] = useState<{
+    campaignName: string;
+    adsetName: string;
+    budget: string;
+    adName: string;
+    postId: string;
+    callToAction: string;
+    targetingKey: string;
+  } | null>(null);
   const [isSavingFullEdit, setIsSavingFullEdit] = useState(false);
 
   // មុខងារចាប់យកជួរដែលបានធីក (Tick) ជាក់ស្ដែងលើតារាង
@@ -298,18 +307,38 @@ export default function Home() {
 
       // ៣. ទាញយកទិន្នន័យ Campaign ដើម
       let campHasBudget = false;
+      let loadedCampaignName = campaignName;
+      let loadedAdsetName = adsetName;
+      let loadedBudget = budget;
+      let loadedAdName = adName;
+      let loadedPostId = selectedPost || duplicatePostId || '';
+      let loadedCta = normalizeCallToAction(callToAction);
+      let loadedAgeMin = ageMin;
+      let loadedAgeMax = ageMax;
+      let loadedGender = gender;
+      let loadedTargeting = targeting;
+      let loadedPlacementType = placementType;
+      let loadedDeviceType = deviceType;
+      let loadedPlatforms = platforms;
+      let loadedDetailedPlacements = detailedPlacements;
+
       if (targetCampId) {
         const cRes = await fbGraphFetch(`${targetCampId}?fields=name,daily_budget,lifetime_budget`);
         const cData = await cRes.json();
         if (!cData.error) {
-          if (cData.name) setCampaignName(cData.name);
+          if (cData.name) {
+            loadedCampaignName = cData.name;
+            setCampaignName(cData.name);
+          }
           if (cData.daily_budget) {
             setBudgetType("DAILY");
-            setBudget((Number(cData.daily_budget) / 100).toString());
+            loadedBudget = (Number(cData.daily_budget) / 100).toString();
+            setBudget(loadedBudget);
             campHasBudget = true;
           } else if (cData.lifetime_budget) {
             setBudgetType("LIFETIME");
-            setBudget((Number(cData.lifetime_budget) / 100).toString());
+            loadedBudget = (Number(cData.lifetime_budget) / 100).toString();
+            setBudget(loadedBudget);
             campHasBudget = true;
           }
         }
@@ -320,14 +349,19 @@ export default function Home() {
         const asRes = await fbGraphFetch(`${targetAdsetId}?fields=name,daily_budget,lifetime_budget,targeting,promoted_object`);
         const asData = await asRes.json();
         if (!asData.error) {
-          if (asData.name) setAdsetName(asData.name);
+          if (asData.name) {
+            loadedAdsetName = asData.name;
+            setAdsetName(asData.name);
+          }
           if (!campHasBudget) {
             if (asData.daily_budget) {
               setBudgetType("DAILY");
-              setBudget((Number(asData.daily_budget) / 100).toString());
+              loadedBudget = (Number(asData.daily_budget) / 100).toString();
+              setBudget(loadedBudget);
             } else if (asData.lifetime_budget) {
               setBudgetType("LIFETIME");
-              setBudget((Number(asData.lifetime_budget) / 100).toString());
+              loadedBudget = (Number(asData.lifetime_budget) / 100).toString();
+              setBudget(loadedBudget);
             }
           }
 
@@ -342,16 +376,23 @@ export default function Home() {
           // បំបែកទិន្នន័យ Targeting & Placements
           const t = asData.targeting;
           if (t) {
-            if (t.age_min) setAgeMin(String(t.age_min));
-            if (t.age_max) setAgeMax(String(t.age_max));
+            if (t.age_min) {
+              loadedAgeMin = String(t.age_min);
+              setAgeMin(loadedAgeMin);
+            }
+            if (t.age_max) {
+              loadedAgeMax = String(t.age_max);
+              setAgeMax(loadedAgeMax);
+            }
 
             if (t.genders && t.genders.length > 0) {
-              if (t.genders[0] === 1) setGender("MALE");
-              else if (t.genders[0] === 2) setGender("FEMALE");
-              else setGender("ALL");
+              if (t.genders[0] === 1) loadedGender = "MALE";
+              else if (t.genders[0] === 2) loadedGender = "FEMALE";
+              else loadedGender = "ALL";
             } else {
-              setGender("ALL");
+              loadedGender = "ALL";
             }
+            setGender(loadedGender);
 
             // ទាញយក Interests (Detailed Targeting)
             const interestNames: string[] = [];
@@ -369,7 +410,8 @@ export default function Home() {
                 if (intObj.name) interestNames.push(intObj.name);
               });
             }
-            setTargeting(interestNames.join(", "));
+            loadedTargeting = interestNames.join(", ");
+            setTargeting(loadedTargeting);
 
             // ទាញយក Placements និងប្រអប់ធីកតូចៗទាំងអស់
             const pubPlatforms: string[] = t.publisher_platforms || [];
@@ -379,17 +421,19 @@ export default function Home() {
             const anPos: string[] = t.audience_network_positions || [];
 
             if (pubPlatforms.length > 0 || fbPos.length > 0 || igPos.length > 0) {
+              loadedPlacementType = "MANUAL";
               setPlacementType("MANUAL");
-              setPlatforms({
+              loadedPlatforms = {
                 facebook: pubPlatforms.includes('facebook'),
                 instagram: pubPlatforms.includes('instagram'),
                 audienceNetwork: pubPlatforms.includes('audience_network'),
                 messenger: pubPlatforms.includes('messenger'),
                 whatsapp: false,
                 threads: false
-              });
+              };
+              setPlatforms(loadedPlatforms);
 
-              setDetailedPlacements({
+              loadedDetailedPlacements = {
                 fb_feed: fbPos.length === 0 || fbPos.includes('feed'),
                 fb_profile: fbPos.includes('profile_feed'),
                 ig_feed: igPos.includes('stream'),
@@ -413,17 +457,20 @@ export default function Home() {
                 wa_messages: false,
                 an_native: anPos.includes('classic'),
                 an_rewarded: anPos.includes('rewarded_video')
-              });
+              };
+              setDetailedPlacements(loadedDetailedPlacements);
             } else {
+              loadedPlacementType = "ADVANTAGE";
               setPlacementType("ADVANTAGE");
             }
 
             if (t.device_platforms && Array.isArray(t.device_platforms)) {
               const hasMob = t.device_platforms.includes('mobile');
               const hasDesk = t.device_platforms.includes('desktop');
-              if (hasMob && !hasDesk) setDeviceType("MOBILE");
-              else if (!hasMob && hasDesk) setDeviceType("DESKTOP");
-              else setDeviceType("ALL");
+              if (hasMob && !hasDesk) loadedDeviceType = "MOBILE";
+              else if (!hasMob && hasDesk) loadedDeviceType = "DESKTOP";
+              else loadedDeviceType = "ALL";
+              setDeviceType(loadedDeviceType);
             }
           }
         }
@@ -434,13 +481,18 @@ export default function Home() {
         const adRes = await fbGraphFetch(`${targetAdId}?fields=name,creative{id,effective_object_story_id,object_story_id,call_to_action_type,thumbnail_url,image_url,body}`);
         const adData = await adRes.json();
         if (!adData.error) {
-          if (adData.name) setAdName(adData.name);
+          if (adData.name) {
+            loadedAdName = adData.name;
+            setAdName(adData.name);
+          }
           if (adData.creative?.call_to_action_type) {
-            setCallToAction(normalizeCallToAction(adData.creative.call_to_action_type));
+            loadedCta = normalizeCallToAction(adData.creative.call_to_action_type);
+            setCallToAction(loadedCta);
           }
 
           const storyId = adData.creative?.effective_object_story_id || adData.creative?.object_story_id;
           if (storyId) {
+            loadedPostId = storyId;
             setSelectedPost(storyId);
             setDuplicatePostId(storyId);
 
@@ -474,6 +526,24 @@ export default function Home() {
         }
       }
 
+      setFullEditOriginal({
+        campaignName: loadedCampaignName,
+        adsetName: loadedAdsetName,
+        budget: String(loadedBudget ?? ''),
+        adName: loadedAdName,
+        postId: String(loadedPostId ?? '').trim(),
+        callToAction: loadedCta,
+        targetingKey: JSON.stringify({
+          ageMin: loadedAgeMin,
+          ageMax: loadedAgeMax,
+          gender: loadedGender,
+          targeting: loadedTargeting,
+          placementType: loadedPlacementType,
+          deviceType: loadedDeviceType,
+          platforms: loadedPlatforms,
+          detailedPlacements: loadedDetailedPlacements
+        })
+      });
       setFullEditContext({ campaignId: targetCampId, adsetId: targetAdsetId, adId: targetAdId });
       setIsFullEditModalOpen(true);
 
@@ -482,7 +552,7 @@ export default function Home() {
     }
   };
 
-  // 🌟 មុខងារពេលចុចប៊ូតុង យល់ព្រមរក្សាទុក (Save Changes) ទាំង ៣ ផ្នែក
+  // 🌟 មុខងារពេលចុចប៊ូតុង យល់ព្រមរក្សាទុក (Save Changes) — ផ្ញើ API តែផ្នែកណាដែលបានកែប្រែពិតប្រាកដ ដើម្បីកុំឱ្យប៉ះ Meta rate limit (#613)
   const handleExecuteFullEdit = async () => {
     setIsSavingFullEdit(true);
     try {
@@ -492,13 +562,40 @@ export default function Home() {
         throw new Error("សូម Connect Facebook និងជ្រើសរើស Ad Account ID ជាមុនសិន!");
       }
 
-      // ១. កែប្រែ Campaign (Name & Budget បើគ្មាន Ad Set)
-      if (fullEditContext.campaignId) {
+      const currentTargetingKey = JSON.stringify({
+        ageMin,
+        ageMax,
+        gender,
+        targeting,
+        placementType,
+        deviceType,
+        platforms,
+        detailedPlacements
+      });
+      const currentPostId = String(selectedPost || duplicatePostId || '').trim();
+      const currentCta = normalizeCallToAction(callToAction);
+      const currentBudgetStr = String(budget ?? '');
+
+      const orig = fullEditOriginal;
+      const campaignNameChanged = !orig || campaignName !== orig.campaignName;
+      const budgetChanged = !orig || currentBudgetStr !== orig.budget;
+      const adsetNameChanged = !orig || adsetName !== orig.adsetName;
+      const targetingChanged = !orig || currentTargetingKey !== orig.targetingKey;
+      const adNameChanged = !orig || adName !== orig.adName;
+      const postChanged = !orig || currentPostId !== orig.postId;
+      const ctaChanged = !orig || currentCta !== orig.callToAction;
+
+      let didUpdateSomething = false;
+
+      // ១. កែប្រែ Campaign (តែពេលឈ្មោះ Campaign ផ្លាស់ប្តូរ ឬ Budget ផ្លាស់ប្តូរពេលគ្មាន Ad Set)
+      if (fullEditContext.campaignId && (campaignNameChanged || (!fullEditContext.adsetId && budgetChanged))) {
         const campPayload: any = {
           campaignId: fullEditContext.campaignId,
-          name: campaignName,
         };
-        if (!fullEditContext.adsetId) {
+        if (campaignNameChanged) {
+          campPayload.name = campaignName;
+        }
+        if (!fullEditContext.adsetId && budgetChanged) {
           campPayload.budget = budget;
         }
         const campRes = await authFetch('/api/campaigns', {
@@ -510,42 +607,51 @@ export default function Home() {
         if (!campRes.ok || campData?.success === false || campData?.error) {
           throw new Error(campData?.error || "បរាជ័យក្នុងការកែប្រែ Campaign!");
         }
+        didUpdateSomething = true;
       }
 
-      // ២. កែប្រែ Ad Set (Name, Budget, Targeting & Placements)
-      if (fullEditContext.adsetId) {
+      // ២. កែប្រែ Ad Set (តែពេលឈ្មោះ, Budget ឬ Targeting/Placements ផ្លាស់ប្តូរ)
+      if (fullEditContext.adsetId && (adsetNameChanged || budgetChanged || targetingChanged)) {
+        const adsetPayload: any = {
+          adsetId: fullEditContext.adsetId,
+          campaignId: fullEditContext.campaignId || undefined,
+        };
+        if (adsetNameChanged) {
+          adsetPayload.name = adsetName;
+        }
+        if (budgetChanged) {
+          adsetPayload.budget = budget;
+        }
+        if (targetingChanged) {
+          adsetPayload.targetingConfig = {
+            ageMin,
+            ageMax,
+            gender,
+            targeting,
+            placementType,
+            deviceType,
+            platforms,
+            detailedPlacements
+          };
+        }
         const adsetRes = await authFetch('/api/adsets', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            adsetId: fullEditContext.adsetId,
-            campaignId: fullEditContext.campaignId || undefined,
-            name: adsetName,
-            budget: budget,
-            targetingConfig: {
-              ageMin,
-              ageMax,
-              gender,
-              targeting,
-              placementType,
-              deviceType,
-              platforms,
-              detailedPlacements
-            }
-          })
+          body: JSON.stringify(adsetPayload)
         });
         const adsetData = await adsetRes.json().catch(() => ({}));
         if (!adsetRes.ok || adsetData?.success === false || adsetData?.error) {
           throw new Error(adsetData?.error || "បរាជ័យក្នុងការកែប្រែ Ad Set!");
         }
+        didUpdateSomething = true;
       }
 
-      // ៣. កែប្រែ Ad (Name & Post Creative)
-      if (fullEditContext.adId) {
+      // ៣. កែប្រែ Ad (តែពេលឈ្មោះ, Post ឬ CTA ផ្លាស់ប្តូរ)
+      if (fullEditContext.adId && (adNameChanged || postChanged || ctaChanged)) {
         let creativeIdToUse: string | null = null;
-        const postToUse = selectedPost || duplicatePostId;
+        const postToUse = currentPostId;
 
-        if (postToUse) {
+        if (postToUse && (postChanged || ctaChanged)) {
           const cleanPost = String(postToUse).trim();
           const parts = cleanPost.split('_');
           const postPageId = parts.length >= 2 && parts[0] ? parts[0].trim() : String(selectedPage || '').trim();
@@ -556,7 +662,7 @@ export default function Home() {
           }
 
           const fullStoryId = `${postPageId}_${rawPostNumber}`;
-          const normalizedCta = normalizeCallToAction(callToAction);
+          const normalizedCta = currentCta;
 
           const tryCreateEditCreative = async (payload: any) => {
             const r = await fbGraphFetch(`act_${adAccountIdClean}/adcreatives`, {
@@ -595,24 +701,34 @@ export default function Home() {
           creativeIdToUse = String(cData.id);
         }
 
-        const adUpdatePayload: any = { name: adName };
+        const adUpdatePayload: any = {};
+        if (adNameChanged) adUpdatePayload.name = adName;
         if (creativeIdToUse) {
           adUpdatePayload.creative = { creative_id: creativeIdToUse };
         }
 
-        const adUpdateRes = await fbGraphFetch(`${fullEditContext.adId}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(adUpdatePayload)
-        });
-        const adUpdateData = await adUpdateRes.json().catch(() => ({}));
-        if (!adUpdateRes.ok || adUpdateData?.error) {
-          const adErr = adUpdateData?.error?.error_user_msg || adUpdateData?.error?.message || "បរាជ័យក្នុងការកែប្រែ Ad!";
-          throw new Error(`[Ad Update Error]: ${adErr}`);
+        if (Object.keys(adUpdatePayload).length > 0) {
+          const adUpdateRes = await fbGraphFetch(`${fullEditContext.adId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(adUpdatePayload)
+          });
+          const adUpdateData = await adUpdateRes.json().catch(() => ({}));
+          if (!adUpdateRes.ok || adUpdateData?.error) {
+            const adErr = adUpdateData?.error?.error_user_msg || adUpdateData?.error?.message || "បរាជ័យក្នុងការកែប្រែ Ad!";
+            throw new Error(`[Ad Update Error]: ${adErr}`);
+          }
+          didUpdateSomething = true;
         }
       }
 
-      showToast("✅ បានរក្សាទុកការកែប្រែទាំង ៣ ផ្នែកដោយជោគជ័យ!", "success");
+      if (!didUpdateSomething) {
+        showToast("ℹ️ គ្មានទិន្នន័យណាមួយត្រូវបានផ្លាស់ប្តូរទេ!", "info");
+        setIsFullEditModalOpen(false);
+        return;
+      }
+
+      showToast("✅ បានរក្សាទុកការកែប្រែដោយជោគជ័យ!", "success");
       setIsFullEditModalOpen(false);
 
       if (activeManageTab === 'CAMPAIGNS' && typeof fetchCampaigns === 'function') await fetchCampaigns();
@@ -620,7 +736,12 @@ export default function Home() {
       else if (typeof fetchAds === 'function') await fetchAds();
 
     } catch (err: any) {
-      alert("❌ បរាជ័យក្នុងការកែប្រែ: " + err.message);
+      const msg = String(err?.message || '');
+      if (msg.includes('#613') || msg.toLowerCase().includes('rate limit')) {
+        alert("⏳ Facebook កំពុងកំណត់ចំនួនសំណើ (#613: 1 call ក្នុង 30 វិនាទី)។ សូមរង់ចាំប្រហែល 30 វិនាទី រួចចុច Save ម្តងទៀត!\n\n" + msg);
+      } else {
+        alert("❌ បរាជ័យក្នុងការកែប្រែ: " + msg);
+      }
     } finally {
       setIsSavingFullEdit(false);
     }

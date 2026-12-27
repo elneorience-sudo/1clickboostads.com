@@ -92,15 +92,24 @@ export async function POST(request: Request) {
     }
 
     const fbAuthHeaders = { Authorization: `Bearer ${accessToken}` };
-    const campInfoRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}?fields=daily_budget,lifetime_budget`, { headers: fbAuthHeaders, cache: 'no-store' });
-    const campInfo = await campInfoRes.json();
-
+    const wantsBudgetUpdate = budget !== undefined && budget !== "";
+    let campInfo: any = {};
     let isCBO = false;
-    if (campInfo.daily_budget || campInfo.lifetime_budget) {
-      isCBO = true;
+
+    // ទាញយកព័ត៌មាន Campaign តែពេលត្រូវកែ Budget ប៉ុណ្ណោះ ដើម្បីកុំឱ្យប៉ះ Meta rate limit (#613: 1 call/30s)
+    if (wantsBudgetUpdate) {
+      const campInfoRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}?fields=daily_budget,lifetime_budget`, { headers: fbAuthHeaders, cache: 'no-store' });
+      campInfo = await campInfoRes.json();
+      if (campInfo.error) {
+        const errMsg = campInfo.error.error_user_msg || campInfo.error.message;
+        throw new Error(`[Campaign Error]: ${errMsg}`);
+      }
+      if (campInfo.daily_budget || campInfo.lifetime_budget) {
+        isCBO = true;
+      }
     }
 
-    const campPayload: any = { access_token: accessToken };
+    const campPayload: any = {};
     let updateCamp = false;
 
     if (name) {
@@ -108,7 +117,7 @@ export async function POST(request: Request) {
       updateCamp = true;
     }
 
-    if (budget !== undefined && budget !== "" && isCBO) {
+    if (wantsBudgetUpdate && isCBO) {
       const budgetInCents = Math.round(Number(budget) * 100);
       if (campInfo.lifetime_budget) {
         campPayload.lifetime_budget = budgetInCents;
@@ -119,9 +128,9 @@ export async function POST(request: Request) {
     }
 
     if (updateCamp) {
-      const campRes = await fetch(`https://graph.facebook.com/v24.0/${campaignId}`, {
+      const campRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify(campPayload),
       });
       const campData = await campRes.json();
@@ -131,7 +140,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if ((budget !== undefined && budget !== "" && !isCBO) || stopTime) {
+    if ((wantsBudgetUpdate && !isCBO) || stopTime) {
       const adsetRes = await fetch(`https://graph.facebook.com/v24.0/${campaignId}/adsets?fields=id,daily_budget,lifetime_budget`, { headers: fbAuthHeaders, cache: 'no-store' });
       const adsetData = await adsetRes.json();
 
