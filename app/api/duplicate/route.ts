@@ -31,8 +31,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Missing or invalid Campaign ID" }, { status: 400 });
     }
 
+    const fbAuthHeaders = { Authorization: `Bearer ${clientToken}` };
     // ១. រក Ad ដំបូងគេនៅក្នុង Campaign ហ្នឹងដើម្បីយកមក Copy
-    const adsRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}/ads?fields=id&access_token=${encodeURIComponent(clientToken)}`);
+    const adsRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}/ads?fields=id`, { headers: fbAuthHeaders, cache: 'no-store' });
     const adsData = await adsRes.json();
     
     if (adsData.error) throw new Error(adsData.error.message);
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     const originalAdId = adsData.data[0].id;
 
     // ២. ទាញយក Ad Account ID ឱ្យបានត្រឹមត្រូវពី Campaign ឬ Ad Set
-    const adSetsRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}/adsets?fields=id,account_id&access_token=${encodeURIComponent(clientToken)}`);
+    const adSetsRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}/adsets?fields=id,account_id`, { headers: fbAuthHeaders, cache: 'no-store' });
     const adSetsData = await adSetsRes.json();
     
     let adAccountId = isAdminEmail(user.email) ? (process.env.FACEBOOK_AD_ACCOUNT_ID || '') : '';

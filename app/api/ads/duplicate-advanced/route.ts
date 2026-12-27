@@ -30,7 +30,10 @@ export async function POST(request: Request) {
     const cleanAdAccountId = (safeAdAccount || '').replace('act_', '').trim();
 
     // ១. ទាញយក adset_id ពី Ad ដើម
-    const adRes = await fetch(`https://graph.facebook.com/v24.0/${safeOriginalAdId}?fields=adset_id,name&access_token=${encodeURIComponent(cleanToken)}`);
+    const adRes = await fetch(`https://graph.facebook.com/v24.0/${safeOriginalAdId}?fields=adset_id,name`, {
+      headers: { Authorization: `Bearer ${cleanToken}` },
+      cache: 'no-store',
+    });
     const adData = await adRes.json();
     if (adData.error) throw new Error(adData.error.message);
 

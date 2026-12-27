@@ -26,26 +26,29 @@ export async function POST(req: Request) {
     // ប្ដូរ Endpoint របស់ Facebook ទៅតាម Filter ដែលបានរើសពី UI
     switch (filterType) {
       case "all":
-        endpoint = `https://graph.facebook.com/v24.0/${pageId}/posts?fields=${fields}&access_token=${accessToken}`;
+        endpoint = `https://graph.facebook.com/v24.0/${pageId}/posts?fields=${fields}`;
         break;
       case "published":
-        endpoint = `https://graph.facebook.com/v24.0/${pageId}/published_posts?fields=${fields}&access_token=${accessToken}`;
+        endpoint = `https://graph.facebook.com/v24.0/${pageId}/published_posts?fields=${fields}`;
         break;
       case "ads":
-        endpoint = `https://graph.facebook.com/v24.0/${pageId}/ads_posts?fields=${fields}&access_token=${accessToken}`;
+        endpoint = `https://graph.facebook.com/v24.0/${pageId}/ads_posts?fields=${fields}`;
         break;
       case "scheduled":
-        endpoint = `https://graph.facebook.com/v24.0/${pageId}/scheduled_posts?fields=${fields}&access_token=${accessToken}`;
+        endpoint = `https://graph.facebook.com/v24.0/${pageId}/scheduled_posts?fields=${fields}`;
         break;
       case "available": // Available posts only (ទាញយកតែផុសដែល Boost កើត)
-        endpoint = `https://graph.facebook.com/v24.0/${pageId}/published_posts?fields=${fields}&access_token=${accessToken}`;
+        endpoint = `https://graph.facebook.com/v24.0/${pageId}/published_posts?fields=${fields}`;
         break;
       default:
-        endpoint = `https://graph.facebook.com/v24.0/${pageId}/published_posts?fields=${fields}&access_token=${accessToken}`;
+        endpoint = `https://graph.facebook.com/v24.0/${pageId}/published_posts?fields=${fields}`;
     }
 
     // ទាញយកទិន្នន័យពី Facebook
-    const response = await fetch(endpoint);
+    const response = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    });
     const data = await response.json();
 
     if (data.error) {

@@ -69,8 +69,8 @@ export async function POST(req: Request) {
         }
 
         const adsetRes = await fetch(
-          `https://graph.facebook.com/v24.0/${sourceAdSetId}?fields=name,campaign_id,daily_budget,lifetime_budget,billing_event,optimization_goal,bid_strategy,targeting,destination_type,promoted_object&access_token=${accessToken}`,
-          { cache: 'no-store' }
+          `https://graph.facebook.com/v24.0/${sourceAdSetId}?fields=name,campaign_id,daily_budget,lifetime_budget,billing_event,optimization_goal,bid_strategy,targeting,destination_type,promoted_object`,
+          { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' }
         );
         const adsetData = await adsetRes.json();
         if (adsetData.error) {
@@ -129,8 +129,8 @@ export async function POST(req: Request) {
         }
 
         const adInfoRes = await fetch(
-          `https://graph.facebook.com/v24.0/${originalAdId}?fields=name,adset_id,creative{id,object_story_id,effective_object_story_id,call_to_action_type,object_story_spec}&access_token=${accessToken}`,
-          { cache: 'no-store' }
+          `https://graph.facebook.com/v24.0/${originalAdId}?fields=name,adset_id,creative{id,object_story_id,effective_object_story_id,call_to_action_type,object_story_spec}`,
+          { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' }
         );
         const adInfoData = await adInfoRes.json();
         if (adInfoData.error) {
@@ -160,8 +160,8 @@ export async function POST(req: Request) {
 
       // ១. ពិនិត្យគោលដៅ (Objective & Optimization Goal) របស់ Ad Set និង Campaign ដើម
       const adsetMetaRes = await fetch(
-        `https://graph.facebook.com/v24.0/${targetAdSetId}?fields=optimization_goal,destination_type,promoted_object,campaign{objective}&access_token=${accessToken}`,
-        { cache: 'no-store' }
+        `https://graph.facebook.com/v24.0/${targetAdSetId}?fields=optimization_goal,destination_type,promoted_object,campaign{objective}`,
+        { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' }
       );
       const adsetMeta = await adsetMetaRes.json();
 
@@ -272,8 +272,8 @@ export async function POST(req: Request) {
         if (!pid) return accessToken;
         try {
           const pRes = await fetch(
-            `https://graph.facebook.com/v24.0/${pid}?fields=access_token&access_token=${accessToken}`,
-            { cache: 'no-store' }
+            `https://graph.facebook.com/v24.0/${pid}?fields=access_token`,
+            { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' }
           );
           const pData = await pRes.json();
           if (pData?.access_token) return String(pData.access_token);
@@ -352,8 +352,8 @@ export async function POST(req: Request) {
       for (const tok of [postOwnerPageToken, accessToken]) {
         try {
           const r1 = await fetch(
-            `https://graph.facebook.com/v24.0/${readablePostId}?fields=${safeFieldsPrimary}&access_token=${tok}`,
-            { cache: 'no-store' }
+            `https://graph.facebook.com/v24.0/${readablePostId}?fields=${safeFieldsPrimary}`,
+            { headers: { Authorization: `Bearer ${tok}` }, cache: 'no-store' }
           );
           const j1 = await r1.json();
           if (!j1?.error) {
@@ -361,8 +361,8 @@ export async function POST(req: Request) {
             break;
           }
           const r2 = await fetch(
-            `https://graph.facebook.com/v24.0/${readablePostId}?fields=${safeFieldsFallback}&access_token=${tok}`,
-            { cache: 'no-store' }
+            `https://graph.facebook.com/v24.0/${readablePostId}?fields=${safeFieldsFallback}`,
+            { headers: { Authorization: `Bearer ${tok}` }, cache: 'no-store' }
           );
           const j2 = await r2.json();
           if (!j2?.error) {

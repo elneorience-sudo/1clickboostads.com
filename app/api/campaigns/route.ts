@@ -91,7 +91,8 @@ export async function POST(request: Request) {
       throw new Error("Missing or invalid Campaign ID or Token");
     }
 
-    const campInfoRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}?fields=daily_budget,lifetime_budget&access_token=${encodeURIComponent(accessToken)}`);
+    const fbAuthHeaders = { Authorization: `Bearer ${accessToken}` };
+    const campInfoRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}?fields=daily_budget,lifetime_budget`, { headers: fbAuthHeaders, cache: 'no-store' });
     const campInfo = await campInfoRes.json();
 
     let isCBO = false;
@@ -131,7 +132,7 @@ export async function POST(request: Request) {
     }
 
     if ((budget !== undefined && budget !== "" && !isCBO) || stopTime) {
-      const adsetRes = await fetch(`https://graph.facebook.com/v24.0/${campaignId}/adsets?fields=id,daily_budget,lifetime_budget&access_token=${accessToken}`);
+      const adsetRes = await fetch(`https://graph.facebook.com/v24.0/${campaignId}/adsets?fields=id,daily_budget,lifetime_budget`, { headers: fbAuthHeaders, cache: 'no-store' });
       const adsetData = await adsetRes.json();
 
       if (adsetData.error) {

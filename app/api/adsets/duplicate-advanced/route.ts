@@ -42,8 +42,9 @@ export async function POST(request: Request) {
       throw new Error("ប្រព័ន្ធខ្វះព័ត៌មានសំខាន់ៗ (Token, Ad Account ID, Campaign ID ឬ AdSet ID)។");
     }
 
+    const fbAuthHeaders = { Authorization: `Bearer ${accessToken}` };
     // ជំហានទី ១៖ ទាញយកទិន្នន័យពី Ad Set ដើមមកធ្វើជាមូលដ្ឋាន
-    const originalAdSetRes = await fetch(`https://graph.facebook.com/v24.0/${safeOriginalAdSetId}?fields=name,optimization_goal,billing_event,bid_strategy,daily_budget,lifetime_budget,targeting&access_token=${encodeURIComponent(accessToken)}`);
+    const originalAdSetRes = await fetch(`https://graph.facebook.com/v24.0/${safeOriginalAdSetId}?fields=name,optimization_goal,billing_event,bid_strategy,daily_budget,lifetime_budget,targeting`, { headers: fbAuthHeaders, cache: 'no-store' });
     const originalAdSetData = await originalAdSetRes.json();
 
     if (originalAdSetData.error) {
@@ -118,7 +119,7 @@ export async function POST(request: Request) {
 
     // បើគ្មាន Post ID ថ្មីទេ គឺទាញយក Creative របស់ Ad ដើមមកប្រើប្រាស់ជំនួស
     if (!creativeIdToUse) {
-      const adsRes = await fetch(`https://graph.facebook.com/v24.0/${originalAdSetId}/ads?fields=name,creative{id}&access_token=${accessToken}`);
+      const adsRes = await fetch(`https://graph.facebook.com/v24.0/${originalAdSetId}/ads?fields=name,creative{id}`, { headers: fbAuthHeaders, cache: 'no-store' });
       const adsData = await adsRes.json();
       if (adsData.data && adsData.data.length > 0) {
         creativeIdToUse = adsData.data[0].creative?.id;

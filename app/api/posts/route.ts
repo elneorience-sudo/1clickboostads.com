@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       let validPageToken = token;
       const lookupToken = cleanUserToken || token;
       try {
-        const pageRes = await fetch(`https://graph.facebook.com/v24.0/${safePageId}?fields=access_token&access_token=${encodeURIComponent(lookupToken)}`, { cache: 'no-store' });
+        const pageRes = await fetch(`https://graph.facebook.com/v24.0/${safePageId}?fields=access_token`, { headers: { Authorization: `Bearer ${lookupToken}` }, cache: 'no-store' });
         const pageData = await pageRes.json();
         if (pageData.access_token) {
           validPageToken = pageData.access_token;
@@ -44,23 +44,23 @@ export async function POST(request: Request) {
       const afterParam = cleanAfter ? `&after=${encodeURIComponent(cleanAfter)}` : "";
 
       let res = await fetch(
-        `https://graph.facebook.com/v24.0/${safePageId}/posts?fields=${fieldsBase}&limit=50${afterParam}&access_token=${encodeURIComponent(validPageToken)}`,
-        { cache: 'no-store' }
+        `https://graph.facebook.com/v24.0/${safePageId}/posts?fields=${fieldsBase}&limit=50${afterParam}`,
+        { headers: { Authorization: `Bearer ${validPageToken}` }, cache: 'no-store' }
       );
       let data = await res.json();
 
       if (data.error) {
         res = await fetch(
-          `https://graph.facebook.com/v24.0/${safePageId}/posts?fields=${fieldsLight}&limit=25${afterParam}&access_token=${encodeURIComponent(validPageToken)}`,
-          { cache: 'no-store' }
+          `https://graph.facebook.com/v24.0/${safePageId}/posts?fields=${fieldsLight}&limit=25${afterParam}`,
+          { headers: { Authorization: `Bearer ${validPageToken}` }, cache: 'no-store' }
         );
         data = await res.json();
       }
 
       if (data.error && alternateToken) {
         res = await fetch(
-          `https://graph.facebook.com/v24.0/${safePageId}/posts?fields=${fieldsBase}&limit=25${afterParam}&access_token=${encodeURIComponent(alternateToken)}`,
-          { cache: 'no-store' }
+          `https://graph.facebook.com/v24.0/${safePageId}/posts?fields=${fieldsBase}&limit=25${afterParam}`,
+          { headers: { Authorization: `Bearer ${alternateToken}` }, cache: 'no-store' }
         );
         data = await res.json();
         if (!data.error) {
