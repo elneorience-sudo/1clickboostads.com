@@ -682,17 +682,25 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                 {/* Campaign Name & Quick Edit */}
                                 <td className={`p-3 border-r align-middle min-w-[280px] ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
                                   {editingCampaignNameId === c.id ? (
-                                    <div className="flex items-center gap-1">
+                                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                                       <input 
                                         type="text" 
                                         defaultValue={c.name}
                                         id={`campNameInput_${c.id}`}
-                                        className="w-full px-2 py-1 text-xs border rounded font-bold text-blue-600 bg-white dark:bg-[#1C2128] outline-none"
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            (document.getElementById(`campNameSaveBtn_${c.id}`) as HTMLButtonElement)?.click();
+                                          } else if (e.key === 'Escape') {
+                                            setEditingCampaignNameId(null);
+                                          }
+                                        }}
+                                        className="w-full px-2 py-1 text-xs border border-blue-400 rounded font-bold text-blue-600 bg-white dark:bg-[#1C2128] outline-none focus:ring-2 focus:ring-blue-500/30"
                                         autoFocus
                                       />
                                       <button 
+                                        id={`campNameSaveBtn_${c.id}`}
                                         onClick={async () => {
-                                          const val = (document.getElementById(`campNameInput_${c.id}`) as HTMLInputElement)?.value;
+                                          const val = (document.getElementById(`campNameInput_${c.id}`) as HTMLInputElement)?.value?.trim();
                                           if (!val) return;
                                           try {
                                             const token = isFbConnected ? 'server' : '';
@@ -713,29 +721,49 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                             alert("❌ Error: " + err.message);
                                           }
                                         }}
-                                        className="text-white bg-emerald-600 px-1.5 py-1 rounded text-[10px] font-bold cursor-pointer"
+                                        className="text-white bg-emerald-600 hover:bg-emerald-700 px-1.5 py-1 rounded text-[10px] font-bold cursor-pointer"
+                                        title="Save"
                                       >
                                         ✓
                                       </button>
                                       <button 
                                         onClick={() => setEditingCampaignNameId(null)}
                                         className="text-slate-500 hover:text-red-500 px-1 text-xs font-bold cursor-pointer"
+                                        title="Cancel"
                                       >
                                         ✕
                                       </button>
                                     </div>
                                   ) : (
                                     <div className="flex flex-col">
-                                      <span 
-                                        onClick={() => {
-                                          setSelectedCampaigns([c.id]);
-                                          setActiveManageTab('ADSETS');
-                                          localStorage.setItem('activeManageTab', 'ADSETS');
-                                        }} 
-                                        className="text-[#1877F2] font-semibold cursor-pointer hover:underline truncate max-w-[260px] block"
-                                      >
-                                        {c.name}
-                                      </span>
+                                      <div className="flex items-center gap-1.5 min-w-0 group/campname">
+                                        <span 
+                                          onClick={() => {
+                                            setSelectedCampaigns([c.id]);
+                                            setActiveManageTab('ADSETS');
+                                            localStorage.setItem('activeManageTab', 'ADSETS');
+                                          }} 
+                                          className="text-[#1877F2] font-semibold cursor-pointer hover:underline truncate max-w-[235px] block"
+                                          title={c.name}
+                                        >
+                                          {c.name}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setEditingCampaignNameId(c.id);
+                                          }}
+                                          className="opacity-100 md:opacity-0 md:group-hover/campname:opacity-100 focus:opacity-100 transition-opacity p-1 rounded-md text-slate-400 hover:text-[#1877F2] hover:bg-blue-50 dark:hover:bg-blue-950/40 shrink-0 cursor-pointer"
+                                          title={lang === 'kh' ? 'កែប្រែឈ្មោះ Campaign' : 'Edit Campaign Name'}
+                                          aria-label={lang === 'kh' ? 'កែប្រែឈ្មោះ Campaign' : 'Edit Campaign Name'}
+                                        >
+                                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M12 20h9" />
+                                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                          </svg>
+                                        </button>
+                                      </div>
                                       
                                       {/* 🌟 ប៊ូតុងបង្ហាញជាប់នៅខាងក្រោមឈ្មោះ ស្អាតដូចក្នុងរូប */}
                                       <div className="flex items-center gap-1.5 text-[12px] font-medium mt-1">
@@ -1154,17 +1182,25 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                 {/* 🌟 ទីតាំងដាក់កូដ Quick Edit Ad Set Name ដ៏ត្រឹមត្រូវ */}
                                   <td className={`p-3 border-r font-semibold text-[#1877F2] relative group/adsetname align-middle min-w-[250px] ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
                                     {editingAdSetNameId === adset.id ? (
-                                      <div className="flex items-center gap-1">
+                                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                                         <input 
                                           type="text" 
                                           defaultValue={adset.name}
                                           id={`adsetNameInput_${adset.id}`}
-                                          className="w-full px-2 py-1 text-xs border rounded font-bold text-blue-600 bg-white dark:bg-[#1C2128] outline-none"
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              (document.getElementById(`adsetNameSaveBtn_${adset.id}`) as HTMLButtonElement)?.click();
+                                            } else if (e.key === 'Escape') {
+                                              setEditingAdSetNameId(null);
+                                            }
+                                          }}
+                                          className="w-full px-2 py-1 text-xs border border-blue-400 rounded font-bold text-blue-600 bg-white dark:bg-[#1C2128] outline-none focus:ring-2 focus:ring-blue-500/30"
                                           autoFocus
                                         />
                                         <button 
+                                          id={`adsetNameSaveBtn_${adset.id}`}
                                           onClick={async () => {
-                                            const val = (document.getElementById(`adsetNameInput_${adset.id}`) as HTMLInputElement)?.value;
+                                            const val = (document.getElementById(`adsetNameInput_${adset.id}`) as HTMLInputElement)?.value?.trim();
                                             if (!val) return;
                                             try {
                                               const token = isFbConnected ? 'server' : '';
@@ -1185,20 +1221,44 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                               alert("❌ Error: " + err.message);
                                             }
                                           }}
-                                          className="text-white bg-emerald-600 px-1.5 py-1 rounded text-[10px] font-bold cursor-pointer"
+                                          className="text-white bg-emerald-600 hover:bg-emerald-700 px-1.5 py-1 rounded text-[10px] font-bold cursor-pointer"
+                                          title="Save"
                                         >
                                           ✓
                                         </button>
                                         <button 
                                           onClick={() => setEditingAdSetNameId(null)}
                                           className="text-slate-500 hover:text-red-500 px-1 text-xs font-bold cursor-pointer"
+                                          title="Cancel"
                                         >
                                           ✕
                                         </button>
                                       </div>
                                     ) : (
                                       <div className="flex flex-col">
-                                        <span className="truncate max-w-[200px] block font-semibold text-slate-800 dark:text-slate-200">{adset.name}</span>
+                                        <div className="flex items-center gap-1.5 min-w-0 group/adsettitle">
+                                          <span
+                                            className="truncate max-w-[200px] block font-semibold text-slate-800 dark:text-slate-200"
+                                            title={adset.name}
+                                          >
+                                            {adset.name}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setEditingAdSetNameId(adset.id);
+                                            }}
+                                            className="opacity-100 md:opacity-0 md:group-hover/adsettitle:opacity-100 focus:opacity-100 transition-opacity p-1 rounded-md text-slate-400 hover:text-[#1877F2] hover:bg-blue-50 dark:hover:bg-blue-950/40 shrink-0 cursor-pointer"
+                                            title={lang === 'kh' ? 'កែប្រែឈ្មោះ Ad Set' : 'Edit Ad Set Name'}
+                                            aria-label={lang === 'kh' ? 'កែប្រែឈ្មោះ Ad Set' : 'Edit Ad Set Name'}
+                                          >
+                                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                              <path d="M12 20h9" />
+                                              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                            </svg>
+                                          </button>
+                                        </div>
                                         
                                         {/* 🌟 ប៊ូតុងបង្ហាញជាប់នៅខាងក្រោមឈ្មោះ Ad Set */}
                                         <div className="flex items-center gap-1.5 text-[12px] font-medium mt-1">
@@ -1556,17 +1616,25 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                   {/* 🌟 ទីតាំង Quick Edit Ad Name & Thumbnail + Preview & Action Buttons */}
                                   <td className={`p-3 border-r align-middle relative group/adname hover:z-[60] min-w-[300px] ${theme === 'dark' ? 'border-slate-700' : 'border-slate-200'}`}>
                                     {editingAdNameId === ad.id ? (
-                                      <div className="flex items-center gap-1">
+                                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                                         <input 
                                           type="text" 
                                           defaultValue={ad.name}
                                           id={`adNameInput_${ad.id}`}
-                                          className="w-full px-2 py-1 text-xs border rounded font-bold text-blue-600 bg-white dark:bg-[#1C2128] outline-none"
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              (document.getElementById(`adNameSaveBtn_${ad.id}`) as HTMLButtonElement)?.click();
+                                            } else if (e.key === 'Escape') {
+                                              setEditingAdNameId(null);
+                                            }
+                                          }}
+                                          className="w-full px-2 py-1 text-xs border border-blue-400 rounded font-bold text-blue-600 bg-white dark:bg-[#1C2128] outline-none focus:ring-2 focus:ring-blue-500/30"
                                           autoFocus
                                         />
                                         <button 
+                                          id={`adNameSaveBtn_${ad.id}`}
                                           onClick={async () => {
-                                            const val = (document.getElementById(`adNameInput_${ad.id}`) as HTMLInputElement)?.value;
+                                            const val = (document.getElementById(`adNameInput_${ad.id}`) as HTMLInputElement)?.value?.trim();
                                             if (!val) return;
                                             try {
                                               const token = isFbConnected ? 'server' : '';
@@ -1587,13 +1655,15 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                               alert("❌ Error: " + err.message);
                                             }
                                           }}
-                                          className="text-white bg-emerald-600 px-1.5 py-1 rounded text-[10px] font-bold cursor-pointer"
+                                          className="text-white bg-emerald-600 hover:bg-emerald-700 px-1.5 py-1 rounded text-[10px] font-bold cursor-pointer"
+                                          title="Save"
                                         >
                                           ✓
                                         </button>
                                         <button 
                                           onClick={() => setEditingAdNameId(null)}
                                           className="text-slate-500 hover:text-red-500 px-1 text-xs font-bold cursor-pointer"
+                                          title="Cancel"
                                         >
                                           ✕
                                         </button>
@@ -1618,9 +1688,29 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                           </div>
 
                                           <div className="flex flex-col min-w-0">
-                                            <span className="font-semibold text-[#1877F2] hover:underline truncate max-w-[180px]">
-                                              {ad.name}
-                                            </span>
+                                            <div className="flex items-center gap-1.5 min-w-0 group/adtitle">
+                                              <span
+                                                className="font-semibold text-[#1877F2] hover:underline truncate max-w-[165px]"
+                                                title={ad.name}
+                                              >
+                                                {ad.name}
+                                              </span>
+                                              <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  setEditingAdNameId(ad.id);
+                                                }}
+                                                className="opacity-100 md:opacity-0 md:group-hover/adtitle:opacity-100 focus:opacity-100 transition-opacity p-1 rounded-md text-slate-400 hover:text-[#1877F2] hover:bg-blue-50 dark:hover:bg-blue-950/40 shrink-0 cursor-pointer"
+                                                title={lang === 'kh' ? 'កែប្រែឈ្មោះ Ad' : 'Edit Ad Name'}
+                                                aria-label={lang === 'kh' ? 'កែប្រែឈ្មោះ Ad' : 'Edit Ad Name'}
+                                              >
+                                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                  <path d="M12 20h9" />
+                                                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                                </svg>
+                                              </button>
+                                            </div>
                                             
                                             <div className="flex items-center gap-1.5 text-[12px] font-medium mt-1">
                                               <span onClick={(e) => { e.stopPropagation(); setEditingAdNameId(ad.id); }} className="text-[#1877F2] hover:underline">Edit</span>
