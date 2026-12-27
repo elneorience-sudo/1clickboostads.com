@@ -1157,10 +1157,9 @@ export default function Home() {
 
       let allPages: any[] = [];
 
-      // ១. ទាញ /me/accounts, /me/businesses, និង /me/adaccounts?fields=promote_pages តាម Server Proxy (គ្មាន Token លើ Browser)
-      const [accountsRes, bmRes, adAccRes] = await Promise.allSettled([
+      // ១. ទាញ /me/accounts និង /me/adaccounts?fields=promote_pages តាម Server Proxy (ដក me/businesses បណ្ដោះអាសន្ន ព្រោះបានដក business_management)
+      const [accountsRes, adAccRes] = await Promise.allSettled([
         fbGraphFetch(`me/accounts?fields=id,name,picture{url}&limit=100`).then(r => r.json()),
-        fbGraphFetch(`me/businesses?limit=25`).then(r => r.json()),
         fbGraphFetch(`me/adaccounts?fields=promote_pages{id,name,picture{url}}&limit=50`).then(r => r.json()),
       ]);
 
@@ -1168,9 +1167,10 @@ export default function Home() {
         allPages = [...allPages, ...accountsRes.value.data];
       }
 
-      // ២. ទាញ owned_pages & client_pages ពី Business Managers ទាំងអស់ស្របគ្នា (Promise.allSettled)
-      if (bmRes.status === "fulfilled" && Array.isArray(bmRes.value?.data) && bmRes.value.data.length > 0) {
-        const bmRequests = bmRes.value.data.flatMap((bm: any) => [
+      /* ⏸️ ដក business_management បណ្ដោះអាសន្ន — បើចង់ប្រើ BM Pages ឡើងវិញ គ្រាន់តែ uncomment កូដខាងក្រោម និងដាក់ business_management ចូល scope ក្នុង /api/auth/facebook/url/route.ts
+      const bmRes = await fbGraphFetch(`me/businesses?limit=25`).then(r => r.json()).catch(() => null);
+      if (Array.isArray(bmRes?.data) && bmRes.data.length > 0) {
+        const bmRequests = bmRes.data.flatMap((bm: any) => [
           fbGraphFetch(`${bm.id}/owned_pages?fields=id,name,picture{url}&limit=100`).then(r => r.json()),
           fbGraphFetch(`${bm.id}/client_pages?fields=id,name,picture{url}&limit=100`).then(r => r.json()),
         ]);
@@ -1181,8 +1181,9 @@ export default function Home() {
           }
         }
       }
+      */
 
-      // ៣. បន្ថែម promote_pages ពី Ad Accounts
+      // ២. បន្ថែម promote_pages ពី Ad Accounts
       if (adAccRes.status === "fulfilled" && Array.isArray(adAccRes.value?.data)) {
         for (const acc of adAccRes.value.data) {
           if (acc.promote_pages?.data) {
