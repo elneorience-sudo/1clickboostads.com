@@ -10,10 +10,51 @@ import {
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'DELETE']);
 const ALLOWED_PATH_RE = /^(?:me|act_[0-9]+|[0-9_]+)(?:\/[a-zA-Z0-9_]+)*$/;
 const BLOCKED_PATH_SEGMENTS = new Set(['oauth', 'debug_token', 'permissions', 'app']);
+const FB_RATE_LIMIT_CODES = new Set([4, 17, 613, 80004]);
+const FB_COOLDOWN_MS = 60 * 1000; // 60s cooldown when Meta triggers rate limit
+const userFbCooldownUntil = new Map<string, number>();
+
+function getMaxUsagePct(fbRes: Response): number {
+  let maxPct = 0;
+  try {
+    const appUsage = fbRes.headers.get('x-app-usage');
+    if (appUsage) {
+      const parsed = JSON.parse(appUsage);
+      maxPct = Math.max(
+        maxPct,
+        Number(parsed.call_count || 0),
+        Number(parsed.total_cputime || 0),
+        Number(parsed.total_time || 0)
+      );
+    }
+    const accUsage = fbRes.headers.get('x-ad-account-usage');
+    if (accUsage) {
+      const parsed = JSON.parse(accUsage);
+      maxPct = Math.max(maxPct, Number(parsed.acc_id_util_pct || 0));
+    }
+  } catch {}
+  return Number.isFinite(maxPct) ? Math.round(maxPct) : 0;
+}
 
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireAuthUser(request);
   if (errorResponse || !user) return errorResponse;
+
+  // 🛑 ទប់កុំឱ្យបាញ់ទៅ Meta ពេល user កំពុងជាប់ cooldown ពី rate-limit (code 4/17/613/80004)
+  const cooldownEnd = userFbCooldownUntil.get(user.id) || 0;
+  if (cooldownEnd > Date.now()) {
+    const waitSec = Math.ceil((cooldownEnd - Date.now()) / 1000);
+    return NextResponse.json(
+      {
+        error: {
+          message: `Facebook កំពុងជាប់ Rate Limit! សូមរង់ចាំ ${waitSec} វិនាទីសិនដើម្បីការពារ Account។`,
+          code: 17,
+        },
+        fbCooldownSeconds: waitSec,
+      },
+      { status: 429, headers: { 'X-FB-Rate-Limited': 'true' } }
+    );
+  }
 
   const ip = getClientIp(request);
   if (!(await checkRateLimitDistributed(`fb-proxy:${user.id}:${ip}`, 120, 60 * 1000))) {
@@ -92,9 +133,31 @@ export async function POST(request: Request) {
     }
 
     const data = await fbRes.json().catch(() => ({}));
+    const fbErrorCode = Number(data?.error?.code || 0);
+    const maxUsagePct = getMaxUsagePct(fbRes);
+    const respHeaders: Record<string, string> = {};
+
+    if (maxUsagePct >= 75) {
+      console.warn(`[fb-proxy] High Meta API usage for user ${user.id}: ${maxUsagePct}%`);
+      respHeaders['X-FB-Usage-Warning'] = 'true';
+      respHeaders['X-FB-Usage-Max'] = String(maxUsagePct);
+    }
+
+    if (FB_RATE_LIMIT_CODES.has(fbErrorCode)) {
+      userFbCooldownUntil.set(user.id, Date.now() + FB_COOLDOWN_MS);
+      respHeaders['X-FB-Rate-Limited'] = 'true';
+      console.warn(`[fb-proxy] Meta rate limit code ${fbErrorCode} for user ${user.id} -> 60s cooldown`);
+    } else if (fbErrorCode === 190) {
+      respHeaders['X-FB-Needs-Reconnect'] = 'true';
+      console.warn(`[fb-proxy] Meta token invalid/revoked (code 190) for user ${user.id}`);
+    }
+
     // 🔒 លុប access_token ទាំងអស់ចេញពី JSON Response មុននឹងបញ្ជូនទៅ Browser
     const sanitized = stripTokensDeep(data);
-    return NextResponse.json(sanitized, { status: fbRes.status });
+    if (fbErrorCode === 190 && sanitized && typeof sanitized === 'object') {
+      (sanitized as Record<string, unknown>).needsReconnect = true;
+    }
+    return NextResponse.json(sanitized, { status: fbRes.status, headers: respHeaders });
   } catch (err: any) {
     console.error('FB Proxy Error:', err?.message);
     return NextResponse.json({ error: { message: err?.message || 'Facebook proxy failed' } }, { status: 500 });

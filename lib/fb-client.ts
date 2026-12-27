@@ -1,5 +1,23 @@
 import { authFetch } from '@/lib/supabase';
 
+// Global client-side Meta cooldown / revoked-token state so background pollers pause automatically
+let fbCooldownUntilMs = 0;
+let fbNeedsReconnect = false;
+
+export function isFbPollingPaused(): boolean {
+  return fbNeedsReconnect || Date.now() < fbCooldownUntilMs;
+}
+
+export function resetFbPollingPause(): void {
+  fbCooldownUntilMs = 0;
+  fbNeedsReconnect = false;
+}
+
+function emitFbAlert(detail: { type: 'rate_limit' | 'token_expired' | 'usage_high'; pct?: number }) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('fb-connection-alert', { detail }));
+}
+
 /**
  * Client-side helper that proxies Facebook Graph API requests through `/api/fb/proxy`.
  * Keeps all Facebook user & page access tokens strictly on the server (never in localStorage or browser JS).
@@ -62,7 +80,7 @@ export async function fbGraphFetch(
     }
   }
 
-  return authFetch('/api/fb/proxy', {
+  const res = await authFetch('/api/fb/proxy', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -74,4 +92,17 @@ export async function fbGraphFetch(
     }),
     cache: 'no-store',
   });
+
+  if (res.headers.get('X-FB-Needs-Reconnect') === 'true') {
+    fbNeedsReconnect = true;
+    emitFbAlert({ type: 'token_expired' });
+  } else if (res.headers.get('X-FB-Rate-Limited') === 'true' || res.status === 429) {
+    fbCooldownUntilMs = Date.now() + 2 * 60 * 1000;
+    emitFbAlert({ type: 'rate_limit' });
+  } else if (res.headers.get('X-FB-Usage-Warning') === 'true') {
+    const pct = Number(res.headers.get('X-FB-Usage-Max') || 75);
+    emitFbAlert({ type: 'usage_high', pct });
+  }
+
+  return res;
 }

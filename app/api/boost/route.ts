@@ -10,8 +10,12 @@ export async function POST(request: Request) {
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(request);
-  if (!(await checkRateLimitDistributed(`boost:${user.email}:${ip}`, 15, 60000))) {
-    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំ ១ នាទីសិន!' }, { status: 429 });
+  // 🛡️ ការពារកុំឱ្យ Boost ញឹកពេកដែល Meta អាចចាប់ថាជា Spam/Bot (អតិបរមា 4 ដង / 2 នាទី)
+  if (!(await checkRateLimitDistributed(`boost:${user.email}:${ip}`, 4, 120000))) {
+    return NextResponse.json(
+      { success: false, error: '⚠️ ដើម្បីការពារ Facebook ចាប់ Spam អាច Boost បានអតិបរមា 4 ដងក្នុង 2 នាទី។ សូមរង់ចាំបន្តិចសិន!' },
+      { status: 429 }
+    );
   }
 
   try {

@@ -9,8 +9,12 @@ export async function POST(request: Request) {
 
   try {
     const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
-    if (!(await checkRateLimitDistributed(ip, 15, 60000))) { 
-      return NextResponse.json({ success: false, error: "⚠️ សំណូមពរច្រើនហួសហេតុពេក!" }, { status: 429 });
+    // 🛡️ ការពារកុំឱ្យ Duplicate ញឹកពេកដែល Meta អាចចាប់ថាជា Spam/Bot (អតិបរមា 5 ដង / 2 នាទី)
+    if (!(await checkRateLimitDistributed(`duplicate:${user.email}:${ip}`, 5, 120000))) {
+      return NextResponse.json(
+        { success: false, error: '⚠️ ដើម្បីការពារ Facebook ចាប់ Spam អាច Duplicate បានអតិបរមា 5 ដងក្នុង 2 នាទី។ សូមរង់ចាំបន្តិចសិន!' },
+        { status: 429 }
+      );
     }
 
     const body = await request.json();

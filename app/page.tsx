@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { supabase, authFetch, handleDeviceRevokedRedirect } from "@/lib/supabase";
-import { fbGraphFetch } from "@/lib/fb-client";
+import { fbGraphFetch, isFbPollingPaused, resetFbPollingPause } from "@/lib/fb-client";
 import { compressImageFile } from "@/lib/image-compress";
 import type { InvoiceData } from "@/components/DigitalInvoiceModal";
 
@@ -1972,6 +1972,7 @@ export default function Home() {
     localStorage.removeItem('fb_user_token');
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('connected') === 'true') {
+      resetFbPollingPause();
       justConnectedRef.current = true;
       setIsFbConnected(true);
       window.history.replaceState({}, document.title, window.location.pathname);
@@ -4020,6 +4021,7 @@ export default function Home() {
 
     const checkSmartRulesAuto = async () => {
       try {
+        if (isFbPollingPaused()) return;
         const savedConfig = localStorage.getItem(configKey);
         if (!savedConfig) return;
         const config = JSON.parse(savedConfig);
@@ -5495,6 +5497,7 @@ const fetchAdsets = async () => {
     const checkPendingAds = () => {
       try {
         if (typeof window === 'undefined' || document.visibilityState !== 'visible') return;
+        if (isFbPollingPaused()) return;
         const stored = localStorage.getItem('pending_review_ads');
         const pending: any[] = stored ? JSON.parse(stored) : [];
         if (!Array.isArray(pending) || pending.length === 0) return;
@@ -5544,9 +5547,28 @@ const fetchAdsets = async () => {
     };
     document.addEventListener('visibilitychange', onPendingVisibility);
 
+    // 🛡️ ទទួល Alert ពី fbGraphFetch ពេល Meta Rate Limit (17/80004/613/4), Usage ≥ 75%, ឬ Token ខូច (190)
+    let lastAlertAt = 0;
+    const onFbAlert = (ev: Event) => {
+      const now = Date.now();
+      if (now - lastAlertAt < 30000) return; // ការពារ spam toast
+      const detail = (ev as CustomEvent<{ type?: string; pct?: number }>).detail;
+      if (!detail?.type) return;
+      lastAlertAt = now;
+      if (detail.type === 'token_expired') {
+        showToast("⚠️ សិទ្ធិ Facebook ផុតកំណត់ ឬត្រូវ Checkpoint (code 190)! បានផ្អាកការទាញទិន្នន័យស្វ័យប្រវត្តិ — សូម Reconnect Facebook ម្ដងទៀត។", "error");
+      } else if (detail.type === 'rate_limit') {
+        showToast("⏳ Facebook កំពុងជាប់ Rate Limit! បានផ្អាកការទាញទិន្នន័យស្វ័យប្រវត្តិ 2 នាទី ដើម្បីការពារ Account។", "info");
+      } else if (detail.type === 'usage_high') {
+        showToast(`⚠️ ការប្រើប្រាស់ Meta API ឡើងដល់ ${detail.pct || 75}% — សូមបន្ថយការចុច refresh ញឹកញាប់។`, "info");
+      }
+    };
+    window.addEventListener('fb-connection-alert', onFbAlert);
+
     return () => {
       stopPendingTimer();
       document.removeEventListener('visibilitychange', onPendingVisibility);
+      window.removeEventListener('fb-connection-alert', onFbAlert);
     };
   }, []);
   
