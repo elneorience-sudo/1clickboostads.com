@@ -713,80 +713,41 @@ export default function Home() {
         didUpdateSomething = true;
       }
 
-      // ៣. កែប្រែ Ad (ដាច់ដោយឡែក៖ Name, Post Creative & Call to Action)
+      // ៣. កែប្រែ Ad (ដាច់ដោយឡែក៖ ហៅ /api/ads/edit ដែលគាំទ្រ Native Messaging CTA ដូច duplicate-advanced)
       if (allowAd && fullEditContext.adId && (adNameChanged || postChanged || ctaChanged)) {
-        let creativeIdToUse: string | null = null;
-        const postToUse = currentPostId;
-
-        if (postToUse && (postChanged || ctaChanged)) {
-          const cleanPost = String(postToUse).trim();
-          const parts = cleanPost.split('_');
-          const postPageId = parts.length >= 2 && parts[0] ? parts[0].trim() : String(selectedPage || '').trim();
-          const rawPostNumber = parts.length >= 2 && parts[1] ? parts[1].trim() : cleanPost;
-
-          if (!postPageId || !rawPostNumber) {
-            throw new Error("សូមជ្រើសរើស Facebook Page និង Post ឱ្យបានត្រឹមត្រូវ!");
+        const adEditPayload: Record<string, any> = {
+          adId: fullEditContext.adId,
+          adAccountId: adAccountIdClean,
+        };
+        if (adNameChanged) {
+          adEditPayload.name = adName;
+        }
+        if (currentPostId && (postChanged || ctaChanged)) {
+          adEditPayload.postId = currentPostId;
+          adEditPayload.pageId = selectedPage || '';
+          adEditPayload.callToAction = currentCta;
+          const matchedPost = posts.find(p => String(p.id) === String(currentPostId));
+          if (matchedPost) {
+            adEditPayload.postSnapshot = {
+              message: matchedPost.message || '',
+              story: matchedPost.story || '',
+              full_picture: matchedPost.full_picture || '',
+              status_type: matchedPost.status_type || '',
+              attachments: matchedPost.attachments || null,
+            };
           }
-
-          const fullStoryId = `${postPageId}_${rawPostNumber}`;
-          const normalizedCta = currentCta;
-
-          const tryCreateEditCreative = async (payload: any) => {
-            const r = await fbGraphFetch(`act_${adAccountIdClean}/adcreatives`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload)
-            });
-            return await r.json();
-          };
-
-          let cData: any = null;
-          if (normalizedCta && normalizedCta !== 'NO_BUTTON') {
-            const ctaPayload = normalizedCta === 'SEND_MESSAGE'
-              ? { type: 'SEND_MESSAGE', value: { app_destination: 'MESSENGER' } }
-              : { type: normalizedCta };
-
-            cData = await tryCreateEditCreative({
-              name: `${adName || 'Ad'} - Creative ${Date.now()}`,
-              object_story_id: fullStoryId,
-              call_to_action: ctaPayload
-            });
-          }
-
-          if (!cData?.id) {
-            cData = await tryCreateEditCreative({
-              name: `${adName || 'Ad'} - Creative ${Date.now()}`,
-              object_story_id: fullStoryId
-            });
-          }
-
-          if (!cData?.id) {
-            const creativeErr = cData?.error?.error_user_msg || cData?.error?.message || "មិនអាចបង្កើត Ad Creative ថ្មីបានទេ!";
-            throw new Error(`[Ad Creative Error]: ${creativeErr}`);
-          }
-
-          creativeIdToUse = String(cData.id);
         }
 
-        const adUpdatePayload: any = {};
-        if (adNameChanged) adUpdatePayload.name = adName;
-        if (creativeIdToUse) {
-          adUpdatePayload.creative = { creative_id: creativeIdToUse };
+        const adEditRes = await authFetch('/api/ads/edit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(adEditPayload),
+        });
+        const adEditData = await adEditRes.json().catch(() => ({}));
+        if (!adEditRes.ok || adEditData?.success === false || adEditData?.error) {
+          throw new Error(adEditData?.error || "បរាជ័យក្នុងការកែប្រែ Ad!");
         }
-
-        if (Object.keys(adUpdatePayload).length > 0) {
-          const adUpdateRes = await fbGraphFetch(`${fullEditContext.adId}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(adUpdatePayload)
-          });
-          const adUpdateData = await adUpdateRes.json().catch(() => ({}));
-          if (!adUpdateRes.ok || adUpdateData?.error) {
-            const adErr = adUpdateData?.error?.error_user_msg || adUpdateData?.error?.message || "បរាជ័យក្នុងការកែប្រែ Ad!";
-            throw new Error(`[Ad Update Error]: ${adErr}`);
-          }
-          didUpdateSomething = true;
-        }
+        didUpdateSomething = true;
       }
 
       if (!didUpdateSomething) {
