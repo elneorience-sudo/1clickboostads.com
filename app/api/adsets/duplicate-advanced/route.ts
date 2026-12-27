@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { translateFBError } from '@/lib/fb-errors';
-import { requireAuthUser, isAdminEmail, sanitizeAdAccountId, sanitizeFbId } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, isAdminEmail, sanitizeAdAccountId, sanitizeFbId } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 // 🌟 មុខងារបកប្រែ Error របស់ Facebook មកជាភាសាខ្មែរឱ្យងាយយល់
@@ -8,6 +9,14 @@ import { getServerFbTokenForUser } from '@/lib/fb-server';
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireAuthUser(request);
   if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(request);
+  if (!(await checkRateLimitDistributed(`adset-dup-adv:${user.email}:${ip}`, 5, 120000))) {
+    return NextResponse.json(
+      { success: false, error: '⚠️ ដើម្បីការពារ Facebook ចាប់ Spam អាច Duplicate Ad Set បានអតិបរមា 5 ដងក្នុង 2 នាទី។ សូមរង់ចាំបន្តិចសិន!' },
+      { status: 429 }
+    );
+  }
 
   try {
     const body = await request.json();

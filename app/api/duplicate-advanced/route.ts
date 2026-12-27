@@ -1,11 +1,20 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, isAdminEmail, sanitizeAdAccountId } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, isAdminEmail, sanitizeAdAccountId } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { translateFBError } from '@/lib/fb-errors';
 import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireAuthUser(req);
   if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(req);
+  if (!(await checkRateLimitDistributed(`dup-adv:${user.email}:${ip}`, 5, 120000))) {
+    return NextResponse.json(
+      { success: false, error: '⚠️ ដើម្បីការពារ Facebook ចាប់ Spam អាច Duplicate បានអតិបរមា 5 ដងក្នុង 2 នាទី។ សូមរង់ចាំបន្តិចសិន!' },
+      { status: 429 }
+    );
+  }
 
   try {
     const body = await req.json();

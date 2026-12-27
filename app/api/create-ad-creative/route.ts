@@ -1,12 +1,21 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { requireAuthUser, sanitizeAdAccountId, sanitizeFbId } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, sanitizeAdAccountId, sanitizeFbId } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { decryptToken } from '@/lib/crypto';
 import { getServerFbTokenForUser, getServerPageToken } from '@/lib/fb-server';
 
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireAuthUser(req);
   if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(req);
+  if (!(await checkRateLimitDistributed(`create-creative:${user.email}:${ip}`, 6, 120000))) {
+    return NextResponse.json(
+      { success: false, error: '⚠️ ដើម្បីការពារ Facebook ចាប់ Spam អាចបង្កើត Ad Creative បានអតិបរមា 6 ដងក្នុង 2 នាទី។ សូមរង់ចាំបន្តិចសិន!' },
+      { status: 429 }
+    );
+  }
 
   try {
     const body = await req.json();

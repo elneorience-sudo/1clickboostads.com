@@ -1,10 +1,19 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, sanitizeFbId } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, sanitizeFbId } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireAuthUser(request);
   if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(request);
+  if (!(await checkRateLimitDistributed(`camp-dup:${user.email}:${ip}`, 5, 120000))) {
+    return NextResponse.json(
+      { success: false, error: '⚠️ ដើម្បីការពារ Facebook ចាប់ Spam អាច Duplicate Campaign បានអតិបរមា 5 ដងក្នុង 2 នាទី។ សូមរង់ចាំបន្តិចសិន!' },
+      { status: 429 }
+    );
+  }
 
   try {
     const body = await request.json();

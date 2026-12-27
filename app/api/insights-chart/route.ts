@@ -94,12 +94,12 @@ export async function GET(request: Request) {
     campParams.delete('time_increment');
     campParams.delete('breakdowns');
     const campUrl = `https://graph.facebook.com/v24.0/${targetAdAccountId}/insights?${campParams.toString()}`;
-    const campStatusUrl = `https://graph.facebook.com/v24.0/${targetAdAccountId}/campaigns?fields=id,status,effective_status&limit=500&access_token=${accessToken}`;
+    const campStatusUrl = `https://graph.facebook.com/v24.0/${targetAdAccountId}/campaigns?fields=id,status,effective_status&limit=100`;
 
     const [fbRes, campRes, statusRes] = await Promise.all([
       fetch(fbUrl, { cache: 'no-store' }),
       fetch(campUrl, { cache: 'no-store' }),
-      fetch(campStatusUrl, { cache: 'no-store' }),
+      fetch(campStatusUrl, { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' }),
     ]);
     const [fbData, campData, statusData] = await Promise.all([
       fbRes.json(),

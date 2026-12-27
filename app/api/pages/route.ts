@@ -19,8 +19,11 @@ export async function GET(request: Request) {
     let allPages: any[] = [];
     let url: string | null = `https://graph.facebook.com/v24.0/me/accounts?fields=id,name,picture{url}&limit=100&access_token=${encodeURIComponent(accessToken)}`;
 
-    // ៣. Loop ទាញយក Page ទាំងអស់ (ករណីមានច្រើនលើស ១០០)
-    while (url) {
+    // ៣. Loop ទាញយក Page (កំណត់ maxPages = 5 ការពារ rate limit លើ Account ធំ)
+    const MAX_PAGES = 5;
+    let pageCount = 0;
+    while (url && pageCount < MAX_PAGES) {
+      pageCount++;
       const response: Response = await fetch(url, { cache: 'no-store' });
       const data: any = await response.json();
 
