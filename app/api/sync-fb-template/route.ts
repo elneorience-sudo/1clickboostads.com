@@ -1,10 +1,16 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, sanitizeFbId } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, sanitizeFbId } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { getServerFbTokenForUser, getServerPageToken } from '@/lib/fb-server';
 
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireAuthUser(req);
   if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(req);
+  if (!(await checkRateLimitDistributed(`sync-fb-template:${user.email}:${ip}`, 15, 60000))) {
+    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
+  }
 
   try {
     const body = await req.json();
@@ -42,10 +48,11 @@ export async function POST(req: Request) {
 
     // ២. បាញ់សំណើ (POST Request) ទៅកាន់ Facebook Graph API
     // ចំណាំ៖ ការ Update Ad Template ផ្ទាល់ត្រូវធ្វើតាមរយៈ Ad Creative ID ឬ Page Messaging
-    const fbResponse = await fetch(`https://graph.facebook.com/v24.0/${safePageId}/message_custom_templates?access_token=${encodeURIComponent(ACCESS_TOKEN)}`, {
+    const fbResponse = await fetch(`https://graph.facebook.com/v24.0/${safePageId}/message_custom_templates`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Authorization: `Bearer ${ACCESS_TOKEN}`,
       },
       body: JSON.stringify({
         name: "Custom Ad Template From App",

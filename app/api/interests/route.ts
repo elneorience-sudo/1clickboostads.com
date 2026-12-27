@@ -1,10 +1,16 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function GET(request: Request) {
   const { user, errorResponse } = await requireAuthUser(request);
   if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(request);
+  if (!(await checkRateLimitDistributed(`interests:${user.email}:${ip}`, 45, 60000))) {
+    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
+  }
 
   try {
     const { searchParams } = new URL(request.url);
@@ -19,10 +25,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: "Missing Facebook connection. Please connect Facebook." }, { status: 401 });
     }
 
-    // 🌟 ប្រើប្រាស់ Token ពី DB លើ Server មកទាញយក Interest
-    const graphUrl = `https://graph.facebook.com/search?type=adinterest&q=[${encodeURIComponent(query)}]&limit=10000&locale=en_KH&access_token=${encodeURIComponent(token)}`;
+    // 🌟 ប្រើប្រាស់ Token ពី DB លើ Server មកទាញយក Interest (Authorization header + limit=50)
+    const graphUrl = `https://graph.facebook.com/v24.0/search?type=adinterest&q=${encodeURIComponent(query)}&limit=50&locale=en_KH`;
 
-    const res = await fetch(graphUrl);
+    const res = await fetch(graphUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
     const data = await res.json();
 
     if (data.error) {

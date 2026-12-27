@@ -84,8 +84,8 @@ export async function getServerPageToken(
 
   try {
     const res = await fetch(
-      `https://graph.facebook.com/v24.0/${safePageId}?fields=access_token&access_token=${encodeURIComponent(userToken)}`,
-      { cache: 'no-store' }
+      `https://graph.facebook.com/v24.0/${safePageId}?fields=access_token`,
+      { headers: { Authorization: `Bearer ${userToken}` }, cache: 'no-store' }
     );
     const data = await res.json();
     if (data?.access_token && typeof data.access_token === 'string') {

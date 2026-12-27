@@ -234,7 +234,10 @@ export async function POST(request: Request) {
           const validInterests = [];
           for (const keyword of interestNames) {
              try {
-                const searchRes = await fetch(`https://graph.facebook.com/v24.0/search?type=adinterest&q=${encodeURIComponent(keyword)}&limit=70&access_token=${accessToken}`);
+                const searchRes = await fetch(`https://graph.facebook.com/v24.0/search?type=adinterest&q=${encodeURIComponent(keyword)}&limit=70`, {
+                  headers: { Authorization: `Bearer ${accessToken}` },
+                  cache: 'no-store',
+                });
                 const searchData = await searchRes.json();
                 if (searchData.data && searchData.data.length > 0) {
                    validInterests.push({ id: searchData.data[0].id, name: searchData.data[0].name });
@@ -341,8 +344,9 @@ export async function POST(request: Request) {
     
     if (adSetData.error) {
        // Clean up the newly created Campaign so no empty ACTIVE Campaign is left behind
-       await fetch(`https://graph.facebook.com/v24.0/${campaignId}?access_token=${encodeURIComponent(accessToken)}`, {
+       await fetch(`https://graph.facebook.com/v24.0/${campaignId}`, {
          method: 'DELETE',
+         headers: { Authorization: `Bearer ${accessToken}` },
        }).catch(() => {});
        const specificError = adSetData.error.error_user_msg || adSetData.error.message;
        throw new Error(`AdSet ធ្លាក់: ${translateFBError(specificError)}`);
@@ -367,7 +371,10 @@ export async function POST(request: Request) {
 
     if (ctaType !== '') {
       try {
-        const pageRes = await fetch(`https://graph.facebook.com/v24.0/${pageId}?fields=access_token&access_token=${accessToken}`);
+        const pageRes = await fetch(`https://graph.facebook.com/v24.0/${pageId}?fields=access_token`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          cache: 'no-store',
+        });
         const pageData = await pageRes.json();
         const pageToken = pageData.access_token || accessToken;
         
@@ -385,7 +392,10 @@ export async function POST(request: Request) {
 
           if (updateResult.error) {
              // បើកែផុសដើមមិនបាន (ឧ. ផុសមានរូបច្រើនសន្លឹក ឬផុសចាស់) -> ទាញរូបភាពទាំងអស់បង្កើតជា Native Creative / Carousel
-             const getPostRes = await fetch(`https://graph.facebook.com/v24.0/${validPostId}?fields=message,full_picture,attachments{media,subattachments{media},type,url}&access_token=${pageToken}`);
+             const getPostRes = await fetch(`https://graph.facebook.com/v24.0/${validPostId}?fields=message,full_picture,attachments{media,subattachments{media},type,url}`, {
+               headers: { Authorization: `Bearer ${pageToken}` },
+               cache: 'no-store',
+             });
              const postContent = await getPostRes.json();
              fallbackPostContent = postContent;
 

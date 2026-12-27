@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, sanitizeDatePreset, sanitizeFbId } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, sanitizeDatePreset, sanitizeFbId } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 async function getAccessToken(user: any) {
@@ -9,6 +10,11 @@ async function getAccessToken(user: any) {
 export async function GET(request: Request) {
   const { user, errorResponse } = await requireAuthUser(request);
   if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(request);
+  if (!(await checkRateLimitDistributed(`adsets:${user.email}:${ip}`, 45, 60000))) {
+    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
+  }
 
   try {
     const { searchParams } = new URL(request.url);

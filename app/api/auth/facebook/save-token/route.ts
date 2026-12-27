@@ -21,8 +21,8 @@ export async function POST(request: Request) {
 
     // 🔒 ផ្ទៀងផ្ទាត់ម្ចាស់ Access Token ផ្ទាល់ជាមួយ Facebook Graph API (ការពារការលួច/សរសេរជាន់ facebook_user_id អ្នកដទៃ)
     const verifyRes = await fetch(
-      `https://graph.facebook.com/v24.0/me?fields=id&access_token=${encodeURIComponent(cleanToken)}`,
-      { cache: 'no-store' }
+      `https://graph.facebook.com/v24.0/me?fields=id`,
+      { headers: { Authorization: `Bearer ${cleanToken}` }, cache: 'no-store' }
     );
     const verifyData = await verifyRes.json();
     if (!verifyRes.ok || verifyData?.error || !verifyData?.id || String(verifyData.id) !== claimedFbUserId) {

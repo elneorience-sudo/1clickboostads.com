@@ -98,18 +98,20 @@ export async function GET(request: Request) {
       console.warn('Long-lived token exchange exception:', llErr);
     }
 
+    const fbAuthHeaders = { Authorization: `Bearer ${fbAccessToken}` };
+
     // 2. ទាញយក Facebook User Profile (fields តិចបំផុត)
-    const meRes = await fetch(`https://graph.facebook.com/v24.0/me?fields=id,name&access_token=${encodeURIComponent(fbAccessToken)}`, { cache: 'no-store' });
+    const meRes = await fetch(`https://graph.facebook.com/v24.0/me?fields=id,name`, { headers: fbAuthHeaders, cache: 'no-store' });
     const meData = await meRes.json();
     const facebookUserId = meData.id;
 
     // 3. ទាញយក Facebook Page ដំបូង (limit=1 កាត់បន្ថយបន្ទុក API)
-    const pagesRes = await fetch(`https://graph.facebook.com/v24.0/me/accounts?fields=id,name&limit=1&access_token=${encodeURIComponent(fbAccessToken)}`, { cache: 'no-store' });
+    const pagesRes = await fetch(`https://graph.facebook.com/v24.0/me/accounts?fields=id,name&limit=1`, { headers: fbAuthHeaders, cache: 'no-store' });
     const pagesData = await pagesRes.json();
     const firstPage = pagesData.data && pagesData.data.length > 0 ? pagesData.data[0] : null;
 
     // 4. ទាញយក Ad Account ដំបូង (limit=1 កាត់បន្ថយបន្ទុក API)
-    const adAccountsRes = await fetch(`https://graph.facebook.com/v24.0/me/adaccounts?fields=id,name&limit=1&access_token=${encodeURIComponent(fbAccessToken)}`, { cache: 'no-store' });
+    const adAccountsRes = await fetch(`https://graph.facebook.com/v24.0/me/adaccounts?fields=id,name&limit=1`, { headers: fbAuthHeaders, cache: 'no-store' });
     const adAccountsData = await adAccountsRes.json();
     const firstAdAccount = adAccountsData.data && adAccountsData.data.length > 0 ? adAccountsData.data[0] : null;
 

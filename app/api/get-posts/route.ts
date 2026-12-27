@@ -1,10 +1,16 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, sanitizeFbId } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, sanitizeFbId } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { getServerFbTokenForUser, getServerPageToken } from '@/lib/fb-server';
 
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireAuthUser(req);
   if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(req);
+  if (!(await checkRateLimitDistributed(`get-posts:${user.email}:${ip}`, 45, 60000))) {
+    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
+  }
 
   try {
     const { pageId: rawPageId, filterType } = await req.json();

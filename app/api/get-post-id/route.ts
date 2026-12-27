@@ -1,10 +1,16 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireAuthUser(request);
   if (errorResponse || !user) return errorResponse;
+
+  const ip = getClientIp(request);
+  if (!(await checkRateLimitDistributed(`get-post-id:${user.email}:${ip}`, 45, 60000))) {
+    return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
+  }
 
   try {
     const { postUrl } = await request.json();
@@ -26,8 +32,11 @@ export async function POST(request: Request) {
     if (access_token && (postUrl.includes('/share/p/') || postUrl.includes('share/v/'))) {
       try {
         // ប្រើប្រាស់ Facebook oEmbed API ដើម្បីបំប្លែង Short Link ទៅជា ID
-        const oembedUrl = `https://graph.facebook.com/v24.0/oembed_page?url=${encodeURIComponent(postUrl)}&access_token=${access_token}`;
-        const response = await fetch(oembedUrl);
+        const oembedUrl = `https://graph.facebook.com/v24.0/oembed_page?url=${encodeURIComponent(postUrl)}`;
+        const response = await fetch(oembedUrl, {
+          headers: { Authorization: `Bearer ${access_token}` },
+          cache: 'no-store',
+        });
         const data = await response.json();
 
         if (data && data.post_id) {

@@ -14,7 +14,10 @@ export async function GET(request: Request) {
     }
 
     // ទាញយកបញ្ជី Pages ពី Facebook Graph API (លុប page access_token ចេញមុនបញ្ជូនទៅ Browser)
-    const res = await fetch(`https://graph.facebook.com/v24.0/me/accounts?fields=id,name,picture{url}&access_token=${encodeURIComponent(accessToken)}`);
+    const res = await fetch(`https://graph.facebook.com/v24.0/me/accounts?fields=id,name,picture{url}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    });
     const data = await res.json();
 
     if (data.error) {
