@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     }
 
     // 🌟 ទាញយក Campaigns ព្រមទាំង Ads និង Ad Sets ខាងក្នុង មកជាមួយ (ដើម្បីគណនា Total Daily Budget សម្រាប់ Active Campaigns/AdSets)
-    const endpoint = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,name,status,effective_status,daily_budget,lifetime_budget,objective,start_time,stop_time,ads{id,name,status,effective_status,issues_info},adsets{id,status,effective_status,daily_budget,lifetime_budget},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
+    const endpoint = `https://graph.facebook.com/v24.0/${targetAdAccountId}/campaigns?fields=id,name,status,effective_status,daily_budget,lifetime_budget,objective,start_time,stop_time,ads{id,name,status,effective_status,issues_info},adsets{id,status,effective_status,daily_budget,lifetime_budget},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
 
     const response = await fetch(endpoint, { cache: 'no-store' });
     const data = await response.json();
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
       throw new Error("Missing or invalid Campaign ID or Token");
     }
 
-    const campInfoRes = await fetch(`https://graph.facebook.com/v18.0/${safeCampaignId}?fields=daily_budget,lifetime_budget&access_token=${encodeURIComponent(accessToken)}`);
+    const campInfoRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}?fields=daily_budget,lifetime_budget&access_token=${encodeURIComponent(accessToken)}`);
     const campInfo = await campInfoRes.json();
 
     let isCBO = false;
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
     }
 
     if (updateCamp) {
-      const campRes = await fetch(`https://graph.facebook.com/v18.0/${campaignId}`, {
+      const campRes = await fetch(`https://graph.facebook.com/v24.0/${campaignId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(campPayload),
@@ -131,7 +131,7 @@ export async function POST(request: Request) {
     }
 
     if ((budget !== undefined && budget !== "" && !isCBO) || stopTime) {
-      const adsetRes = await fetch(`https://graph.facebook.com/v18.0/${campaignId}/adsets?fields=id,daily_budget,lifetime_budget&access_token=${accessToken}`);
+      const adsetRes = await fetch(`https://graph.facebook.com/v24.0/${campaignId}/adsets?fields=id,daily_budget,lifetime_budget&access_token=${accessToken}`);
       const adsetData = await adsetRes.json();
 
       if (adsetData.error) {
@@ -162,7 +162,7 @@ export async function POST(request: Request) {
           }
 
           if (updateAdset) {
-            const adsetUpdateRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdSet.id}`, {
+            const adsetUpdateRes = await fetch(`https://graph.facebook.com/v24.0/${targetAdSet.id}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(adsetPayload),
@@ -204,7 +204,7 @@ export async function PUT(request: Request) {
 
     if (!safeId || !status || !accessToken) throw new Error("Missing or invalid Campaign ID, Status, or Token");
 
-    const response = await fetch(`https://graph.facebook.com/v18.0/${safeId}`, {
+    const response = await fetch(`https://graph.facebook.com/v24.0/${safeId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: status, access_token: accessToken }),
@@ -231,7 +231,7 @@ export async function DELETE(request: Request) {
 
     if (!safeId || !accessToken) throw new Error("Missing or invalid Campaign ID or Token");
 
-    const response = await fetch(`https://graph.facebook.com/v18.0/${safeId}`, {
+    const response = await fetch(`https://graph.facebook.com/v24.0/${safeId}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ access_token: accessToken }),

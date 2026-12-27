@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     }
 
     // ១. រក Ad ដំបូងគេនៅក្នុង Campaign ហ្នឹងដើម្បីយកមក Copy
-    const adsRes = await fetch(`https://graph.facebook.com/v18.0/${safeCampaignId}/ads?fields=id&access_token=${encodeURIComponent(clientToken)}`);
+    const adsRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}/ads?fields=id&access_token=${encodeURIComponent(clientToken)}`);
     const adsData = await adsRes.json();
     
     if (adsData.error) throw new Error(adsData.error.message);
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     const originalAdId = adsData.data[0].id;
 
     // ២. ទាញយក Ad Account ID ឱ្យបានត្រឹមត្រូវពី Campaign ឬ Ad Set
-    const adSetsRes = await fetch(`https://graph.facebook.com/v18.0/${safeCampaignId}/adsets?fields=id,account_id&access_token=${encodeURIComponent(clientToken)}`);
+    const adSetsRes = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}/adsets?fields=id,account_id&access_token=${encodeURIComponent(clientToken)}`);
     const adSetsData = await adSetsRes.json();
     
     let adAccountId = isAdminEmail(user.email) ? (process.env.FACEBOOK_AD_ACCOUNT_ID || '') : '';
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     if (newPostId && pageId) {
       const objectStoryId = newPostId.includes('_') ? newPostId : `${pageId}_${newPostId}`;
       
-      const creativeRes = await fetch(`https://graph.facebook.com/v18.0/${adAccountId}/adcreatives`, {
+      const creativeRes = await fetch(`https://graph.facebook.com/v24.0/${adAccountId}/adcreatives`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     }
 
     // ៤. Copy Ad ដើម (ដាក់ Active ស្រាប់)
-    const duplicateRes = await fetch(`https://graph.facebook.com/v18.0/${originalAdId}/copies`, {
+    const duplicateRes = await fetch(`https://graph.facebook.com/v24.0/${originalAdId}/copies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status_option: 'ACTIVE', access_token: clientToken }),
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
     }
 
     // ៧. Update ឈ្មោះ និង Creative ទៅកាន់ Ad ដែលទើបតែកូពីបានរួច
-    const updateRes = await fetch(`https://graph.facebook.com/v18.0/${newAdId}`, {
+    const updateRes = await fetch(`https://graph.facebook.com/v24.0/${newAdId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updatePayload),

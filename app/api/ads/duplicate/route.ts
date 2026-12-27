@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
     if (level === 'campaign') {
       // ថ្នាក់ទី១៖ Duplicate Campaign (Clone ទាំងមូល ទាំង Campaign, Ad Set និង Ad)
-      const res = await fetch(`https://graph.facebook.com/v18.0/${id}/copies`, {
+      const res = await fetch(`https://graph.facebook.com/v24.0/${id}/copies`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status_option: 'ACTIVE', access_token: clientToken }),
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
 
     } else if (level === 'adset') {
       // ថ្នាក់ទី២៖ Duplicate Ad Set (រក្សា Campaign ដើម តែបង្កើត Ad Set ថ្មី និង Ad ថ្មី)
-      const res = await fetch(`https://graph.facebook.com/v18.0/${id}/copies`, {
+      const res = await fetch(`https://graph.facebook.com/v24.0/${id}/copies`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status_option: 'ACTIVE', access_token: clientToken }),
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       }
 
       const objectStoryId = newPostId.includes('_') ? newPostId : `${pageId}_${newPostId}`;
-      const creativeRes = await fetch(`https://graph.facebook.com/v18.0/${adAccountId}/adcreatives`, {
+      const creativeRes = await fetch(`https://graph.facebook.com/v24.0/${adAccountId}/adcreatives`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
       if (creativeData.error) throw new Error(creativeData.error.message);
       const newCreativeId = creativeData.id;
 
-      const duplicateRes = await fetch(`https://graph.facebook.com/v18.0/${id}/copies`, {
+      const duplicateRes = await fetch(`https://graph.facebook.com/v24.0/${id}/copies`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status_option: 'ACTIVE', access_token: clientToken }),
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
       
       const newAdId = duplicateData.copied_ad_id;
 
-      await fetch(`https://graph.facebook.com/v18.0/${newAdId}`, {
+      await fetch(`https://graph.facebook.com/v24.0/${newAdId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

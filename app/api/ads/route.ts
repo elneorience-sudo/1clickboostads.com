@@ -35,7 +35,7 @@ export async function GET(request: Request) {
       allAds = []; // សម្អាតចោលជាមុនសិន
 
       for (const campId of campaignIds) {
-        const url = `https://graph.facebook.com/v18.0/${campId}/ads?fields=${adFields}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
+        const url = `https://graph.facebook.com/v24.0/${campId}/ads?fields=${adFields}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
         
         const response = await fetch(url, { cache: 'no-store' });
         const data = await response.json();
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
       }
     } else if (adAccountId) {
       const targetAccount = adAccountId.startsWith('act_') ? adAccountId : `act_${adAccountId}`;
-      const url = `https://graph.facebook.com/v18.0/${targetAccount}/ads?fields=${adFields}&limit=500&access_token=${accessToken}`;
+      const url = `https://graph.facebook.com/v24.0/${targetAccount}/ads?fields=${adFields}&limit=500&access_token=${accessToken}`;
       const response = await fetch(url, { cache: 'no-store' });
       const data = await response.json();
       allAds = data.data || [];
@@ -72,7 +72,7 @@ export async function GET(request: Request) {
 
       for (const chunk of chunkedIds) {
         const idsParam = chunk.join(',');
-        const postUrl = `https://graph.facebook.com/v18.0/?ids=${idsParam}&fields=id,message,full_picture,attachments{media,subattachments{media}}&access_token=${pageAccessToken}`;
+        const postUrl = `https://graph.facebook.com/v24.0/?ids=${idsParam}&fields=id,message,full_picture,attachments{media,subattachments{media}}&access_token=${pageAccessToken}`;
         const postRes = await fetch(postUrl, { cache: 'no-store' });
         const postData = await postRes.json();
         if (!postData.error) {
@@ -82,7 +82,7 @@ export async function GET(request: Request) {
           await Promise.all(
             chunk.map(async (id: string) => {
               try {
-                const singleUrl = `https://graph.facebook.com/v18.0/${id}?fields=id,message,full_picture,attachments{media,subattachments{media}}&access_token=${pageAccessToken}`;
+                const singleUrl = `https://graph.facebook.com/v24.0/${id}?fields=id,message,full_picture,attachments{media,subattachments{media}}&access_token=${pageAccessToken}`;
                 const singleRes = await fetch(singleUrl, { cache: 'no-store' });
                 const singleData = await singleRes.json();
                 if (!singleData.error && singleData.id) {
@@ -148,7 +148,7 @@ export async function PUT(request: Request) {
       throw new Error("No fields provided to update");
     }
 
-    const res = await fetch(`https://graph.facebook.com/v18.0/${id}`, {
+    const res = await fetch(`https://graph.facebook.com/v24.0/${id}`, {
       method: 'POST', // Facebook Graph API ប្រើប្រាស់ POST សម្រាប់ការ Update តាម ID
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(adPayload)

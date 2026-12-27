@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       const campaignIds = campaignIdsParam.split(',').map((id) => sanitizeFbId(id)).filter((id): id is string => Boolean(id));
       
       for (const campId of campaignIds) {
-        const url = `https://graph.facebook.com/v18.0/${campId}/adsets?fields=id,name,status,effective_status,daily_budget,lifetime_budget,end_time,bid_strategy,updated_time,ads{id,status,effective_status,name},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
+        const url = `https://graph.facebook.com/v24.0/${campId}/adsets?fields=id,name,status,effective_status,daily_budget,lifetime_budget,end_time,bid_strategy,updated_time,ads{id,status,effective_status,name},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
         
         const response = await fetch(url, { cache: 'no-store' });
         const data = await response.json();
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
     } 
     else if (adAccountId) {
       const targetAccount = adAccountId.startsWith('act_') ? adAccountId : `act_${adAccountId}`;
-      const url = `https://graph.facebook.com/v18.0/${targetAccount}/adsets?fields=id,name,status,effective_status,daily_budget,lifetime_budget,end_time,bid_strategy,updated_time,ads{id,status,effective_status,name},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${accessToken}`;
+      const url = `https://graph.facebook.com/v24.0/${targetAccount}/adsets?fields=id,name,status,effective_status,daily_budget,lifetime_budget,end_time,bid_strategy,updated_time,ads{id,status,effective_status,name},insights.date_preset(${datePreset}){spend,impressions,reach,actions}&limit=500&access_token=${accessToken}`;
       
       const response = await fetch(url, { cache: 'no-store' });
       const data = await response.json();
@@ -126,7 +126,7 @@ export async function POST(request: Request) {
 
     let targetAdSetIds = adsetId ? [adsetId] : [];
     if (targetAdSetIds.length === 0 && campaignId) {
-      const adsetRes = await fetch(`https://graph.facebook.com/v18.0/${campaignId}/adsets?fields=id&access_token=${accessToken}`);
+      const adsetRes = await fetch(`https://graph.facebook.com/v24.0/${campaignId}/adsets?fields=id&access_token=${accessToken}`);
       const adsetData = await adsetRes.json();
       if (adsetData.data) targetAdSetIds = adsetData.data.map((a: any) => a.id);
     }
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
 
     for (const tId of targetAdSetIds) {
       // 🌟 ១. ទាញយកព័ត៌មាន Ad Set ព្រមទាំង campaign_id និង targeting ដើមផ្ទាល់ពី Facebook Graph API
-      const infoRes = await fetch(`https://graph.facebook.com/v18.0/${tId}?fields=daily_budget,lifetime_budget,campaign_id,targeting&access_token=${accessToken}`);
+      const infoRes = await fetch(`https://graph.facebook.com/v24.0/${tId}?fields=daily_budget,lifetime_budget,campaign_id,targeting&access_token=${accessToken}`);
       const infoData = await infoRes.json();
 
       if (infoData.error) {
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
       let campDaily = 0;
 
       if (resolvedCampId) {
-        const campRes = await fetch(`https://graph.facebook.com/v18.0/${resolvedCampId}?fields=daily_budget,lifetime_budget&access_token=${accessToken}`);
+        const campRes = await fetch(`https://graph.facebook.com/v24.0/${resolvedCampId}?fields=daily_budget,lifetime_budget&access_token=${accessToken}`);
         const campData = await campRes.json();
         if (!campData.error) {
           campDaily = Number(campData.daily_budget || 0);
@@ -230,7 +230,7 @@ export async function POST(request: Request) {
                 }
                 try {
                   const searchRes = await fetch(
-                    `https://graph.facebook.com/v18.0/search?type=adinterest&q=${encodeURIComponent(keyword)}&limit=5&access_token=${accessToken}`
+                    `https://graph.facebook.com/v24.0/search?type=adinterest&q=${encodeURIComponent(keyword)}&limit=5&access_token=${accessToken}`
                   );
                   const searchData = await searchRes.json();
                   if (searchData?.data?.[0]?.id) {
@@ -327,7 +327,7 @@ export async function POST(request: Request) {
       }
 
       if (hasBasicUpdate) {
-        const upRes = await fetch(`https://graph.facebook.com/v18.0/${tId}`, {
+        const upRes = await fetch(`https://graph.facebook.com/v24.0/${tId}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(basicPayload)
@@ -352,7 +352,7 @@ export async function POST(request: Request) {
             campPayload.daily_budget = budgetCents;
           }
 
-          const cboRes = await fetch(`https://graph.facebook.com/v18.0/${resolvedCampId}`, {
+          const cboRes = await fetch(`https://graph.facebook.com/v24.0/${resolvedCampId}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(campPayload)
@@ -371,7 +371,7 @@ export async function POST(request: Request) {
             aboPayload.daily_budget = budgetCents;
           }
 
-          const aboRes = await fetch(`https://graph.facebook.com/v18.0/${tId}`, {
+          const aboRes = await fetch(`https://graph.facebook.com/v24.0/${tId}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(aboPayload)
@@ -402,7 +402,7 @@ export async function PUT(request: Request) {
     if (!accessToken) throw new Error("Missing Facebook Access Token");
     if (!safeId || !status) throw new Error("Missing or invalid Ad Set ID or Status");
 
-    const res = await fetch(`https://graph.facebook.com/v18.0/${safeId}`, {
+    const res = await fetch(`https://graph.facebook.com/v24.0/${safeId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, access_token: accessToken })

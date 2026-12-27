@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 
     // ទាញយក Ad Accounts ទាំងអស់ដែល User/Token នេះមានសិទ្ធិមើលឃើញ
     const response = await fetch(
-      `https://graph.facebook.com/v18.0/me/adaccounts?fields=account_id,name,account_status,currency&access_token=${encodeURIComponent(accessToken)}`,
+      `https://graph.facebook.com/v24.0/me/adaccounts?fields=account_id,name,account_status,currency&access_token=${encodeURIComponent(accessToken)}`,
       { cache: 'no-store' }
     );
     

@@ -125,7 +125,7 @@ export async function POST(req: Request) {
     };
 
     // បាញ់សំណើ POST ទៅកាន់ Facebook Graph API សម្រាប់បង្កើត Ad Creative
-    const fbResponse = await fetch(`https://graph.facebook.com/v19.0/${cleanAdAccountId}/adcreatives`, {
+    const fbResponse = await fetch(`https://graph.facebook.com/v24.0/${cleanAdAccountId}/adcreatives`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

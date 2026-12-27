@@ -85,7 +85,7 @@ export async function GET(request: Request) {
       params.append('time_range', JSON.stringify({ since: formatDateYMD(sinceDate), until: formatDateYMD(now) }));
     }
 
-    const fbUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/insights?${params.toString()}`;
+    const fbUrl = `https://graph.facebook.com/v24.0/${targetAdAccountId}/insights?${params.toString()}`;
 
     // ទាញយកទិន្នន័យចំណាយតាម Campaign នីមួយៗ និងស្ថានភាព (Active/Paused) ក្នុងចន្លោះពេលដូចគ្នា
     const campParams = new URLSearchParams(params);
@@ -93,8 +93,8 @@ export async function GET(request: Request) {
     campParams.set('level', 'campaign');
     campParams.delete('time_increment');
     campParams.delete('breakdowns');
-    const campUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/insights?${campParams.toString()}`;
-    const campStatusUrl = `https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns?fields=id,status,effective_status&limit=500&access_token=${accessToken}`;
+    const campUrl = `https://graph.facebook.com/v24.0/${targetAdAccountId}/insights?${campParams.toString()}`;
+    const campStatusUrl = `https://graph.facebook.com/v24.0/${targetAdAccountId}/campaigns?fields=id,status,effective_status&limit=500&access_token=${accessToken}`;
 
     const [fbRes, campRes, statusRes] = await Promise.all([
       fetch(fbUrl, { cache: 'no-store' }),

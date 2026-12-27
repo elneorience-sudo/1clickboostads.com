@@ -58,7 +58,7 @@ export async function GET(request: Request) {
 
     // 1. ប្តូរយក Access Token ពី Facebook
     const tokenRes = await fetch(
-      `https://graph.facebook.com/v18.0/oauth/access_token?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${encodeURIComponent(clientSecret)}&code=${encodeURIComponent(code)}`
+      `https://graph.facebook.com/v24.0/oauth/access_token?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${encodeURIComponent(clientSecret)}&code=${encodeURIComponent(code)}`
     );
     const tokenData = await tokenRes.json();
 
@@ -71,7 +71,7 @@ export async function GET(request: Request) {
     // 1b. 🔄 បំប្លែង Short-Lived Token (1-2 ម៉ោង) ទៅជា Long-Lived Token (~60 ថ្ងៃ)
     try {
       const longLivedRes = await fetch(
-        `https://graph.facebook.com/v18.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}&fb_exchange_token=${encodeURIComponent(fbAccessToken)}`,
+        `https://graph.facebook.com/v24.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}&fb_exchange_token=${encodeURIComponent(fbAccessToken)}`,
         { cache: 'no-store' }
       );
       const longLivedData = await longLivedRes.json();
@@ -85,17 +85,17 @@ export async function GET(request: Request) {
     }
 
     // 2. ទាញយក Facebook User Profile (fields តិចបំផុត)
-    const meRes = await fetch(`https://graph.facebook.com/v18.0/me?fields=id,name&access_token=${encodeURIComponent(fbAccessToken)}`, { cache: 'no-store' });
+    const meRes = await fetch(`https://graph.facebook.com/v24.0/me?fields=id,name&access_token=${encodeURIComponent(fbAccessToken)}`, { cache: 'no-store' });
     const meData = await meRes.json();
     const facebookUserId = meData.id;
 
     // 3. ទាញយក Facebook Page ដំបូង (limit=1 កាត់បន្ថយបន្ទុក API)
-    const pagesRes = await fetch(`https://graph.facebook.com/v18.0/me/accounts?fields=id,name&limit=1&access_token=${encodeURIComponent(fbAccessToken)}`, { cache: 'no-store' });
+    const pagesRes = await fetch(`https://graph.facebook.com/v24.0/me/accounts?fields=id,name&limit=1&access_token=${encodeURIComponent(fbAccessToken)}`, { cache: 'no-store' });
     const pagesData = await pagesRes.json();
     const firstPage = pagesData.data && pagesData.data.length > 0 ? pagesData.data[0] : null;
 
     // 4. ទាញយក Ad Account ដំបូង (limit=1 កាត់បន្ថយបន្ទុក API)
-    const adAccountsRes = await fetch(`https://graph.facebook.com/v18.0/me/adaccounts?fields=id,name&limit=1&access_token=${encodeURIComponent(fbAccessToken)}`, { cache: 'no-store' });
+    const adAccountsRes = await fetch(`https://graph.facebook.com/v24.0/me/adaccounts?fields=id,name&limit=1&access_token=${encodeURIComponent(fbAccessToken)}`, { cache: 'no-store' });
     const adAccountsData = await adAccountsRes.json();
     const firstAdAccount = adAccountsData.data && adAccountsData.data.length > 0 ? adAccountsData.data[0] : null;
 

@@ -69,7 +69,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const url = new URL(`https://graph.facebook.com/v18.0/${rawPath}`);
+    const url = new URL(`https://graph.facebook.com/v24.0/${rawPath}`);
     for (const [k, v] of Object.entries(query)) {
       if (k === 'access_token' || v === undefined || v === null) continue;
       url.searchParams.set(k, String(v));

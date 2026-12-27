@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       let validPageToken = token;
       const lookupToken = cleanUserToken || token;
       try {
-        const pageRes = await fetch(`https://graph.facebook.com/v18.0/${safePageId}?fields=access_token&access_token=${encodeURIComponent(lookupToken)}`, { cache: 'no-store' });
+        const pageRes = await fetch(`https://graph.facebook.com/v24.0/${safePageId}?fields=access_token&access_token=${encodeURIComponent(lookupToken)}`, { cache: 'no-store' });
         const pageData = await pageRes.json();
         if (pageData.access_token) {
           validPageToken = pageData.access_token;
@@ -44,14 +44,14 @@ export async function POST(request: Request) {
       const afterParam = cleanAfter ? `&after=${encodeURIComponent(cleanAfter)}` : "";
 
       let res = await fetch(
-        `https://graph.facebook.com/v18.0/${safePageId}/posts?fields=${fieldsBase}&limit=50${afterParam}&access_token=${encodeURIComponent(validPageToken)}`,
+        `https://graph.facebook.com/v24.0/${safePageId}/posts?fields=${fieldsBase}&limit=50${afterParam}&access_token=${encodeURIComponent(validPageToken)}`,
         { cache: 'no-store' }
       );
       let data = await res.json();
 
       if (data.error) {
         res = await fetch(
-          `https://graph.facebook.com/v18.0/${safePageId}/posts?fields=${fieldsLight}&limit=25${afterParam}&access_token=${encodeURIComponent(validPageToken)}`,
+          `https://graph.facebook.com/v24.0/${safePageId}/posts?fields=${fieldsLight}&limit=25${afterParam}&access_token=${encodeURIComponent(validPageToken)}`,
           { cache: 'no-store' }
         );
         data = await res.json();
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
 
       if (data.error && alternateToken) {
         res = await fetch(
-          `https://graph.facebook.com/v18.0/${safePageId}/posts?fields=${fieldsBase}&limit=25${afterParam}&access_token=${encodeURIComponent(alternateToken)}`,
+          `https://graph.facebook.com/v24.0/${safePageId}/posts?fields=${fieldsBase}&limit=25${afterParam}&access_token=${encodeURIComponent(alternateToken)}`,
           { cache: 'no-store' }
         );
         data = await res.json();
@@ -193,17 +193,17 @@ export async function POST(request: Request) {
     }
     const pageId = safeFormPageId;
 
-    let url = `https://graph.facebook.com/v18.0/${pageId}/feed`;
+    let url = `https://graph.facebook.com/v24.0/${pageId}/feed`;
     let fbFormData = new FormData();
     fbFormData.append("access_token", pageToken);
 
     if (file) {
       const isVideo = file.type.startsWith("video/");
-      url = `https://graph.facebook.com/v18.0/${pageId}/${isVideo ? 'videos' : 'photos'}`;
+      url = `https://graph.facebook.com/v24.0/${pageId}/${isVideo ? 'videos' : 'photos'}`;
       fbFormData.append("source", file);
       if (message) fbFormData.append(isVideo ? "description" : "caption", message);
     } else if (imageUrl) {
-      url = `https://graph.facebook.com/v18.0/${pageId}/photos`;
+      url = `https://graph.facebook.com/v24.0/${pageId}/photos`;
       fbFormData.append("url", imageUrl);
       if (message) fbFormData.append("caption", message);
     } else {

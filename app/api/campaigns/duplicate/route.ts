@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     }
 
     // 🌟 កែសម្រួល៖ ផ្ញើតែ access_token ទៅកាន់ Facebook API ដោយមិនបាច់ភ្ជាប់ status_option toISO ដើម្បីការពារ Invalid parameter
-    const res = await fetch(`https://graph.facebook.com/v18.0/${safeCampaignId}/copies`, {
+    const res = await fetch(`https://graph.facebook.com/v24.0/${safeCampaignId}/copies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 

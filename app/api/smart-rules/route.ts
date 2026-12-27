@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
 
     // 1. Fetch all ads and their insights from Meta Marketing API
     const fields = 'id,name,status,effective_status,adset_id,campaign_id,adset{id,name,daily_budget,lifetime_budget},insights.date_preset(' + date_preset + '){spend,impressions,reach,actions}';
-    const adsUrl = `https://graph.facebook.com/v18.0/${cleanAccountId}/ads?fields=${fields}&limit=250&access_token=${accessToken}`;
+    const adsUrl = `https://graph.facebook.com/v24.0/${cleanAccountId}/ads?fields=${fields}&limit=250&access_token=${accessToken}`;
 
     const fbRes = await fetch(adsUrl);
     const fbData = await fbRes.json();
@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
       if (ruleConfig.pauseZeroMessage && spend >= ruleConfig.zeroMessageSpendThreshold && messages === 0) {
         // Auto-pause ad via Meta API
         try {
-          const pauseRes = await fetch(`https://graph.facebook.com/v18.0/${ad.id}`, {
+          const pauseRes = await fetch(`https://graph.facebook.com/v24.0/${ad.id}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -165,7 +165,7 @@ export async function POST(req: NextRequest) {
       if (ruleConfig.highCpaAction !== 'off' && messages > 0 && cpa >= ruleConfig.cpaThreshold) {
         if (ruleConfig.highCpaAction === 'pause') {
           try {
-            const pauseRes = await fetch(`https://graph.facebook.com/v18.0/${ad.id}`, {
+            const pauseRes = await fetch(`https://graph.facebook.com/v24.0/${ad.id}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -211,7 +211,7 @@ export async function POST(req: NextRequest) {
           if (currentBudget > 100) { // More than $1
             const newBudget = Math.max(100, Math.round(currentBudget * 0.7)); // reduce 30%
             try {
-              await fetch(`https://graph.facebook.com/v18.0/${ad.adset.id}`, {
+              await fetch(`https://graph.facebook.com/v24.0/${ad.adset.id}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

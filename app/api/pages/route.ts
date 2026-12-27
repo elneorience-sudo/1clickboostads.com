@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     }
 
     let allPages: any[] = [];
-    let url: string | null = `https://graph.facebook.com/v18.0/me/accounts?fields=id,name,picture{url}&limit=100&access_token=${encodeURIComponent(accessToken)}`;
+    let url: string | null = `https://graph.facebook.com/v24.0/me/accounts?fields=id,name,picture{url}&limit=100&access_token=${encodeURIComponent(accessToken)}`;
 
     // ៣. Loop ទាញយក Page ទាំងអស់ (ករណីមានច្រើនលើស ១០០)
     while (url) {

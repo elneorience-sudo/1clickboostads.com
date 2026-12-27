@@ -84,7 +84,7 @@ export async function getServerPageToken(
 
   try {
     const res = await fetch(
-      `https://graph.facebook.com/v18.0/${safePageId}?fields=access_token&access_token=${encodeURIComponent(userToken)}`,
+      `https://graph.facebook.com/v24.0/${safePageId}?fields=access_token&access_token=${encodeURIComponent(userToken)}`,
       { cache: 'no-store' }
     );
     const data = await res.json();

@@ -21,7 +21,7 @@ export async function POST(request: Request) {
 
     // 🌟 កសាង URL សម្រាប់ផុស (បើមានរូបភាព ប្រើ /photos បើអត់ទេ ប្រើ /feed)
     // បញ្ជាក់៖ យើងបានបន្ថែម call_to_action ចូលទៅជាមួយ ដើម្បីឱ្យវាមានប៊ូតុង Send Message អូតូ
-    let url = `https://graph.facebook.com/v18.0/${safePageId}/feed`;
+    let url = `https://graph.facebook.com/v24.0/${safePageId}/feed`;
     let bodyData: any = {
       message: message,
       access_token: pageToken,
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     };
 
     if (imageUrl) {
-      url = `https://graph.facebook.com/v18.0/${safePageId}/photos`;
+      url = `https://graph.facebook.com/v24.0/${safePageId}/photos`;
       bodyData = {
         url: imageUrl,
         caption: message,

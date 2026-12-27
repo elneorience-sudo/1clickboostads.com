@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     const cleanAdAccountId = (safeAdAccount || '').replace('act_', '').trim();
 
     // ១. ទាញយក adset_id ពី Ad ដើម
-    const adRes = await fetch(`https://graph.facebook.com/v18.0/${safeOriginalAdId}?fields=adset_id,name&access_token=${encodeURIComponent(cleanToken)}`);
+    const adRes = await fetch(`https://graph.facebook.com/v24.0/${safeOriginalAdId}?fields=adset_id,name&access_token=${encodeURIComponent(cleanToken)}`);
     const adData = await adRes.json();
     if (adData.error) throw new Error(adData.error.message);
 
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       }
 
       // បង្កើត Ad Creative ថ្មី ដើម្បីទាញយកលេខ ID ជាតួលេខសុទ្ធ
-      const creativeRes = await fetch(`https://graph.facebook.com/v18.0/act_${cleanAdAccountId}/adcreatives`, {
+      const creativeRes = await fetch(`https://graph.facebook.com/v24.0/act_${cleanAdAccountId}/adcreatives`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     }
 
     // ៣. បង្កើត Ad ថ្មី (Duplicate Ad) ក្រោម Ad Set ដើមដោយជោគជ័យ
-    const createAdRes = await fetch(`https://graph.facebook.com/v18.0/act_${cleanAdAccountId}/ads`, {
+    const createAdRes = await fetch(`https://graph.facebook.com/v24.0/act_${cleanAdAccountId}/ads`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

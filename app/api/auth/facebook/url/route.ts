@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const nonce = crypto.randomBytes(16).toString('hex');
   const signedState = encodeURIComponent(signOAuthState(userEmail, nonce));
 
-  const fbOAuthUrl = `https://www.facebook.com/v18.0/dialog/oauth?client_id=${encodeURIComponent(appId)}&redirect_uri=${redirectUri}&scope=${scope}&state=${signedState}&response_type=code`;
+  const fbOAuthUrl = `https://www.facebook.com/v24.0/dialog/oauth?client_id=${encodeURIComponent(appId)}&redirect_uri=${redirectUri}&scope=${scope}&state=${signedState}&response_type=code`;
 
   const response = NextResponse.json({ success: true, url: fbOAuthUrl });
   response.cookies.set('fb_oauth_nonce', nonce, {

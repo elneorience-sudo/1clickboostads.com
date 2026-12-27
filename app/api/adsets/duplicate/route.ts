@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     }
 
     // ហៅ Facebook Graph API ដើម្បី Duplicate Ad Set
-    const res = await fetch(`https://graph.facebook.com/v18.0/${safeAdsetId}/copies`, {
+    const res = await fetch(`https://graph.facebook.com/v24.0/${safeAdsetId}/copies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 

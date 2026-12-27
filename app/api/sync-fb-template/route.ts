@@ -42,7 +42,7 @@ export async function POST(req: Request) {
 
     // ២. បាញ់សំណើ (POST Request) ទៅកាន់ Facebook Graph API
     // ចំណាំ៖ ការ Update Ad Template ផ្ទាល់ត្រូវធ្វើតាមរយៈ Ad Creative ID ឬ Page Messaging
-    const fbResponse = await fetch(`https://graph.facebook.com/v19.0/${safePageId}/message_custom_templates?access_token=${encodeURIComponent(ACCESS_TOKEN)}`, {
+    const fbResponse = await fetch(`https://graph.facebook.com/v24.0/${safePageId}/message_custom_templates?access_token=${encodeURIComponent(ACCESS_TOKEN)}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

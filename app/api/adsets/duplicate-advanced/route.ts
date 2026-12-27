@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     }
 
     // ជំហានទី ១៖ ទាញយកទិន្នន័យពី Ad Set ដើមមកធ្វើជាមូលដ្ឋាន
-    const originalAdSetRes = await fetch(`https://graph.facebook.com/v18.0/${safeOriginalAdSetId}?fields=name,optimization_goal,billing_event,bid_strategy,daily_budget,lifetime_budget,targeting&access_token=${encodeURIComponent(accessToken)}`);
+    const originalAdSetRes = await fetch(`https://graph.facebook.com/v24.0/${safeOriginalAdSetId}?fields=name,optimization_goal,billing_event,bid_strategy,daily_budget,lifetime_budget,targeting&access_token=${encodeURIComponent(accessToken)}`);
     const originalAdSetData = await originalAdSetRes.json();
 
     if (originalAdSetData.error) {
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
       createAdSetPayload.lifetime_budget = originalAdSetData.lifetime_budget;
     }
 
-    const newAdSetRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adsets`, {
+    const newAdSetRes = await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/adsets`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(createAdSetPayload)
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
       const cleanPostId = postUrl.includes('_') ? postUrl.split('_').pop() : postUrl;
       
       // រកមើល Page ID ដើម្បីផ្សារភ្ជាប់ជាមួយ Post
-      const postCreativeRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adcreatives`, {
+      const postCreativeRes = await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/adcreatives`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
 
     // បើគ្មាន Post ID ថ្មីទេ គឺទាញយក Creative របស់ Ad ដើមមកប្រើប្រាស់ជំនួស
     if (!creativeIdToUse) {
-      const adsRes = await fetch(`https://graph.facebook.com/v18.0/${originalAdSetId}/ads?fields=name,creative{id}&access_token=${accessToken}`);
+      const adsRes = await fetch(`https://graph.facebook.com/v24.0/${originalAdSetId}/ads?fields=name,creative{id}&access_token=${accessToken}`);
       const adsData = await adsRes.json();
       if (adsData.data && adsData.data.length > 0) {
         creativeIdToUse = adsData.data[0].creative?.id;
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
 
     // បញ្ចូល Ad ថ្មីទៅក្នុង Ad Set ថ្មី
     if (creativeIdToUse) {
-      await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/ads`, {
+      await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/ads`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     if (access_token && (postUrl.includes('/share/p/') || postUrl.includes('share/v/'))) {
       try {
         // ប្រើប្រាស់ Facebook oEmbed API ដើម្បីបំប្លែង Short Link ទៅជា ID
-        const oembedUrl = `https://graph.facebook.com/v18.0/oembed_page?url=${encodeURIComponent(postUrl)}&access_token=${access_token}`;
+        const oembedUrl = `https://graph.facebook.com/v24.0/oembed_page?url=${encodeURIComponent(postUrl)}&access_token=${access_token}`;
         const response = await fetch(oembedUrl);
         const data = await response.json();
 

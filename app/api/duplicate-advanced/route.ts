@@ -60,7 +60,7 @@ export async function POST(req: Request) {
         }
 
         const adsetRes = await fetch(
-          `https://graph.facebook.com/v18.0/${sourceAdSetId}?fields=name,campaign_id,daily_budget,lifetime_budget,billing_event,optimization_goal,bid_strategy,targeting,destination_type,promoted_object&access_token=${accessToken}`,
+          `https://graph.facebook.com/v24.0/${sourceAdSetId}?fields=name,campaign_id,daily_budget,lifetime_budget,billing_event,optimization_goal,bid_strategy,targeting,destination_type,promoted_object&access_token=${accessToken}`,
           { cache: 'no-store' }
         );
         const adsetData = await adsetRes.json();
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
         if (adsetData.destination_type) newAdSetPayload.destination_type = adsetData.destination_type;
 
         const createAdSetRes = await fetch(
-          `https://graph.facebook.com/v18.0/${targetAdAccountId}/adsets`,
+          `https://graph.facebook.com/v24.0/${targetAdAccountId}/adsets`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
         }
 
         const adInfoRes = await fetch(
-          `https://graph.facebook.com/v18.0/${originalAdId}?fields=name,adset_id,creative{id,object_story_id,effective_object_story_id,call_to_action_type,object_story_spec}&access_token=${accessToken}`,
+          `https://graph.facebook.com/v24.0/${originalAdId}?fields=name,adset_id,creative{id,object_story_id,effective_object_story_id,call_to_action_type,object_story_spec}&access_token=${accessToken}`,
           { cache: 'no-store' }
         );
         const adInfoData = await adInfoRes.json();
@@ -151,7 +151,7 @@ export async function POST(req: Request) {
 
       // ១. ពិនិត្យគោលដៅ (Objective & Optimization Goal) របស់ Ad Set និង Campaign ដើម
       const adsetMetaRes = await fetch(
-        `https://graph.facebook.com/v18.0/${targetAdSetId}?fields=optimization_goal,destination_type,promoted_object,campaign{objective}&access_token=${accessToken}`,
+        `https://graph.facebook.com/v24.0/${targetAdSetId}?fields=optimization_goal,destination_type,promoted_object,campaign{objective}&access_token=${accessToken}`,
         { cache: 'no-store' }
       );
       const adsetMeta = await adsetMetaRes.json();
@@ -201,7 +201,7 @@ export async function POST(req: Request) {
         originalCtaType === 'SEND_MESSAGE';
 
       const tryCreateAdFromCreativeId = async (creativeId: string) => {
-        const res = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/ads`, {
+        const res = await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/ads`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -217,7 +217,7 @@ export async function POST(req: Request) {
 
       const tryCreateCreativeAndAd = async (creativePayload: Record<string, any>) => {
         const cRes = await fetch(
-          `https://graph.facebook.com/v18.0/${targetAdAccountId}/adcreatives`,
+          `https://graph.facebook.com/v24.0/${targetAdAccountId}/adcreatives`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -263,7 +263,7 @@ export async function POST(req: Request) {
         if (!pid) return accessToken;
         try {
           const pRes = await fetch(
-            `https://graph.facebook.com/v18.0/${pid}?fields=access_token&access_token=${accessToken}`,
+            `https://graph.facebook.com/v24.0/${pid}?fields=access_token&access_token=${accessToken}`,
             { cache: 'no-store' }
           );
           const pData = await pRes.json();
@@ -308,7 +308,7 @@ export async function POST(req: Request) {
           );
           updateParams.append('access_token', adSetPageToken);
 
-          const updateRes = await fetch(`https://graph.facebook.com/v18.0/${fullStoryId}`, {
+          const updateRes = await fetch(`https://graph.facebook.com/v24.0/${fullStoryId}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: updateParams.toString(),
@@ -343,7 +343,7 @@ export async function POST(req: Request) {
       for (const tok of [postOwnerPageToken, accessToken]) {
         try {
           const r1 = await fetch(
-            `https://graph.facebook.com/v18.0/${readablePostId}?fields=${safeFieldsPrimary}&access_token=${tok}`,
+            `https://graph.facebook.com/v24.0/${readablePostId}?fields=${safeFieldsPrimary}&access_token=${tok}`,
             { cache: 'no-store' }
           );
           const j1 = await r1.json();
@@ -352,7 +352,7 @@ export async function POST(req: Request) {
             break;
           }
           const r2 = await fetch(
-            `https://graph.facebook.com/v18.0/${readablePostId}?fields=${safeFieldsFallback}&access_token=${tok}`,
+            `https://graph.facebook.com/v24.0/${readablePostId}?fields=${safeFieldsFallback}&access_token=${tok}`,
             { cache: 'no-store' }
           );
           const j2 = await r2.json();
@@ -394,7 +394,7 @@ export async function POST(req: Request) {
             `dup_img_${Date.now()}_${idx}.jpg`
           );
           const uploadRes = await fetch(
-            `https://graph.facebook.com/v18.0/${targetAdAccountId}/adimages`,
+            `https://graph.facebook.com/v24.0/${targetAdAccountId}/adimages`,
             {
               method: 'POST',
               body: form,
@@ -557,7 +557,7 @@ export async function POST(req: Request) {
           );
           darkParams.append('message', postMessage);
 
-          const darkRes = await fetch(`https://graph.facebook.com/v18.0/${adSetPageId}/feed`, {
+          const darkRes = await fetch(`https://graph.facebook.com/v24.0/${adSetPageId}/feed`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: darkParams.toString(),

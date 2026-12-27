@@ -196,7 +196,7 @@ export async function POST(request: Request) {
     // ==========================================
     // ជំហានទី ១៖ បង្កើត Campaign (កំណត់ជា ACTIVE ឱ្យដំណើរការភ្លាមៗ)
     // ==========================================
-    const campRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/campaigns`, {
+    const campRes = await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/campaigns`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -230,7 +230,7 @@ export async function POST(request: Request) {
           const validInterests = [];
           for (const keyword of interestNames) {
              try {
-                const searchRes = await fetch(`https://graph.facebook.com/v18.0/search?type=adinterest&q=${encodeURIComponent(keyword)}&limit=70&access_token=${accessToken}`);
+                const searchRes = await fetch(`https://graph.facebook.com/v24.0/search?type=adinterest&q=${encodeURIComponent(keyword)}&limit=70&access_token=${accessToken}`);
                 const searchData = await searchRes.json();
                 if (searchData.data && searchData.data.length > 0) {
                    validInterests.push({ id: searchData.data[0].id, name: searchData.data[0].name });
@@ -328,7 +328,7 @@ export async function POST(request: Request) {
       adSetPayload.daily_budget = budgetCents;
     }
 
-    const adSetRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adsets`, {
+    const adSetRes = await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/adsets`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(adSetPayload)
@@ -337,7 +337,7 @@ export async function POST(request: Request) {
     
     if (adSetData.error) {
        // Clean up the newly created Campaign so no empty ACTIVE Campaign is left behind
-       await fetch(`https://graph.facebook.com/v18.0/${campaignId}?access_token=${encodeURIComponent(accessToken)}`, {
+       await fetch(`https://graph.facebook.com/v24.0/${campaignId}?access_token=${encodeURIComponent(accessToken)}`, {
          method: 'DELETE',
        }).catch(() => {});
        const specificError = adSetData.error.error_user_msg || adSetData.error.message;
@@ -363,7 +363,7 @@ export async function POST(request: Request) {
 
     if (ctaType !== '') {
       try {
-        const pageRes = await fetch(`https://graph.facebook.com/v18.0/${pageId}?fields=access_token&access_token=${accessToken}`);
+        const pageRes = await fetch(`https://graph.facebook.com/v24.0/${pageId}?fields=access_token&access_token=${accessToken}`);
         const pageData = await pageRes.json();
         const pageToken = pageData.access_token || accessToken;
         
@@ -372,7 +372,7 @@ export async function POST(request: Request) {
           updateParams.append('call_to_action', JSON.stringify({ type: ctaType, value: { page: pageId } }));
           updateParams.append('access_token', pageToken);
 
-          const updateRes = await fetch(`https://graph.facebook.com/v18.0/${validPostId}`, {
+          const updateRes = await fetch(`https://graph.facebook.com/v24.0/${validPostId}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: updateParams.toString()
@@ -381,7 +381,7 @@ export async function POST(request: Request) {
 
           if (updateResult.error) {
              // បើកែផុសដើមមិនបាន (ឧ. ផុសមានរូបច្រើនសន្លឹក ឬផុសចាស់) -> ទាញរូបភាពទាំងអស់បង្កើតជា Native Creative / Carousel
-             const getPostRes = await fetch(`https://graph.facebook.com/v18.0/${validPostId}?fields=message,full_picture,attachments{media,subattachments{media},type,url}&access_token=${pageToken}`);
+             const getPostRes = await fetch(`https://graph.facebook.com/v24.0/${validPostId}?fields=message,full_picture,attachments{media,subattachments{media},type,url}&access_token=${pageToken}`);
              const postContent = await getPostRes.json();
              fallbackPostContent = postContent;
 
@@ -405,7 +405,7 @@ export async function POST(request: Request) {
                  const form = new FormData();
                  form.append('access_token', accessToken);
                  form.append('filename', new Blob([imgBuf], { type: 'image/jpeg' }), `post_img_${idx}.jpg`);
-                 const uploadRes: Response = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adimages`, {
+                 const uploadRes: Response = await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/adimages`, {
                    method: 'POST',
                    body: form
                  });
@@ -430,7 +430,7 @@ export async function POST(request: Request) {
                darkPostParams.append('call_to_action', JSON.stringify({ type: ctaType, value: { page: pageId } }));
                darkPostParams.append('message', postContent.message);
 
-               const cloneRes = await fetch(`https://graph.facebook.com/v18.0/${pageId}/feed`, {
+               const cloneRes = await fetch(`https://graph.facebook.com/v24.0/${pageId}/feed`, {
                  method: 'POST',
                  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                  body: darkPostParams.toString()
@@ -482,7 +482,7 @@ export async function POST(request: Request) {
           linkData.name = headlineBase;
         }
 
-        const res = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adcreatives`, {
+        const res = await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/adcreatives`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -502,7 +502,7 @@ export async function POST(request: Request) {
 
     // Fallback តាម object_story_id ស្ដង់ដារ ប្រសិនបើ Post ដើមអនុញ្ញាតឱ្យកែ ឬអត់មាន Native Creative
     if (!creativeData || creativeData.error || !creativeData.id) {
-      const creativeRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/adcreatives`, {
+      const creativeRes = await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/adcreatives`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -516,7 +516,7 @@ export async function POST(request: Request) {
 
     if (creativeData.error) throw new Error(`Creative ធ្លាក់: ${translateFBError(creativeData.error.message)}`);
 
-    const adRes = await fetch(`https://graph.facebook.com/v18.0/${targetAdAccountId}/ads`, {
+    const adRes = await fetch(`https://graph.facebook.com/v24.0/${targetAdAccountId}/ads`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
