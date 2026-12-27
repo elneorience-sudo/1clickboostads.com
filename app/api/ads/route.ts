@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     const datePreset = sanitizeDatePreset(searchParams.get('datePreset'));
 
     if (!accessToken) throw new Error("Missing Facebook Access Token");
+    const encodedPageToken = encodeURIComponent(accessToken);
 
     let allAds: any[] = [];
     const creativeFields = 'id,name,body,image_url,thumbnail_url,object_story_spec,asset_feed_spec,effective_object_story_id,object_story_id';
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
       allAds = []; // សម្អាតចោលជាមុនសិន
 
       for (const campId of campaignIds) {
-        const url = `https://graph.facebook.com/v24.0/${campId}/ads?fields=${adFields}&limit=500&access_token=${encodeURIComponent(accessToken)}`;
+        const url = `https://graph.facebook.com/v24.0/${campId}/ads?fields=${adFields}&limit=100&access_token=${encodeURIComponent(accessToken)}`;
         
         const response = await fetch(url, { cache: 'no-store' });
         const data = await response.json();
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
       }
     } else if (adAccountId) {
       const targetAccount = adAccountId.startsWith('act_') ? adAccountId : `act_${adAccountId}`;
-      const url = `https://graph.facebook.com/v24.0/${targetAccount}/ads?fields=${adFields}&limit=500&access_token=${accessToken}`;
+      const url = `https://graph.facebook.com/v24.0/${targetAccount}/ads?fields=${adFields}&limit=100&access_token=${encodeURIComponent(accessToken)}`;
       const response = await fetch(url, { cache: 'no-store' });
       const data = await response.json();
       allAds = data.data || [];
@@ -78,21 +79,28 @@ export async function GET(request: Request) {
         if (!postData.error) {
           enrichedPosts = { ...enrichedPosts, ...postData };
         } else {
-          // If batch fails (e.g. one post inaccessible), fetch individually so valid posts still get their multi-images
-          await Promise.all(
-            chunk.map(async (id: string) => {
-              try {
-                const singleUrl = `https://graph.facebook.com/v24.0/${id}?fields=id,message,full_picture,attachments{media,subattachments{media}}&access_token=${pageAccessToken}`;
-                const singleRes = await fetch(singleUrl, { cache: 'no-store' });
-                const singleData = await singleRes.json();
-                if (!singleData.error && singleData.id) {
-                  enrichedPosts[id] = singleData;
+          // If batch fails (e.g. one post inaccessible), fetch in small batches of 4 to avoid Meta rate limits
+          const CONCURRENCY = 4;
+          for (let j = 0; j < chunk.length; j += CONCURRENCY) {
+            const batch = chunk.slice(j, j + CONCURRENCY);
+            await Promise.all(
+              batch.map(async (id: string) => {
+                try {
+                  const singleUrl = `https://graph.facebook.com/v24.0/${id}?fields=id,message,full_picture,attachments{media,subattachments{media}}&access_token=${encodedPageToken}`;
+                  const singleRes = await fetch(singleUrl, { cache: 'no-store' });
+                  const singleData = await singleRes.json();
+                  if (!singleData.error && singleData.id) {
+                    enrichedPosts[id] = singleData;
+                  }
+                } catch {
+                  // Ignore individual post fetch errors
                 }
-              } catch {
-                // Ignore individual post fetch errors
-              }
-            })
-          );
+              })
+            );
+            if (j + CONCURRENCY < chunk.length) {
+              await new Promise((resolve) => setTimeout(resolve, 150));
+            }
+          }
         }
       }
 
