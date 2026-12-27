@@ -754,14 +754,11 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                             e.stopPropagation();
                                             setEditingCampaignNameId(c.id);
                                           }}
-                                          className="opacity-100 md:opacity-0 md:group-hover/campname:opacity-100 focus:opacity-100 transition-opacity p-1 rounded-md text-slate-400 hover:text-[#1877F2] hover:bg-blue-50 dark:hover:bg-blue-950/40 shrink-0 cursor-pointer"
+                                          className="opacity-100 md:opacity-0 md:group-hover/campname:opacity-100 focus:opacity-100 transition-opacity p-1 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded shrink-0 cursor-pointer"
                                           title={lang === 'kh' ? 'កែប្រែឈ្មោះ Campaign' : 'Edit Campaign Name'}
                                           aria-label={lang === 'kh' ? 'កែប្រែឈ្មោះ Campaign' : 'Edit Campaign Name'}
                                         >
-                                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M12 20h9" />
-                                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                                          </svg>
+                                          ✏️
                                         </button>
                                       </div>
                                       
@@ -1249,14 +1246,11 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                               e.stopPropagation();
                                               setEditingAdSetNameId(adset.id);
                                             }}
-                                            className="opacity-100 md:opacity-0 md:group-hover/adsettitle:opacity-100 focus:opacity-100 transition-opacity p-1 rounded-md text-slate-400 hover:text-[#1877F2] hover:bg-blue-50 dark:hover:bg-blue-950/40 shrink-0 cursor-pointer"
+                                            className="opacity-100 md:opacity-0 md:group-hover/adsettitle:opacity-100 focus:opacity-100 transition-opacity p-1 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded shrink-0 cursor-pointer"
                                             title={lang === 'kh' ? 'កែប្រែឈ្មោះ Ad Set' : 'Edit Ad Set Name'}
                                             aria-label={lang === 'kh' ? 'កែប្រែឈ្មោះ Ad Set' : 'Edit Ad Set Name'}
                                           >
-                                            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                              <path d="M12 20h9" />
-                                              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                                            </svg>
+                                            ✏️
                                           </button>
                                         </div>
                                         
@@ -1701,14 +1695,11 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                                   e.stopPropagation();
                                                   setEditingAdNameId(ad.id);
                                                 }}
-                                                className="opacity-100 md:opacity-0 md:group-hover/adtitle:opacity-100 focus:opacity-100 transition-opacity p-1 rounded-md text-slate-400 hover:text-[#1877F2] hover:bg-blue-50 dark:hover:bg-blue-950/40 shrink-0 cursor-pointer"
+                                                className="opacity-100 md:opacity-0 md:group-hover/adtitle:opacity-100 focus:opacity-100 transition-opacity p-1 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded shrink-0 cursor-pointer"
                                                 title={lang === 'kh' ? 'កែប្រែឈ្មោះ Ad' : 'Edit Ad Name'}
                                                 aria-label={lang === 'kh' ? 'កែប្រែឈ្មោះ Ad' : 'Edit Ad Name'}
                                               >
-                                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                                  <path d="M12 20h9" />
-                                                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                                                </svg>
+                                                ✏️
                                               </button>
                                             </div>
                                             
