@@ -176,9 +176,9 @@ export async function POST(request: Request) {
         }
       }
 
-      // 🌟 ៣. Update ឈ្មោះ, ពេលវេលា និង Targeting/Placements (Basic + Targeting Update)
+      // 🌟 ៣. Update ឈ្មោះ, ពេលវេលា, ថវិកា (ABO) និង Targeting/Placements ក្នុង Request តែមួយ
       let hasBasicUpdate = false;
-      const basicPayload: any = { access_token: accessToken };
+      const basicPayload: any = {};
 
       if (name && name.trim() !== "") {
         basicPayload.name = name;
@@ -341,10 +341,23 @@ export async function POST(request: Request) {
         hasBasicUpdate = true;
       }
 
+      // 🌟 ៤. កែប្រែថវិកា (Smart Routing: CBO vs ABO 100%)
+      // បើជា ABO ត្រូវបញ្ចូលទៅក្នុង basicPayload តែមួយ ដើម្បីកុំឱ្យហៅ POST /{adsetId} ២ ដងផ្ទួនគ្នា
+      const budgetCents = wantsBudgetUpdate ? Math.round(Number(budget) * 100) : 0;
+      if (wantsBudgetUpdate && !isUsingCBO) {
+        const adsetLifetime = Number(infoData.lifetime_budget || 0);
+        if (adsetLifetime > 0) {
+          basicPayload.lifetime_budget = budgetCents;
+        } else {
+          basicPayload.daily_budget = budgetCents;
+        }
+        hasBasicUpdate = true;
+      }
+
       if (hasBasicUpdate) {
         const upRes = await fetch(`https://graph.facebook.com/v24.0/${tId}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
           body: JSON.stringify(basicPayload)
         });
         const upData = await upRes.json();
@@ -354,46 +367,22 @@ export async function POST(request: Request) {
         }
       }
 
-      // 🌟 ៤. កែប្រែថវិកា (Smart Routing: CBO vs ABO 100%)
-      if (budget !== undefined && budget !== "") {
-        const budgetCents = Math.round(Number(budget) * 100);
-
-        if (isUsingCBO && resolvedCampId) {
-          // 👉 បើជា CBO គឺបង្វែរថវិកាទៅកែនៅកម្រិត Campaign មេភ្លាម
-          const campPayload: any = { access_token: accessToken };
-          if (campLifetime > 0) {
-            campPayload.lifetime_budget = budgetCents;
-          } else {
-            campPayload.daily_budget = budgetCents;
-          }
-
-          const cboRes = await fetch(`https://graph.facebook.com/v24.0/${resolvedCampId}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(campPayload)
-          });
-          const cboData = await cboRes.json();
-          if (cboData.error) throw new Error(`[CBO Budget Failed]: ${cboData.error.message}`);
-          
+      // បើជា CBO គឺបង្វែរថវិកាទៅកែនៅកម្រិត Campaign មេ
+      if (wantsBudgetUpdate && isUsingCBO && resolvedCampId) {
+        const campPayload: any = {};
+        if (campLifetime > 0) {
+          campPayload.lifetime_budget = budgetCents;
         } else {
-          // 👉 បើជា ABO គឺ Update ថវិកាផ្ទាល់លើ Ad Set ហ្នឹង (គាំទ្រទាំង Daily $5)
-          const aboPayload: any = { access_token: accessToken };
-          const adsetLifetime = Number(infoData.lifetime_budget || 0);
-
-          if (adsetLifetime > 0) {
-            aboPayload.lifetime_budget = budgetCents;
-          } else {
-            aboPayload.daily_budget = budgetCents;
-          }
-
-          const aboRes = await fetch(`https://graph.facebook.com/v24.0/${tId}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(aboPayload)
-          });
-          const aboData = await aboRes.json();
-          if (aboData.error) throw new Error(`[Ad Set Budget Failed]: ${aboData.error.message}`);
+          campPayload.daily_budget = budgetCents;
         }
+
+        const cboRes = await fetch(`https://graph.facebook.com/v24.0/${resolvedCampId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+          body: JSON.stringify(campPayload)
+        });
+        const cboData = await cboRes.json();
+        if (cboData.error) throw new Error(`[CBO Budget Failed]: ${cboData.error.message}`);
       }
     }
     

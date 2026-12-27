@@ -764,7 +764,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                       
                                       {/* 🌟 ប៊ូតុងបង្ហាញជាប់នៅខាងក្រោមឈ្មោះ ស្អាតដូចក្នុងរូប */}
                                       <div className="flex items-center gap-1.5 text-[12px] font-medium mt-1">
-                                        <span onClick={() => setEditingCampaignNameId(c.id)} className="text-[#1877F2] hover:underline cursor-pointer">Edit</span>
+                                        <span onClick={(e) => { e.stopPropagation(); handleOpenFullEditModal('CAMPAIGN', c.id); }} className="text-[#1877F2] hover:underline cursor-pointer" title={lang === 'kh' ? 'កែប្រែ Campaign' : 'Edit Campaign'}>Edit</span>
                                         <span className="text-slate-400">|</span>
                                         <span onClick={() => { setSelectedCampaigns([c.id]); handleDuplicate(); }} className="text-[#1877F2] hover:underline cursor-pointer">Duplicate</span>
                                         <span className="text-slate-400">|</span>
@@ -1256,7 +1256,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                         
                                         {/* 🌟 ប៊ូតុងបង្ហាញជាប់នៅខាងក្រោមឈ្មោះ Ad Set */}
                                         <div className="flex items-center gap-1.5 text-[12px] font-medium mt-1">
-                                          <span onClick={() => setEditingAdSetNameId(adset.id)} className="text-[#1877F2] hover:underline cursor-pointer">Edit</span>
+                                          <span onClick={(e) => { e.stopPropagation(); handleOpenFullEditModal('ADSET', adset.id); }} className="text-[#1877F2] hover:underline cursor-pointer" title={lang === 'kh' ? 'កែប្រែ Ad Set (Targeting & Placements)' : 'Edit Ad Set'}>Edit</span>
                                           <span className="text-slate-400">|</span>
                                           <span 
                                             onClick={() => {
@@ -1704,7 +1704,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                             </div>
                                             
                                             <div className="flex items-center gap-1.5 text-[12px] font-medium mt-1">
-                                              <span onClick={(e) => { e.stopPropagation(); setEditingAdNameId(ad.id); }} className="text-[#1877F2] hover:underline">Edit</span>
+                                              <span onClick={(e) => { e.stopPropagation(); handleOpenFullEditModal('AD', ad.id); }} className="text-[#1877F2] hover:underline cursor-pointer" title={lang === 'kh' ? 'កែប្រែ Ad (Post & Creative)' : 'Edit Ad'}>Edit</span>
                                               <span className="text-slate-400">|</span>
                                               
                                               <span 

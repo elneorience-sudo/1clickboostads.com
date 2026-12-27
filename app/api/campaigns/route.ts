@@ -89,7 +89,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { campaignId, adsetId, budget, stopTime, name } = body;
+    const { campaignId, adsetId, budget, stopTime, name, campaignOnly } = body;
     const accessToken = await getAccessToken(user);
     const safeCampaignId = sanitizeFbId(campaignId);
 
@@ -146,7 +146,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if ((wantsBudgetUpdate && !isCBO) || stopTime) {
+    if (!campaignOnly && ((wantsBudgetUpdate && !isCBO) || stopTime)) {
       const adsetRes = await fetch(`https://graph.facebook.com/v24.0/${campaignId}/adsets?fields=id,daily_budget,lifetime_budget`, { headers: fbAuthHeaders, cache: 'no-store' });
       const adsetData = await adsetRes.json();
 

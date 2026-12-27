@@ -217,6 +217,8 @@ export default function Home() {
   // 🌟 ប្រព័ន្ធ 3-in-1 Smart Edit Modal (ទាញទិន្នន័យដើមទាំង ៣ ផ្នែកមកបំពេញ 100%)
   // =====================================================================
   const [isFullEditModalOpen, setIsFullEditModalOpen] = useState(false);
+  const [editModalMode, setEditModalMode] = useState<'ALL' | 'CAMPAIGN' | 'ADSET' | 'AD'>('ALL');
+  const [editBudgetOwner, setEditBudgetOwner] = useState<'CAMPAIGN' | 'ADSET' | 'NONE'>('NONE');
   const [fullEditContext, setFullEditContext] = useState({ campaignId: '', adsetId: '', adId: '' });
   const [fullEditOriginal, setFullEditOriginal] = useState<{
     campaignName: string;
@@ -243,8 +245,11 @@ export default function Home() {
     return matched.length > 0 ? matched[matched.length - 1] : null;
   };
 
-  // 🌟 មុខងារពេលចុចប៊ូតុង Edit ធំ៖ ទាញយកទិន្នន័យដើមពី Facebook ទាំង Campaign, Ad Set, Placements និង Ad
-  const handleOpenFullEditModal = async () => {
+  // 🌟 មុខងារបើកផ្ទាំង Edit ដោយបែងចែកតួនាទីដាច់ពីគ្នា: CAMPAIGN | ADSET | AD | ALL
+  const handleOpenFullEditModal = async (
+    mode: 'ALL' | 'CAMPAIGN' | 'ADSET' | 'AD' = 'ALL',
+    explicitItemId?: string
+  ) => {
     if (!isFbConnected) {
       alert("⚠️ សូម Connect Facebook ជាមុនសិន!");
       return;
@@ -254,59 +259,97 @@ export default function Home() {
     let targetAdsetId = '';
     let targetAdId = '';
 
-    // ១. ឆែករកធាតុដែលបាន Select តាម Tab បច្ចុប្បន្ន
-    if (activeManageTab === 'CAMPAIGNS') {
-      const camp = getTickedItemForEdit(campaignsList, selectedCampaigns);
-      if (!camp) return alert("⚠️ សូមធីក (Tick) ជ្រើសរើស Campaign យ៉ាងហោចណាស់មួយជាមុនសិន!");
-      targetCampId = camp.id;
-    } else if (activeManageTab === 'ADSETS') {
-      const adset = getTickedItemForEdit(adsetsList, selectedAdSets);
-      if (!adset) return alert("⚠️ សូមធីក (Tick) ជ្រើសរើស Ad Set យ៉ាងហោចណាស់មួយជាមុនសិន!");
-      targetAdsetId = adset.id;
-      targetCampId = adset.campaign_id || selectedCampaigns[0] || '';
-    } else if (activeManageTab === 'ADS') {
-      const ad = getTickedItemForEdit(adsList, selectedAds);
-      if (!ad) return alert("⚠️ សូមធីក (Tick) ជ្រើសរើស Ad យ៉ាងហោចណាស់មួយជាមុនសិន!");
-      targetAdId = ad.id;
-      targetAdsetId = ad.adset_id || '';
-      targetCampId = ad.campaign_id || selectedCampaigns[0] || '';
+    // ១. កំណត់ ID តាម mode និង item ដែលបានចុច (ឬ Tick លើតារាង)
+    if (mode === 'CAMPAIGN') {
+      if (explicitItemId) {
+        targetCampId = explicitItemId;
+      } else {
+        const camp = getTickedItemForEdit(campaignsList, selectedCampaigns);
+        if (!camp) return alert("⚠️ សូមធីក (Tick) ជ្រើសរើស Campaign យ៉ាងហោចណាស់មួយជាមុនសិន!");
+        targetCampId = camp.id;
+      }
+    } else if (mode === 'ADSET') {
+      if (explicitItemId) {
+        targetAdsetId = explicitItemId;
+        const found = adsetsList.find(a => String(a.id) === String(explicitItemId));
+        targetCampId = found?.campaign_id || '';
+      } else {
+        const adset = getTickedItemForEdit(adsetsList, selectedAdSets);
+        if (!adset) return alert("⚠️ សូមធីក (Tick) ជ្រើសរើស Ad Set យ៉ាងហោចណាស់មួយជាមុនសិន!");
+        targetAdsetId = adset.id;
+        targetCampId = adset.campaign_id || '';
+      }
+    } else if (mode === 'AD') {
+      if (explicitItemId) {
+        targetAdId = explicitItemId;
+      } else {
+        const ad = getTickedItemForEdit(adsList, selectedAds);
+        if (!ad) return alert("⚠️ សូមធីក (Tick) ជ្រើសរើស Ad យ៉ាងហោចណាស់មួយជាមុនសិន!");
+        targetAdId = ad.id;
+      }
+    } else {
+      // ALL (ប៊ូតុង Edit ធំខាងលើ: 3-in-1)
+      if (activeManageTab === 'CAMPAIGNS') {
+        const camp = getTickedItemForEdit(campaignsList, selectedCampaigns);
+        if (!camp) return alert("⚠️ សូមធីក (Tick) ជ្រើសរើស Campaign យ៉ាងហោចណាស់មួយជាមុនសិន!");
+        targetCampId = camp.id;
+      } else if (activeManageTab === 'ADSETS') {
+        const adset = getTickedItemForEdit(adsetsList, selectedAdSets);
+        if (!adset) return alert("⚠️ សូមធីក (Tick) ជ្រើសរើស Ad Set យ៉ាងហោចណាស់មួយជាមុនសិន!");
+        targetAdsetId = adset.id;
+        targetCampId = adset.campaign_id || selectedCampaigns[0] || '';
+      } else if (activeManageTab === 'ADS') {
+        const ad = getTickedItemForEdit(adsList, selectedAds);
+        if (!ad) return alert("⚠️ សូមធីក (Tick) ជ្រើសរើស Ad យ៉ាងហោចណាស់មួយជាមុនសិន!");
+        targetAdId = ad.id;
+        targetAdsetId = ad.adset_id || '';
+        targetCampId = ad.campaign_id || selectedCampaigns[0] || '';
+      }
     }
 
-    showToast("⏳ កំពុងទាញយកទិន្នន័យដើមទាំង ៣ ផ្នែកពី Facebook...", "info");
+    const loadingLabel =
+      mode === 'CAMPAIGN' ? "⏳ កំពុងទាញយកទិន្នន័យ Campaign ពី Facebook..."
+      : mode === 'ADSET' ? "⏳ កំពុងទាញយកទិន្នន័យ Ad Set ពី Facebook..."
+      : mode === 'AD' ? "⏳ កំពុងទាញយកទិន្នន័យ Ad ពី Facebook..."
+      : "⏳ កំពុងទាញយកទិន្នន័យដើមទាំង ៣ ផ្នែកពី Facebook...";
+    showToast(loadingLabel, "info");
 
     try {
-      // ២. ស្វែងរក ID ដែលជាប់ទាក់ទងគ្នាទាំង ៣ ផ្នែក (Campaign <-> Ad Set <-> Ad)
-      if (targetAdId && (!targetAdsetId || !targetCampId)) {
-        const r = await fbGraphFetch(`${targetAdId}?fields=adset_id,campaign_id`);
-        const d = await r.json();
-        if (d.adset_id) targetAdsetId = d.adset_id;
-        if (d.campaign_id) targetCampId = d.campaign_id;
+      // ២. ស្វែងរក ID ដែលជាប់ទាក់ទងគ្នា (តែក្នុង mode ALL ប៉ុណ្ណោះ — ហាមហៅ API ឆ្លងផ្នែកពេល Edit ដាច់ដោយឡែក)
+      if (mode === 'ALL') {
+        if (targetAdId && (!targetAdsetId || !targetCampId)) {
+          const r = await fbGraphFetch(`${targetAdId}?fields=adset_id,campaign_id`);
+          const d = await r.json();
+          if (d.adset_id) targetAdsetId = d.adset_id;
+          if (d.campaign_id) targetCampId = d.campaign_id;
+        }
+
+        if (targetAdsetId && !targetCampId) {
+          const r = await fbGraphFetch(`${targetAdsetId}?fields=campaign_id`);
+          const d = await r.json();
+          if (d.campaign_id) targetCampId = d.campaign_id;
+        }
+
+        if (targetCampId && !targetAdsetId) {
+          const r = await fbGraphFetch(`${targetCampId}/adsets?fields=id&limit=1`);
+          const d = await r.json();
+          if (d?.data?.[0]?.id) targetAdsetId = d.data[0].id;
+        }
+
+        if (targetAdsetId && !targetAdId) {
+          const r = await fbGraphFetch(`${targetAdsetId}/ads?fields=id&limit=1`);
+          const d = await r.json();
+          if (d?.data?.[0]?.id) targetAdId = d.data[0].id;
+        } else if (targetCampId && !targetAdId) {
+          const r = await fbGraphFetch(`${targetCampId}/ads?fields=id&limit=1`);
+          const d = await r.json();
+          if (d?.data?.[0]?.id) targetAdId = d.data[0].id;
+        }
       }
 
-      if (targetAdsetId && !targetCampId) {
-        const r = await fbGraphFetch(`${targetAdsetId}?fields=campaign_id`);
-        const d = await r.json();
-        if (d.campaign_id) targetCampId = d.campaign_id;
-      }
-
-      if (targetCampId && !targetAdsetId) {
-        const r = await fbGraphFetch(`${targetCampId}/adsets?fields=id&limit=1`);
-        const d = await r.json();
-        if (d?.data?.[0]?.id) targetAdsetId = d.data[0].id;
-      }
-
-      if (targetAdsetId && !targetAdId) {
-        const r = await fbGraphFetch(`${targetAdsetId}/ads?fields=id&limit=1`);
-        const d = await r.json();
-        if (d?.data?.[0]?.id) targetAdId = d.data[0].id;
-      } else if (targetCampId && !targetAdId) {
-        const r = await fbGraphFetch(`${targetCampId}/ads?fields=id&limit=1`);
-        const d = await r.json();
-        if (d?.data?.[0]?.id) targetAdId = d.data[0].id;
-      }
-
-      // ៣. ទាញយកទិន្នន័យ Campaign ដើម
+      // ៣. ទាញយកទិន្នន័យ Campaign ដើម (តែពេល mode ALL ឬ CAMPAIGN)
       let campHasBudget = false;
+      let adsetHasBudget = false;
       let loadedCampaignName = campaignName;
       let loadedAdsetName = adsetName;
       let loadedBudget = budget;
@@ -322,209 +365,222 @@ export default function Home() {
       let loadedPlatforms = platforms;
       let loadedDetailedPlacements = detailedPlacements;
 
-      if (targetCampId) {
+      if ((mode === 'ALL' || mode === 'CAMPAIGN') && targetCampId) {
         const cRes = await fbGraphFetch(`${targetCampId}?fields=name,daily_budget,lifetime_budget`);
         const cData = await cRes.json();
-        if (!cData.error) {
-          if (cData.name) {
-            loadedCampaignName = cData.name;
-            setCampaignName(cData.name);
-          }
-          if (cData.daily_budget) {
+        if (cData.error) {
+          throw new Error(cData.error.error_user_msg || cData.error.message || "មិនអាចទាញយកទិន្នន័យ Campaign បានទេ");
+        }
+        if (cData.name) {
+          loadedCampaignName = cData.name;
+          setCampaignName(cData.name);
+        }
+        if (cData.daily_budget) {
+          setBudgetType("DAILY");
+          loadedBudget = (Number(cData.daily_budget) / 100).toString();
+          setBudget(loadedBudget);
+          campHasBudget = true;
+        } else if (cData.lifetime_budget) {
+          setBudgetType("LIFETIME");
+          loadedBudget = (Number(cData.lifetime_budget) / 100).toString();
+          setBudget(loadedBudget);
+          campHasBudget = true;
+        }
+      }
+
+      // ៤. ទាញយកទិន្នន័យ Ad Set ដើម (តែពេល mode ALL ឬ ADSET)
+      if ((mode === 'ALL' || mode === 'ADSET') && targetAdsetId) {
+        const asRes = await fbGraphFetch(`${targetAdsetId}?fields=name,daily_budget,lifetime_budget,targeting,promoted_object,campaign_id`);
+        const asData = await asRes.json();
+        if (asData.error) {
+          throw new Error(asData.error.error_user_msg || asData.error.message || "មិនអាចទាញយកទិន្នន័យ Ad Set បានទេ");
+        }
+        if (asData.campaign_id && !targetCampId) {
+          targetCampId = asData.campaign_id;
+        }
+        if (asData.name) {
+          loadedAdsetName = asData.name;
+          setAdsetName(asData.name);
+        }
+        if (!campHasBudget) {
+          if (asData.daily_budget) {
             setBudgetType("DAILY");
-            loadedBudget = (Number(cData.daily_budget) / 100).toString();
+            loadedBudget = (Number(asData.daily_budget) / 100).toString();
             setBudget(loadedBudget);
-            campHasBudget = true;
-          } else if (cData.lifetime_budget) {
+            adsetHasBudget = true;
+          } else if (asData.lifetime_budget) {
             setBudgetType("LIFETIME");
-            loadedBudget = (Number(cData.lifetime_budget) / 100).toString();
+            loadedBudget = (Number(asData.lifetime_budget) / 100).toString();
             setBudget(loadedBudget);
-            campHasBudget = true;
+            adsetHasBudget = true;
+          }
+        }
+
+        // ទាញយក Page ID ពី Ad Set
+        if (asData.promoted_object?.page_id) {
+          const pId = String(asData.promoted_object.page_id);
+          setSelectedPage(pId);
+          const foundPage = pages.find(p => String(p.id) === pId) || facebookPages.find(p => String(p.id) === pId);
+          if (foundPage?.name) setFbPageName(foundPage.name);
+        }
+
+        // បំបែកទិន្នន័យ Targeting & Placements
+        const t = asData.targeting;
+        if (t) {
+          if (t.age_min) {
+            loadedAgeMin = String(t.age_min);
+            setAgeMin(loadedAgeMin);
+          }
+          if (t.age_max) {
+            loadedAgeMax = String(t.age_max);
+            setAgeMax(loadedAgeMax);
+          }
+
+          if (t.genders && t.genders.length > 0) {
+            if (t.genders[0] === 1) loadedGender = "MALE";
+            else if (t.genders[0] === 2) loadedGender = "FEMALE";
+            else loadedGender = "ALL";
+          } else {
+            loadedGender = "ALL";
+          }
+          setGender(loadedGender);
+
+          // ទាញយក Interests (Detailed Targeting)
+          const interestNames: string[] = [];
+          if (t.flexible_spec && Array.isArray(t.flexible_spec)) {
+            t.flexible_spec.forEach((spec: any) => {
+              if (spec.interests && Array.isArray(spec.interests)) {
+                spec.interests.forEach((intObj: any) => {
+                  if (intObj.name) interestNames.push(intObj.name);
+                });
+              }
+            });
+          }
+          if (t.interests && Array.isArray(t.interests)) {
+            t.interests.forEach((intObj: any) => {
+              if (intObj.name) interestNames.push(intObj.name);
+            });
+          }
+          loadedTargeting = interestNames.join(", ");
+          setTargeting(loadedTargeting);
+
+          // ទាញយក Placements និងប្រអប់ធីកតូចៗទាំងអស់
+          const pubPlatforms: string[] = t.publisher_platforms || [];
+          const fbPos: string[] = t.facebook_positions || [];
+          const igPos: string[] = t.instagram_positions || [];
+          const msgPos: string[] = t.messenger_positions || [];
+          const anPos: string[] = t.audience_network_positions || [];
+
+          if (pubPlatforms.length > 0 || fbPos.length > 0 || igPos.length > 0) {
+            loadedPlacementType = "MANUAL";
+            setPlacementType("MANUAL");
+            loadedPlatforms = {
+              facebook: pubPlatforms.includes('facebook'),
+              instagram: pubPlatforms.includes('instagram'),
+              audienceNetwork: pubPlatforms.includes('audience_network'),
+              messenger: pubPlatforms.includes('messenger'),
+              whatsapp: false,
+              threads: false
+            };
+            setPlatforms(loadedPlatforms);
+
+            loadedDetailedPlacements = {
+              fb_feed: fbPos.length === 0 || fbPos.includes('feed'),
+              fb_profile: fbPos.includes('profile_feed'),
+              ig_feed: igPos.includes('stream'),
+              ig_profile: igPos.includes('profile_feed'),
+              fb_marketplace: fbPos.includes('marketplace'),
+              fb_right_col: fbPos.includes('right_hand_column'),
+              ig_explore: igPos.includes('explore'),
+              fb_business: false,
+              threads_feed: false,
+              fb_notifications: fbPos.includes('notification'),
+              ig_stories: igPos.includes('story'),
+              fb_stories: fbPos.includes('story'),
+              msg_stories: msgPos.includes('story'),
+              ig_reels: igPos.includes('reels'),
+              fb_reels: fbPos.includes('facebook_reels'),
+              wa_status: false,
+              instream_reels: fbPos.includes('instream_video'),
+              fb_reels_ads: fbPos.includes('facebook_reels_overlay'),
+              fb_search: fbPos.includes('search'),
+              ig_search: false,
+              wa_messages: false,
+              an_native: anPos.includes('classic'),
+              an_rewarded: anPos.includes('rewarded_video')
+            };
+            setDetailedPlacements(loadedDetailedPlacements);
+          } else {
+            loadedPlacementType = "ADVANTAGE";
+            setPlacementType("ADVANTAGE");
+          }
+
+          if (t.device_platforms && Array.isArray(t.device_platforms)) {
+            const hasMob = t.device_platforms.includes('mobile');
+            const hasDesk = t.device_platforms.includes('desktop');
+            if (hasMob && !hasDesk) loadedDeviceType = "MOBILE";
+            else if (!hasMob && hasDesk) loadedDeviceType = "DESKTOP";
+            else loadedDeviceType = "ALL";
+            setDeviceType(loadedDeviceType);
           }
         }
       }
 
-      // ៤. ទាញយកទិន្នន័យ Ad Set ដើម (Name, Budget, Location, Gender, Age, Interests, Placements + ប្រអប់តូចៗ)
-      if (targetAdsetId) {
-        const asRes = await fbGraphFetch(`${targetAdsetId}?fields=name,daily_budget,lifetime_budget,targeting,promoted_object`);
-        const asData = await asRes.json();
-        if (!asData.error) {
-          if (asData.name) {
-            loadedAdsetName = asData.name;
-            setAdsetName(asData.name);
-          }
-          if (!campHasBudget) {
-            if (asData.daily_budget) {
-              setBudgetType("DAILY");
-              loadedBudget = (Number(asData.daily_budget) / 100).toString();
-              setBudget(loadedBudget);
-            } else if (asData.lifetime_budget) {
-              setBudgetType("LIFETIME");
-              loadedBudget = (Number(asData.lifetime_budget) / 100).toString();
-              setBudget(loadedBudget);
-            }
-          }
+      // ៥. ទាញយកទិន្នន័យ Ad និង Post Creative ដើម (តែពេល mode ALL ឬ AD)
+      if ((mode === 'ALL' || mode === 'AD') && targetAdId) {
+        const adRes = await fbGraphFetch(`${targetAdId}?fields=name,creative{id,effective_object_story_id,object_story_id,call_to_action_type,thumbnail_url,image_url,body}`);
+        const adData = await adRes.json();
+        if (adData.error) {
+          throw new Error(adData.error.error_user_msg || adData.error.message || "មិនអាចទាញយកទិន្នន័យ Ad បានទេ");
+        }
+        if (adData.name) {
+          loadedAdName = adData.name;
+          setAdName(adData.name);
+        }
+        if (adData.creative?.call_to_action_type) {
+          loadedCta = normalizeCallToAction(adData.creative.call_to_action_type);
+          setCallToAction(loadedCta);
+        }
 
-          // ទាញយក Page ID ពី Ad Set
-          if (asData.promoted_object?.page_id) {
-            const pId = String(asData.promoted_object.page_id);
-            setSelectedPage(pId);
-            const foundPage = pages.find(p => String(p.id) === pId) || facebookPages.find(p => String(p.id) === pId);
+        const storyId = adData.creative?.effective_object_story_id || adData.creative?.object_story_id;
+        if (storyId) {
+          loadedPostId = storyId;
+          setSelectedPost(storyId);
+          setDuplicatePostId(storyId);
+
+          const storyPageId = storyId.includes('_') ? storyId.split('_')[0] : '';
+          if (storyPageId) {
+            setSelectedPage(storyPageId);
+            const foundPage = pages.find(p => String(p.id) === storyPageId) || facebookPages.find(p => String(p.id) === storyPageId);
             if (foundPage?.name) setFbPageName(foundPage.name);
           }
 
-          // បំបែកទិន្នន័យ Targeting & Placements
-          const t = asData.targeting;
-          if (t) {
-            if (t.age_min) {
-              loadedAgeMin = String(t.age_min);
-              setAgeMin(loadedAgeMin);
-            }
-            if (t.age_max) {
-              loadedAgeMax = String(t.age_max);
-              setAgeMax(loadedAgeMax);
-            }
-
-            if (t.genders && t.genders.length > 0) {
-              if (t.genders[0] === 1) loadedGender = "MALE";
-              else if (t.genders[0] === 2) loadedGender = "FEMALE";
-              else loadedGender = "ALL";
-            } else {
-              loadedGender = "ALL";
-            }
-            setGender(loadedGender);
-
-            // ទាញយក Interests (Detailed Targeting)
-            const interestNames: string[] = [];
-            if (t.flexible_spec && Array.isArray(t.flexible_spec)) {
-              t.flexible_spec.forEach((spec: any) => {
-                if (spec.interests && Array.isArray(spec.interests)) {
-                  spec.interests.forEach((intObj: any) => {
-                    if (intObj.name) interestNames.push(intObj.name);
-                  });
-                }
-              });
-            }
-            if (t.interests && Array.isArray(t.interests)) {
-              t.interests.forEach((intObj: any) => {
-                if (intObj.name) interestNames.push(intObj.name);
-              });
-            }
-            loadedTargeting = interestNames.join(", ");
-            setTargeting(loadedTargeting);
-
-            // ទាញយក Placements និងប្រអប់ធីកតូចៗទាំងអស់
-            const pubPlatforms: string[] = t.publisher_platforms || [];
-            const fbPos: string[] = t.facebook_positions || [];
-            const igPos: string[] = t.instagram_positions || [];
-            const msgPos: string[] = t.messenger_positions || [];
-            const anPos: string[] = t.audience_network_positions || [];
-
-            if (pubPlatforms.length > 0 || fbPos.length > 0 || igPos.length > 0) {
-              loadedPlacementType = "MANUAL";
-              setPlacementType("MANUAL");
-              loadedPlatforms = {
-                facebook: pubPlatforms.includes('facebook'),
-                instagram: pubPlatforms.includes('instagram'),
-                audienceNetwork: pubPlatforms.includes('audience_network'),
-                messenger: pubPlatforms.includes('messenger'),
-                whatsapp: false,
-                threads: false
-              };
-              setPlatforms(loadedPlatforms);
-
-              loadedDetailedPlacements = {
-                fb_feed: fbPos.length === 0 || fbPos.includes('feed'),
-                fb_profile: fbPos.includes('profile_feed'),
-                ig_feed: igPos.includes('stream'),
-                ig_profile: igPos.includes('profile_feed'),
-                fb_marketplace: fbPos.includes('marketplace'),
-                fb_right_col: fbPos.includes('right_hand_column'),
-                ig_explore: igPos.includes('explore'),
-                fb_business: false,
-                threads_feed: false,
-                fb_notifications: fbPos.includes('notification'),
-                ig_stories: igPos.includes('story'),
-                fb_stories: fbPos.includes('story'),
-                msg_stories: msgPos.includes('story'),
-                ig_reels: igPos.includes('reels'),
-                fb_reels: fbPos.includes('facebook_reels'),
-                wa_status: false,
-                instream_reels: fbPos.includes('instream_video'),
-                fb_reels_ads: fbPos.includes('facebook_reels_overlay'),
-                fb_search: fbPos.includes('search'),
-                ig_search: false,
-                wa_messages: false,
-                an_native: anPos.includes('classic'),
-                an_rewarded: anPos.includes('rewarded_video')
-              };
-              setDetailedPlacements(loadedDetailedPlacements);
-            } else {
-              loadedPlacementType = "ADVANTAGE";
-              setPlacementType("ADVANTAGE");
-            }
-
-            if (t.device_platforms && Array.isArray(t.device_platforms)) {
-              const hasMob = t.device_platforms.includes('mobile');
-              const hasDesk = t.device_platforms.includes('desktop');
-              if (hasMob && !hasDesk) loadedDeviceType = "MOBILE";
-              else if (!hasMob && hasDesk) loadedDeviceType = "DESKTOP";
-              else loadedDeviceType = "ALL";
-              setDeviceType(loadedDeviceType);
-            }
-          }
-        }
-      }
-
-      // ៥. ទាញយកទិន្នន័យ Ad និង Post Creative ដើមមកបង្ហាញទាំងរូបភាព និងអត្ថបទ
-      if (targetAdId) {
-        const adRes = await fbGraphFetch(`${targetAdId}?fields=name,creative{id,effective_object_story_id,object_story_id,call_to_action_type,thumbnail_url,image_url,body}`);
-        const adData = await adRes.json();
-        if (!adData.error) {
-          if (adData.name) {
-            loadedAdName = adData.name;
-            setAdName(adData.name);
-          }
-          if (adData.creative?.call_to_action_type) {
-            loadedCta = normalizeCallToAction(adData.creative.call_to_action_type);
-            setCallToAction(loadedCta);
-          }
-
-          const storyId = adData.creative?.effective_object_story_id || adData.creative?.object_story_id;
-          if (storyId) {
-            loadedPostId = storyId;
-            setSelectedPost(storyId);
-            setDuplicatePostId(storyId);
-
-            const storyPageId = storyId.includes('_') ? storyId.split('_')[0] : '';
-            if (storyPageId) {
-              setSelectedPage(storyPageId);
-              const foundPage = pages.find(p => String(p.id) === storyPageId) || facebookPages.find(p => String(p.id) === storyPageId);
-              if (foundPage?.name) setFbPageName(foundPage.name);
-            }
-
-            // បើ Post ដើមនោះមិនទាន់មានក្នុងបញ្ជី posts ត្រូវទាញរូបភាពនិងអត្ថបទមកបញ្ចូលភ្លាម ដើម្បីឱ្យលោត Preview 100%
-            const existsInPosts = posts.some(p => String(p.id) === String(storyId));
-            if (!existsInPosts) {
-              try {
-                const pRes = await fbGraphFetch(`${storyId}?fields=id,message,story,full_picture,created_time`);
-                const pData = await pRes.json();
-                if (pData && pData.id) {
-                  setPosts(prev => [pData, ...prev.filter(p => p.id !== pData.id)]);
-                } else {
-                  setPosts(prev => [{
-                    id: storyId,
-                    message: adData.creative?.body || adData.name || `Post ID: ${storyId}`,
-                    full_picture: adData.creative?.image_url || adData.creative?.thumbnail_url || ""
-                  }, ...prev]);
-                }
-              } catch {
-                // រក្សាទុក Fallback បើទាញមិនបាន
+          // បើ Post ដើមនោះមិនទាន់មានក្នុងបញ្ជី posts ត្រូវទាញរូបភាពនិងអត្ថបទមកបញ្ចូលភ្លាម ដើម្បីឱ្យលោត Preview 100%
+          const existsInPosts = posts.some(p => String(p.id) === String(storyId));
+          if (!existsInPosts) {
+            try {
+              const pRes = await fbGraphFetch(`${storyId}?fields=id,message,story,full_picture,created_time`);
+              const pData = await pRes.json();
+              if (pData && pData.id) {
+                setPosts(prev => [pData, ...prev.filter(p => p.id !== pData.id)]);
+              } else {
+                setPosts(prev => [{
+                  id: storyId,
+                  message: adData.creative?.body || adData.name || `Post ID: ${storyId}`,
+                  full_picture: adData.creative?.image_url || adData.creative?.thumbnail_url || ""
+                }, ...prev]);
               }
+            } catch {
+              // រក្សាទុក Fallback បើទាញមិនបាន
             }
           }
         }
       }
+
+      const detectedBudgetOwner: 'CAMPAIGN' | 'ADSET' | 'NONE' =
+        campHasBudget ? 'CAMPAIGN' : (adsetHasBudget ? 'ADSET' : 'NONE');
+      setEditBudgetOwner(detectedBudgetOwner);
+      setEditModalMode(mode);
 
       setFullEditOriginal({
         campaignName: loadedCampaignName,
@@ -544,7 +600,11 @@ export default function Home() {
           detailedPlacements: loadedDetailedPlacements
         })
       });
-      setFullEditContext({ campaignId: targetCampId, adsetId: targetAdsetId, adId: targetAdId });
+      setFullEditContext({
+        campaignId: (mode === 'ALL' || mode === 'CAMPAIGN' || mode === 'ADSET') ? targetCampId : '',
+        adsetId: (mode === 'ALL' || mode === 'ADSET') ? targetAdsetId : '',
+        adId: (mode === 'ALL' || mode === 'AD') ? targetAdId : ''
+      });
       setIsFullEditModalOpen(true);
 
     } catch (err: any) {
@@ -552,7 +612,7 @@ export default function Home() {
     }
   };
 
-  // 🌟 មុខងារពេលចុចប៊ូតុង យល់ព្រមរក្សាទុក (Save Changes) — ផ្ញើ API តែផ្នែកណាដែលបានកែប្រែពិតប្រាកដ ដើម្បីកុំឱ្យប៉ះ Meta rate limit (#613)
+  // 🌟 មុខងារពេលចុច Save — ដើរតែតាម mode (CAMPAIGN | ADSET | AD | ALL) និងផ្ញើ API តែផ្នែកណាដែលបានកែពិតប្រាកដ
   const handleExecuteFullEdit = async () => {
     setIsSavingFullEdit(true);
     try {
@@ -585,17 +645,23 @@ export default function Home() {
       const postChanged = !orig || currentPostId !== orig.postId;
       const ctaChanged = !orig || currentCta !== orig.callToAction;
 
+      const allowCampaign = editModalMode === 'ALL' || editModalMode === 'CAMPAIGN';
+      const allowAdset = editModalMode === 'ALL' || editModalMode === 'ADSET';
+      const allowAd = editModalMode === 'ALL' || editModalMode === 'AD';
+
       let didUpdateSomething = false;
 
-      // ១. កែប្រែ Campaign (តែពេលឈ្មោះ Campaign ផ្លាស់ប្តូរ ឬ Budget ផ្លាស់ប្តូរពេលគ្មាន Ad Set)
-      if (fullEditContext.campaignId && (campaignNameChanged || (!fullEditContext.adsetId && budgetChanged))) {
+      // ១. កែប្រែ Campaign (ដាច់ដោយឡែក៖ Name & Budget តែពេល Campaign ជាម្ចាស់ Budget [CBO])
+      const shouldUpdateCampBudget = editBudgetOwner === 'CAMPAIGN' && budgetChanged;
+      if (allowCampaign && fullEditContext.campaignId && (campaignNameChanged || shouldUpdateCampBudget)) {
         const campPayload: any = {
           campaignId: fullEditContext.campaignId,
+          campaignOnly: editModalMode === 'CAMPAIGN',
         };
         if (campaignNameChanged) {
           campPayload.name = campaignName;
         }
-        if (!fullEditContext.adsetId && budgetChanged) {
+        if (shouldUpdateCampBudget) {
           campPayload.budget = budget;
         }
         const campRes = await authFetch('/api/campaigns', {
@@ -610,8 +676,9 @@ export default function Home() {
         didUpdateSomething = true;
       }
 
-      // ២. កែប្រែ Ad Set (តែពេលឈ្មោះ, Budget ឬ Targeting/Placements ផ្លាស់ប្តូរ)
-      if (fullEditContext.adsetId && (adsetNameChanged || budgetChanged || targetingChanged)) {
+      // ២. កែប្រែ Ad Set (ដាច់ដោយឡែក៖ Name, Targeting/Placements & Budget តែពេល Ad Set ជាម្ចាស់ Budget [ABO])
+      const shouldUpdateAdsetBudget = editBudgetOwner === 'ADSET' && budgetChanged;
+      if (allowAdset && fullEditContext.adsetId && (adsetNameChanged || shouldUpdateAdsetBudget || targetingChanged)) {
         const adsetPayload: any = {
           adsetId: fullEditContext.adsetId,
           campaignId: fullEditContext.campaignId || undefined,
@@ -619,7 +686,7 @@ export default function Home() {
         if (adsetNameChanged) {
           adsetPayload.name = adsetName;
         }
-        if (budgetChanged) {
+        if (shouldUpdateAdsetBudget) {
           adsetPayload.budget = budget;
         }
         if (targetingChanged) {
@@ -646,8 +713,8 @@ export default function Home() {
         didUpdateSomething = true;
       }
 
-      // ៣. កែប្រែ Ad (តែពេលឈ្មោះ, Post ឬ CTA ផ្លាស់ប្តូរ)
-      if (fullEditContext.adId && (adNameChanged || postChanged || ctaChanged)) {
+      // ៣. កែប្រែ Ad (ដាច់ដោយឡែក៖ Name, Post Creative & Call to Action)
+      if (allowAd && fullEditContext.adId && (adNameChanged || postChanged || ctaChanged)) {
         let creativeIdToUse: string | null = null;
         const postToUse = currentPostId;
 
@@ -728,10 +795,18 @@ export default function Home() {
         return;
       }
 
-      showToast("✅ បានរក្សាទុកការកែប្រែដោយជោគជ័យ!", "success");
+      const successMsg =
+        editModalMode === 'CAMPAIGN' ? "✅ បានកែប្រែ Campaign ដោយជោគជ័យ!"
+        : editModalMode === 'ADSET' ? "✅ បានកែប្រែ Ad Set ដោយជោគជ័យ!"
+        : editModalMode === 'AD' ? "✅ បានកែប្រែ Ad ដោយជោគជ័យ!"
+        : "✅ បានរក្សាទុកការកែប្រែដោយជោគជ័យ!";
+      showToast(successMsg, "success");
       setIsFullEditModalOpen(false);
 
-      if (activeManageTab === 'CAMPAIGNS' && typeof fetchCampaigns === 'function') await fetchCampaigns();
+      if (editModalMode === 'CAMPAIGN' && typeof fetchCampaigns === 'function') await fetchCampaigns();
+      else if (editModalMode === 'ADSET' && typeof fetchAdsets === 'function') await fetchAdsets();
+      else if (editModalMode === 'AD' && typeof fetchAds === 'function') await fetchAds();
+      else if (activeManageTab === 'CAMPAIGNS' && typeof fetchCampaigns === 'function') await fetchCampaigns();
       else if (activeManageTab === 'ADSETS' && typeof fetchAdsets === 'function') await fetchAdsets();
       else if (typeof fetchAds === 'function') await fetchAds();
 
@@ -9953,19 +10028,55 @@ const handleOpenDuplicateModal = () => {
             {/* Modal Header */}
             <div className="flex justify-between items-center mb-4 border-b pb-3.5 dark:border-slate-800 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-500/15 border border-blue-500/30 text-blue-400 flex items-center justify-center text-xl shrink-0 shadow-md shadow-blue-500/10">
-                  ✎
+                <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center text-xl shrink-0 shadow-md ${
+                  editModalMode === 'CAMPAIGN'
+                    ? 'bg-blue-500/15 border-blue-500/30 text-blue-500 shadow-blue-500/10'
+                    : editModalMode === 'ADSET'
+                    ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-500 shadow-indigo-500/10'
+                    : editModalMode === 'AD'
+                    ? 'bg-sky-500/15 border-sky-500/30 text-sky-500 shadow-sky-500/10'
+                    : 'bg-blue-500/15 border-blue-500/30 text-blue-400 shadow-blue-500/10'
+                }`}>
+                  {editModalMode === 'CAMPAIGN' ? '📁' : editModalMode === 'ADSET' ? '🎯' : editModalMode === 'AD' ? '🖼️' : '✎'}
                 </div>
                 <div>
                   <div className="flex items-center gap-2 mb-0.5">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                      ⚡ Smart Bento Edit
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                      editModalMode === 'CAMPAIGN'
+                        ? 'bg-blue-500/10 text-blue-500 border-blue-500/20'
+                        : editModalMode === 'ADSET'
+                        ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
+                        : editModalMode === 'AD'
+                        ? 'bg-sky-500/10 text-sky-500 border-sky-500/20'
+                        : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                    }`}>
+                      {editModalMode === 'CAMPAIGN'
+                        ? 'Campaign Editor'
+                        : editModalMode === 'ADSET'
+                        ? 'Ad Set Editor'
+                        : editModalMode === 'AD'
+                        ? 'Ad Editor'
+                        : '⚡ Smart Bento Edit'}
                     </span>
                   </div>
                   <h3 className="font-black text-base sm:text-lg flex items-center gap-2 tracking-tight">
-                    ផ្ទៀងផ្ទាត់ និង កែសម្រួលទិន្នន័យ (Edit ទាំងមូល 100%)
+                    {editModalMode === 'CAMPAIGN'
+                      ? 'កែប្រែ Campaign (Edit Campaign)'
+                      : editModalMode === 'ADSET'
+                      ? 'កែប្រែ Ad Set — Targeting & Placements'
+                      : editModalMode === 'AD'
+                      ? 'កែប្រែ Ad — Creative & Post'
+                      : 'ផ្ទៀងផ្ទាត់ និង កែសម្រួលទិន្នន័យ (Edit ទាំងមូល 100%)'}
                   </h3>
-                  <p className="text-xs text-slate-400">ទិន្នន័យ និងការកំណត់ដើមទាំងអស់ត្រូវបានទាញយកមកដូច UI ដើម លោកអ្នកអាចកែសម្រួលបាន</p>
+                  <p className="text-xs text-slate-400">
+                    {editModalMode === 'CAMPAIGN'
+                      ? 'កែប្រែឈ្មោះ និងថវិកា (បើជា CBO) នៅកម្រិត Campaign ដាច់ដោយឡែក មិនប៉ះពាល់ Ad Set ឬ Ad ទេ'
+                      : editModalMode === 'ADSET'
+                      ? 'កែប្រែឈ្មោះ, ថវិកា (បើជា ABO), អាយុ, ភេទ, Interests និង Placements ដាច់ដោយឡែក'
+                      : editModalMode === 'AD'
+                      ? 'កែប្រែឈ្មោះ Ad, ជ្រើសរើស Post ថ្មី និង Call to Action ដាច់ដោយឡែក មិនប៉ះ Campaign ឬ Ad Set ទេ'
+                      : 'ទិន្នន័យ និងការកំណត់ដើមទាំងអស់ត្រូវបានទាញយកមកដូច UI ដើម លោកអ្នកអាចកែសម្រួលបាន'}
+                  </p>
                 </div>
               </div>
               <button 
@@ -9981,9 +10092,13 @@ const handleOpenDuplicateModal = () => {
             <div className="flex-1 overflow-y-auto custom-scrollbar space-y-6 pr-2 mb-4 text-xs">
               
               {/* 1. Campaign Details */}
+              {(editModalMode === 'ALL' || editModalMode === 'CAMPAIGN') && (
               <div className={`p-5 rounded-2xl border space-y-4 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                <div className="font-bold text-sm text-blue-600 dark:text-blue-400 flex items-center gap-1.5 border-b pb-2 dark:border-slate-800">
-                  <span>📁</span> 1. Campaign Details
+                <div className="font-bold text-sm text-blue-600 dark:text-blue-400 flex items-center justify-between gap-2 border-b pb-2 dark:border-slate-800">
+                  <span className="flex items-center gap-1.5"><span>📁</span> 1. Campaign Details</span>
+                  {fullEditContext.campaignId && (
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-500">ID: {fullEditContext.campaignId}</span>
+                  )}
                 </div>
                 <div>
                   <label className="block text-slate-400 font-bold mb-1.5">{lang === 'kh' ? 'ឈ្មោះយុទ្ធនាការ' : 'Campaign Name'}</label>
@@ -9994,17 +10109,16 @@ const handleOpenDuplicateModal = () => {
                     className={`w-full font-bold p-3 rounded-xl border outline-none text-sm ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
                   />
                 </div>
+                {editBudgetOwner === 'CAMPAIGN' ? (
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-slate-400 font-bold mb-1.5">{lang === 'kh' ? 'ទឹកលុយចំណាយ' : 'Budget Strategy'}</label>
-                    <select 
-                      value={budgetType} 
-                      onChange={(e) => saveParam("budgetType", e.target.value, setBudgetType)} 
-                      className={`w-full p-3 rounded-xl border outline-none font-semibold text-xs ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
-                    >
-                      <option value="DAILY">Daily budget</option>
-                      <option value="LIFETIME">Lifetime budget</option>
-                    </select>
+                    <label className="block text-slate-400 font-bold mb-1.5">{lang === 'kh' ? 'ប្រភេទថវិកា' : 'Budget Strategy'}</label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={budgetType === 'LIFETIME' ? 'Lifetime budget (CBO)' : 'Daily budget (CBO)'}
+                      className={`w-full p-3 rounded-xl border outline-none font-semibold text-xs opacity-80 ${theme === 'dark' ? 'bg-[#1C2128] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700'}`}
+                    />
                   </div>
                   <div>
                     <label className="block text-slate-400 font-bold mb-1.5">Budget ($)</label>
@@ -10017,12 +10131,23 @@ const handleOpenDuplicateModal = () => {
                     />
                   </div>
                 </div>
+                ) : editModalMode === 'CAMPAIGN' ? (
+                  <div className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 text-slate-300' : 'bg-blue-50/70 border-blue-200 text-slate-700'}`}>
+                    <span>ℹ️</span>
+                    <span>Campaign នេះប្រើ <strong>Ad Set Budget (ABO)</strong> — ដើម្បីកែថវិកា សូមចូលទៅកែនៅក្នុង Tab <strong>Ad sets → Edit</strong>។</span>
+                  </div>
+                ) : null}
               </div>
+              )}
 
               {/* 2. Ad Set (Targeting & Placements) - មានប្រអប់ Placements និងប្រអប់តូចៗទាំងអស់ 100% */}
+              {(editModalMode === 'ALL' || editModalMode === 'ADSET') && (
               <div className={`p-5 rounded-2xl border space-y-4 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                <div className="font-bold text-sm text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5 border-b pb-2 dark:border-slate-800">
-                  <span>🎯</span> 2. Ad Set (Targeting & Placements)
+                <div className="font-bold text-sm text-indigo-600 dark:text-indigo-400 flex items-center justify-between gap-2 border-b pb-2 dark:border-slate-800">
+                  <span className="flex items-center gap-1.5"><span>🎯</span> {editModalMode === 'ADSET' ? 'Ad Set Details (Targeting & Placements)' : '2. Ad Set (Targeting & Placements)'}</span>
+                  {fullEditContext.adsetId && (
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-500">ID: {fullEditContext.adsetId}</span>
+                  )}
                 </div>
                 <div>
                   <label className="block text-slate-400 font-bold mb-1.5">Ad set name</label>
@@ -10033,6 +10158,34 @@ const handleOpenDuplicateModal = () => {
                     className={`w-full font-semibold p-3 rounded-xl border outline-none text-sm ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
                   />
                 </div>
+                {editBudgetOwner === 'ADSET' ? (
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-slate-400 font-bold mb-1.5">{lang === 'kh' ? 'ប្រភេទថវិកា' : 'Budget Strategy'}</label>
+                      <input
+                        type="text"
+                        readOnly
+                        value={budgetType === 'LIFETIME' ? 'Lifetime budget (ABO)' : 'Daily budget (ABO)'}
+                        className={`w-full p-3 rounded-xl border outline-none font-semibold text-xs opacity-80 ${theme === 'dark' ? 'bg-[#1C2128] border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-300 text-slate-700'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 font-bold mb-1.5">Ad Set Budget ($)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={budget}
+                        onChange={(e) => saveParam("budget", e.target.value, setBudget)}
+                        className={`w-full font-bold p-3 rounded-xl border outline-none text-sm text-emerald-500 ${theme === 'dark' ? 'bg-[#1C2128] border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900'}`}
+                      />
+                    </div>
+                  </div>
+                ) : editModalMode === 'ADSET' ? (
+                  <div className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${theme === 'dark' ? 'bg-slate-900/60 border-slate-700 text-slate-300' : 'bg-indigo-50/70 border-indigo-200 text-slate-700'}`}>
+                    <span>ℹ️</span>
+                    <span>Ad Set នេះប្រើ <strong>Campaign Budget (CBO)</strong> — ដើម្បីកែថវិកា សូមចូលទៅកែនៅក្នុង Tab <strong>Campaigns → Edit</strong>។</span>
+                  </div>
+                ) : null}
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-slate-400 font-bold mb-1.5">Locations</label>
@@ -10359,11 +10512,19 @@ const handleOpenDuplicateModal = () => {
                 </div>
 
               </div>
+              )}
 
               {/* --- {lang === 'kh' ? '៣. ការរៀបចំការផ្សាយ' : '3. Ad Setup & Conversations'} Card --- */}
+              {(editModalMode === 'ALL' || editModalMode === 'AD') && (
               <div className={`p-6 rounded-2xl shadow-sm border flex flex-col gap-5 w-full min-w-0 transition-colors ${theme === 'dark' ? 'bg-[#0D1117] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}>
-                <h3 className={`font-bold border-b pb-3 flex items-center gap-2 text-[15px] ${theme === 'dark' ? 'border-slate-700 text-white' : 'border-slate-200 text-slate-800'}`}>
-                  <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🖼️</span> {lang === 'kh' ? '៣. ការរៀបចំការផ្សាយ' : '3. Ad Setup & Conversations'}
+                <h3 className={`font-bold border-b pb-3 flex items-center justify-between gap-2 text-[15px] ${theme === 'dark' ? 'border-slate-700 text-white' : 'border-slate-200 text-slate-800'}`}>
+                  <span className="flex items-center gap-2">
+                    <span className={`p-1.5 rounded-xl ${theme === 'dark' ? 'bg-[#1C2128]' : 'bg-slate-100'}`}>🖼️</span>
+                    {editModalMode === 'AD' ? (lang === 'kh' ? 'ការរៀបចំការផ្សាយ (Ad Creative)' : 'Ad Setup & Creative') : (lang === 'kh' ? '៣. ការរៀបចំការផ្សាយ' : '3. Ad Setup & Conversations')}
+                  </span>
+                  {fullEditContext.adId && (
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-500">ID: {fullEditContext.adId}</span>
+                  )}
                 </h3>
 
                 <div>
@@ -10505,6 +10666,7 @@ const handleOpenDuplicateModal = () => {
                 </div>
 
               </div>
+              )}
 
             </div>
 
@@ -10534,7 +10696,15 @@ const handleOpenDuplicateModal = () => {
                 ) : (
                   <>
                     <span>✓</span>
-                    <span>យល់ព្រមរក្សាទុក (Save Changes 100%)</span>
+                    <span>
+                      {editModalMode === 'CAMPAIGN'
+                        ? 'រក្សាទុក Campaign (Save Campaign)'
+                        : editModalMode === 'ADSET'
+                        ? 'រក្សាទុក Ad Set (Save Ad Set)'
+                        : editModalMode === 'AD'
+                        ? 'រក្សាទុក Ad (Save Ad)'
+                        : 'យល់ព្រមរក្សាទុក (Save Changes 100%)'}
+                    </span>
                   </>
                 )}
               </button>
