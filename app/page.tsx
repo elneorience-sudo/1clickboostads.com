@@ -2384,11 +2384,25 @@ export default function Home() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const savedLang = localStorage.getItem('app_lang');
+    const savedLang = localStorage.getItem('app_lang') || localStorage.getItem('lang');
     if (savedLang === 'en' || savedLang === 'kh') {
       setLang(savedLang);
+      localStorage.setItem('app_lang', savedLang);
+    }
+    const savedTheme = localStorage.getItem('theme');
+    if (savedTheme === 'dark' || savedTheme === 'light') {
+      setTheme(savedTheme);
+      document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+    }
+    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  }, [theme]);
 
   const handleChangeLang = (newLang: 'kh' | 'en') => {
     setLang(newLang);
@@ -6057,7 +6071,7 @@ const handleOpenDuplicateModal = () => {
   }
   
   return (
-    <div className={`min-h-screen font-sans flex flex-col pb-28 md:pb-16 transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0B0F17] text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+    <div className={`min-h-screen font-sans flex flex-col pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-16 transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0B0F17] text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
       
       {/* 🌟 Ultra-Modern Cyber Floating Toast Notification (High-Contrast & Crystal Clear) */}
       {toast && (
@@ -6131,14 +6145,14 @@ const handleOpenDuplicateModal = () => {
       }`}>
         
         {/* ជួរទី១ សម្រាប់ Mobile (Logo និងប៊ូតុង Connect Facebook) */}
-        <div className="flex items-center justify-between w-full md:w-auto gap-3">
+        <div className="flex items-center justify-between w-full md:w-auto gap-2 sm:gap-3">
           {/* Logo និង ទឹកប្រាក់ជំពាក់សម្រាប់ Mobile */}
-          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl p-1 bg-gradient-to-br from-blue-500/15 via-indigo-500/15 to-purple-500/15 border border-indigo-500/25 shadow-sm flex items-center justify-center shrink-0 overflow-hidden backdrop-blur-md">
+          <div className="flex items-center gap-2 sm:gap-3.5 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl p-1 bg-gradient-to-br from-blue-500/15 via-indigo-500/15 to-purple-500/15 border border-indigo-500/25 shadow-sm flex items-center justify-center shrink-0 overflow-hidden backdrop-blur-md">
               <img loading="lazy" decoding="async" src="/logo.webp" alt="1 Click Boost Logo" className="w-[85%] h-[85%] object-contain pointer-events-none drop-shadow-xs" />
             </div>
             <div className="flex flex-col min-w-0">
-              <h1 className="text-sm sm:text-lg font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 truncate drop-shadow-xs">
+              <h1 className="text-[13px] sm:text-lg font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 truncate drop-shadow-xs">
                 Ads Manager Pro
               </h1>
               <span className="text-[9px] font-black uppercase tracking-widest text-indigo-500 dark:text-indigo-400 -mt-0.5 hidden sm:inline-block">
@@ -6147,21 +6161,21 @@ const handleOpenDuplicateModal = () => {
             </div>
 
             {/* ទឹកប្រាក់ជំពាក់សម្រាប់ Mobile App */}
-            <div className="flex lg:hidden items-center gap-1.5 px-2.5 py-1 rounded-xl border backdrop-blur-md bg-white/70 dark:bg-[#161B22]/70 border-slate-200/80 dark:border-slate-800/80 text-slate-800 dark:text-slate-200 shadow-xs shrink-0">
-              <span className="text-xs">💳</span>
+            <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl border backdrop-blur-md bg-white/70 dark:bg-[#161B22]/70 border-slate-200/80 dark:border-slate-800/80 text-slate-800 dark:text-slate-200 shadow-xs shrink-0">
+              <span className="text-[11px] sm:text-xs">💳</span>
               <div className="flex flex-col leading-none">
-                <span className="text-[11px] font-black text-red-500">${billingInfo.balance.toFixed(2)}</span>
+                <span className="text-[10.5px] sm:text-[11px] font-black text-red-500">${billingInfo.balance.toFixed(2)}</span>
                 <span className="text-[8px] text-slate-400">Limit: ${billingInfo.threshold.toFixed(2)}</span>
               </div>
             </div>
           </div>
 
           {/* ផ្នែកបង្ហាញប៊ូតុង Connect Facebook និង Profile ទាំងពីរ (User & Page) នៅត្រង់ Header ទីតាំងទី១ */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {isFbConnected ? (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 {/* 🌟 ផ្នែកបង្ហាញរូប Profile ផ្ទាល់ខ្លួន និង Logo Page + Live Radar Neon Ring */}
-                <div className="px-3.5 py-1.5 backdrop-blur-md bg-emerald-500/10 dark:bg-emerald-950/40 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold rounded-2xl flex items-center gap-2.5 text-xs shadow-xs shrink-0 transition-all duration-300">
+                <div className="px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-md bg-emerald-500/10 dark:bg-emerald-950/40 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold rounded-2xl flex items-center gap-1.5 sm:gap-2.5 text-xs shadow-xs shrink-0 transition-all duration-300">
                   
                   <div className="flex items-center -space-x-3 overflow-hidden py-0.5">
                     {/* ១. រូប Profile ផ្ទាល់ខ្លួនរបស់ User */}
@@ -8236,7 +8250,7 @@ const handleOpenDuplicateModal = () => {
       )}
 
       {/* 🌟 Mobile Bottom Navigation Bar (Floating Puffy & Rounded Style) */}
-      <nav className={`md:hidden fixed bottom-3 left-4 right-4 z-[99999] flex justify-around items-center h-[64px] px-3 rounded-[32px] shadow-[0_10px_30px_rgba(0,0,0,0.15),0_1px_3px_rgba(0,0,0,0.1)] transition-all duration-300 ${
+      <nav className={`md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-4 right-4 z-[49] flex justify-around items-center h-[64px] px-3 rounded-[32px] shadow-[0_10px_30px_rgba(0,0,0,0.15),0_1px_3px_rgba(0,0,0,0.1)] transition-all duration-300 ${
         theme === 'dark' 
           ? 'bg-[#0D1117]/95 border border-slate-700/60 text-slate-200 shadow-[0_10px_30px_rgba(0,0,0,0.4)]' 
           : 'bg-white/95 border border-slate-100 text-slate-700'
@@ -8306,8 +8320,8 @@ const handleOpenDuplicateModal = () => {
                onClick={() => setIsMobileSettingsOpen(!isMobileSettingsOpen)}
                className={`flex flex-col items-center justify-center w-full h-full gap-0.5 transition-all duration-200 cursor-pointer group`}
             >
-               <div className={`px-4 py-1.5 rounded-[20px] flex items-center justify-center transition-all duration-300 ${
-                  (activeTab === "PAYMENTS" || activeTab === "SETTINGS" || activeTab === "SUBSCRIPTIONS") 
+               <div className={`relative px-4 py-1.5 rounded-[20px] flex items-center justify-center transition-all duration-300 ${
+                  (activeTab === "PAYMENTS" || activeTab === "SETTINGS" || activeTab === "SUBSCRIPTIONS" || activeTab === "TELEGRAM") 
                      ? 'btn-futuristic shadow-[0_4px_12px_rgba(79,70,229,0.4)] scale-105' 
                      : 'hover:bg-slate-500/10'
                }`}>
@@ -8315,8 +8329,13 @@ const handleOpenDuplicateModal = () => {
                     <circle cx="12" cy="12" r="3"/>
                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
                   </svg>
+                  {isAdmin && pendingSlipsCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 bg-red-500 text-white rounded-full text-[9px] font-black flex items-center justify-center shadow-sm border border-white dark:border-[#0D1117]">
+                      {pendingSlipsCount > 9 ? '9+' : pendingSlipsCount}
+                    </span>
+                  )}
                </div>
-               <span className={`text-[10px] tracking-tight font-bold ${(activeTab === "PAYMENTS" || activeTab === "SETTINGS" || activeTab === "SUBSCRIPTIONS") ? (theme === 'dark' ? 'text-white' : 'text-indigo-600') : 'opacity-70'}`}>Setting</span>
+               <span className={`text-[10px] tracking-tight font-bold ${(activeTab === "PAYMENTS" || activeTab === "SETTINGS" || activeTab === "SUBSCRIPTIONS" || activeTab === "TELEGRAM") ? (theme === 'dark' ? 'text-white' : 'text-indigo-600') : 'opacity-70'}`}>Setting</span>
             </button>
 
             {/* កូន Menu ធ្លាក់ឡើងលើ (Drop-up) ទំនើបទាន់សម័យ */}
@@ -8324,6 +8343,30 @@ const handleOpenDuplicateModal = () => {
                <>
                   <div className="fixed inset-0 z-40" onClick={() => setIsMobileSettingsOpen(false)}></div>
                   <div className={`absolute bottom-[115%] right-0 w-[250px] border rounded-3xl shadow-2xl z-50 p-3 flex flex-col gap-2 animate-in slide-in-from-bottom-2 fade-in duration-200 ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700' : 'bg-white border-slate-100'}`}>
+                     {clientExpiryDaysLeft !== null && (
+                        <div className={`flex items-center gap-2 px-3 py-2 rounded-xl text-[11.5px] font-bold border ${
+                           clientExpiryDaysLeft < 0
+                              ? 'bg-red-500/10 border-red-500/30 text-red-500'
+                              : clientExpiryDaysLeft <= 3
+                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-600'
+                              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                        }`}>
+                           <span>⏳</span>
+                           <span className="truncate">
+                              {lang === 'kh'
+                                 ? clientExpiryDaysLeft < 0
+                                    ? `ផុតកំណត់ (${Math.abs(clientExpiryDaysLeft)} ថ្ងៃមុន)`
+                                    : clientExpiryDaysLeft === 0
+                                    ? 'ផុតកំណត់ថ្ងៃនេះ!'
+                                    : `សេវាកម្មនៅសល់៖ ${clientExpiryDaysLeft} ថ្ងៃ`
+                                 : clientExpiryDaysLeft < 0
+                                    ? `Expired (${Math.abs(clientExpiryDaysLeft)}d ago)`
+                                    : clientExpiryDaysLeft === 0
+                                    ? 'Expires today!'
+                                    : `${clientExpiryDaysLeft} days left`}
+                           </span>
+                        </div>
+                     )}
                      
                      {/* 🌟 ១. គ្រប់គ្រងអតិថិជន (បង្ហាញតែ Admin) */}
                      {isAdmin && (
@@ -10999,7 +11042,7 @@ const handleOpenDuplicateModal = () => {
 
         return (
           <div
-            className={`fixed z-[10000000] pointer-events-none w-[340px] rounded-xl border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
+            className={`fixed z-[10000000] pointer-events-none w-[calc(100vw-2rem)] max-w-[340px] rounded-xl border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
               theme === 'dark' ? 'bg-[#18191A] border-slate-700 text-white' : 'bg-white border-gray-200 text-[#050505]'
             }`}
             style={{ left: hoveredPostThumb.x, top: hoveredPostThumb.y }}

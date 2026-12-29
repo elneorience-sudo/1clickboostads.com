@@ -128,6 +128,22 @@ export default function CreateBoostTab({ ctx }: CreateBoostTabProps) {
     wifiOnly,
   } = ctx;
 
+  const [isCaptionExpanded, setIsCaptionExpanded] = React.useState(false);
+  const [isCaptionOverflowing, setIsCaptionOverflowing] = React.useState(false);
+  const captionRef = React.useRef<HTMLDivElement | null>(null);
+  const postMessage = selectedPostData?.message || "";
+  const selectedPostKey = selectedPostData?.id || selectedPost || "";
+
+  React.useEffect(() => {
+    setIsCaptionExpanded(false);
+  }, [selectedPostKey, previewMode]);
+
+  React.useEffect(() => {
+    if (isCaptionExpanded || !captionRef.current) return;
+    const el = captionRef.current;
+    setIsCaptionOverflowing(el.scrollHeight > el.clientHeight + 1);
+  }, [postMessage, previewMode, isCaptionExpanded, selectedPostKey]);
+
   return (
               <form onSubmit={handleAutoBoost} className="grid grid-cols-1 xl:grid-cols-12 gap-6 animate-in fade-in duration-200 w-full items-start">
                 
@@ -1558,9 +1574,27 @@ export default function CreateBoostTab({ ctx }: CreateBoostTabProps) {
                                 </div>
                                 <span className={`tracking-widest text-[16px] -mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-[#65676B]'}`}>...</span>
                               </div>
-                              <div className={`px-3.5 pb-2 text-[13px] break-words whitespace-normal line-clamp-3 ${theme === 'dark' ? 'text-slate-300' : 'text-[#050505]'}`}>
-                                {selectedPostData?.message || ""}
-                              </div>
+                              {postMessage && (
+                                <div className={`px-3.5 pb-2.5 text-[13px] leading-[1.45] ${theme === 'dark' ? 'text-slate-300' : 'text-[#050505]'}`}>
+                                  <div
+                                    ref={captionRef}
+                                    className={`break-words whitespace-pre-line ${isCaptionExpanded ? '' : 'line-clamp-3'}`}
+                                  >
+                                    {postMessage}
+                                  </div>
+                                  {(isCaptionOverflowing || isCaptionExpanded) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setIsCaptionExpanded((prev) => !prev)}
+                                      className={`mt-0.5 text-[12.5px] font-semibold hover:underline cursor-pointer ${theme === 'dark' ? 'text-slate-400 hover:text-slate-200' : 'text-[#65676B] hover:text-[#050505]'}`}
+                                    >
+                                      {isCaptionExpanded
+                                        ? (lang === 'kh' ? 'បង្រួម' : 'See less')
+                                        : (lang === 'kh' ? 'មើលបន្ថែម' : 'See more')}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                               
                               {selectedPostData?.attachments?.data?.[0]?.subattachments?.data ? (
                                 <div className={`grid grid-cols-2 gap-0.5 w-full max-h-[280px] overflow-hidden relative ${theme === 'dark' ? 'bg-slate-800' : 'bg-gray-200'}`}>

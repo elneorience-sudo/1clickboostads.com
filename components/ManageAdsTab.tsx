@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 
 const PAGE_SIZE = 30;
 
@@ -95,7 +96,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
   } = ctx;
 
   return (
-              <div className={`rounded-3xl border shadow-xl overflow-hidden backdrop-blur-xl animate-in fade-in duration-300 h-full flex flex-col min-h-[750px] mb-8 font-sans transition-all ${theme === 'dark' ? 'bg-[#0D1117]/85 border-slate-800/80 text-slate-100' : 'bg-white/95 border-slate-200/80 text-slate-900'}`}>
+              <div className={`rounded-3xl border shadow-xl overflow-x-clip backdrop-blur-xl animate-in fade-in duration-300 h-full flex flex-col min-h-[750px] mb-8 font-sans transition-all ${theme === 'dark' ? 'bg-[#0D1117]/85 border-slate-800/80 text-slate-100' : 'bg-white/95 border-slate-200/80 text-slate-900'}`}>
                 {/* ========================================================= */}
                 {/* 🌟 ផ្នែកប្រអប់សង្ខេបស្ថិតិទាំង ៤ (Bento-Grid & Neon Metrics) */}
                 {/* ========================================================= */}
@@ -316,7 +317,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                 />
 
                 {/* របារឧបករណ៍ខាងលើ (Toolbar) */}
-                <div className={`flex flex-col gap-3 p-3 border-b sticky top-[64px] z-10 transition-colors backdrop-blur-md ${theme === 'dark' ? 'bg-[#0D1117]/85 border-slate-800 text-white' : 'bg-white/85 border-slate-200 text-slate-800'}`}>
+                <div className={`flex flex-col gap-3 p-3 border-b relative z-10 transition-colors backdrop-blur-md ${theme === 'dark' ? 'bg-[#0D1117]/85 border-slate-800 text-white' : 'bg-white/85 border-slate-200 text-slate-800'}`}>
                   
                   {/* ជួរទី១៖ ប៊ូតុងបញ្ជាសកម្មភាព (Create, Duplicate, Edit, Delete) */}
                   <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 w-full">
@@ -379,7 +380,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                     <button 
                       type="button"
                       onClick={() => setIsSmartRulesModalOpen(true)}
-                      className="btn-futuristic-glass sm:ml-auto col-span-2 sm:col-span-1 py-2.5 px-4 rounded-xl text-[13px] flex items-center justify-center gap-2 cursor-pointer shadow-md border border-indigo-500/40 text-indigo-300 hover:text-white"
+                      className="btn-futuristic-glass sm:ml-auto col-span-2 sm:col-span-1 py-2.5 px-4 rounded-xl text-[13px] flex items-center justify-center gap-2 cursor-pointer shadow-md border border-indigo-500/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-white/10 hover:text-indigo-900 dark:hover:text-white"
                       title="Smart Ad Rules (ច្បាប់បិទ Ad ស្វ័យប្រវត្តិការពារកុំឱ្យខាតលុយ)"
                     >
                       <span className="radar-pulse-ring w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10B981]"></span>
@@ -390,9 +391,8 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                     </button>
                   </div>
                   
-                  {/* ជួរទី២៖ "Updated just now", "Discard drafts" និង "Review & publish" ដាក់មួយជួរ 
-                      ព្រមទាំងដាក់ hidden sm:flex ដើម្បីលាក់វាចោលនៅលើ Mobile App និងបង្ហាញតែលើ Web */}
-                  <div className="hidden sm:flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-700 w-full flex-wrap">
+                  {/* ជួរទី២៖ "Updated just now", "Refresh", "Discard drafts" និង "Review & publish" */}
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-700 w-full flex-wrap">
                     <div className="flex items-center gap-2">
                       <span className={`flex items-center gap-1.5 text-[12px] ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
                         <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Updated just now
@@ -411,7 +411,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                     </div>
                     
                     {/* អា ៣ ហ្នឹងតម្រៀបជាជួរតែមួយ (រត់លើ Desktop ប៉ុណ្ណោះ លាក់លើ Mobile) */}
-                    <div className="flex items-center gap-2">
+                    <div className="hidden sm:flex items-center gap-2">
                       <span className={`text-[12px] font-medium hidden md:inline ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>Updated just now</span>
                       <button className={`font-semibold py-2 px-3.5 rounded-xl border text-xs transition-all cursor-pointer hover:-translate-y-0.5 active:translate-y-0 ${theme === 'dark' ? 'bg-[#1C2128] hover:bg-[#4E4F50] text-slate-200 border-slate-600' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'}`}>Discard drafts</button>
                       <button className="btn-futuristic btn-shimmer py-2 px-4 rounded-xl text-xs cursor-pointer shadow-md">
@@ -428,7 +428,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                 {/* ========================================================= */}
 
                 {/* 1. សម្រាប់ WEBSITE (បង្ហាញចំនួន Selected ត្រឹមត្រូវតាមចំនួនจริง និងមានប៊ូតុង AI Audit ក្នុង Tab Ads) */}
-                <div className={`sticky top-[118px] md:top-[74px] z-30 px-3 pt-2 border-b hidden md:flex flex-col sm:flex-row justify-between items-start sm:items-end text-[13px] select-none gap-2 transition-colors shadow-sm ${
+                <div className={`sticky top-[122px] md:top-[69px] z-30 px-3 pt-2 border-b hidden md:flex flex-col sm:flex-row justify-between items-start sm:items-end text-[13px] select-none gap-2 transition-colors shadow-sm ${
                   theme === 'dark' ? 'bg-[#0B0F17] border-slate-700 text-slate-300' : 'bg-[#F5F6F8] border-slate-200 text-slate-700'
                 }`}>
                   
@@ -527,7 +527,7 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
 
 
                 {/* 2. សម្រាប់ MOBILE APP (ទម្រង់ Grid ៣ ស្មើគ្នា ដាច់ដោយឡែកពី Website) */}
-                <div className={`sticky top-[118px] md:top-[74px] z-30 px-3 pt-2 border-b grid md:hidden grid-cols-3 gap-2 text-[13px] select-none transition-colors shadow-sm ${
+                <div className={`sticky top-[122px] md:top-[69px] z-30 px-3 pt-2 border-b grid md:hidden grid-cols-3 gap-2 text-[13px] select-none transition-colors shadow-sm ${
                   theme === 'dark' ? 'bg-[#0B0F17] border-slate-700 text-slate-300' : 'bg-[#F5F6F8] border-slate-200 text-slate-700'
                 }`}>
                   
@@ -537,9 +537,9 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                       ? (theme === 'dark' ? 'bg-[#0D1117] border-slate-700 border-b-[#0D1117] font-bold text-white -mb-[1px] shadow-sm' : 'bg-white border-slate-300 border-b-white font-bold text-slate-900 -mb-[1px] shadow-sm') 
                       : (theme === 'dark' ? 'border-transparent hover:bg-[#1C2128]' : 'border-transparent hover:bg-slate-200/60')
                   }`}>
-                    <button onClick={() => { setActiveManageTab('CAMPAIGNS'); localStorage.setItem('activeManageTab', 'CAMPAIGNS'); }} className="flex items-center justify-center gap-1 cursor-pointer truncate w-full text-[12px]">
+                    <button onClick={() => { setActiveManageTab('CAMPAIGNS'); localStorage.setItem('activeManageTab', 'CAMPAIGNS'); }} className="flex items-center justify-center gap-1 cursor-pointer truncate w-full text-[11.5px]">
                       <span className="text-blue-500 font-bold shrink-0">📁</span> 
-                      <span className="truncate">Campaigns</span>
+                      <span className="truncate">Campaigns{campaignsList.length > 0 ? ` (${campaignsList.length})` : ''}</span>
                     </button>
                   </div>
 
@@ -549,9 +549,9 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                       ? (theme === 'dark' ? 'bg-[#0D1117] border-slate-700 border-b-[#0D1117] font-bold text-white -mb-[1px] shadow-sm' : 'bg-white border-slate-300 border-b-white font-bold text-slate-900 -mb-[1px] shadow-sm') 
                       : (theme === 'dark' ? 'border-transparent hover:bg-[#1C2128]' : 'border-transparent hover:bg-slate-200/60')
                   }`}>
-                    <button onClick={() => { setActiveManageTab('ADSETS'); localStorage.setItem('activeManageTab', 'ADSETS'); }} className="flex items-center justify-center gap-1 cursor-pointer truncate w-full text-[12px]">
+                    <button onClick={() => { setActiveManageTab('ADSETS'); localStorage.setItem('activeManageTab', 'ADSETS'); }} className="flex items-center justify-center gap-1 cursor-pointer truncate w-full text-[11.5px]">
                       <span className="text-indigo-500 font-bold shrink-0">⊞</span> 
-                      <span className="truncate">Ad sets</span>
+                      <span className="truncate">Ad sets{adsetsList.length > 0 ? ` (${adsetsList.length})` : ''}</span>
                     </button>
                   </div>
 
@@ -561,9 +561,9 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                       ? (theme === 'dark' ? 'bg-[#0D1117] border-slate-700 border-b-[#0D1117] font-bold text-white -mb-[1px] shadow-sm' : 'bg-white border-slate-300 border-b-white font-bold text-slate-900 -mb-[1px] shadow-sm') 
                       : (theme === 'dark' ? 'border-transparent hover:bg-[#1C2128]' : 'border-transparent hover:bg-slate-200/60')
                   }`}>
-                    <button onClick={() => { setActiveManageTab('ADS'); localStorage.setItem('activeManageTab', 'ADS'); }} className="flex items-center justify-center gap-1 cursor-pointer truncate w-full text-[12px]">
+                    <button onClick={() => { setActiveManageTab('ADS'); localStorage.setItem('activeManageTab', 'ADS'); }} className="flex items-center justify-center gap-1 cursor-pointer truncate w-full text-[11.5px]">
                       <span className="text-purple-600 font-bold shrink-0">✨</span> 
-                      <span className="truncate">Ads <span className="text-purple-600 font-extrabold text-[11px]">AI</span></span>
+                      <span className="truncate">Ads <span className="text-purple-600 font-extrabold text-[10.5px]">AI</span>{adsList.length > 0 ? ` (${adsList.length})` : ''}</span>
                     </button>
                   </div>
 
@@ -1743,158 +1743,177 @@ export default function ManageAdsTab({ ctx }: ManageAdsTabProps) {
                                             </div>
                                           </div>
 
-                                          {/* 🚀 Mobile Backdrop Overlay (បង្ហាញពណ៌ខ្មៅព្រិលៗពីក្រោយពេលចុចលើទូរសព្ទ) */}
-                                          {activePreviewAdId === ad.id && (
-                                            <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[99999] lg:hidden" onClick={(e) => { e.stopPropagation(); setActivePreviewAdId(null); }}></div>
-                                          )}
-
-                                          {/* 🚀 ផ្ទាំង Popover សម្រាប់ Desktop (Hover) និង Mobile (Click) */}
-                                          <div 
-                                            className={`flex-col w-[340px] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] border overflow-hidden z-[999999] bg-white dark:bg-[#0D1117] border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white animate-in fade-in zoom-in-95 duration-200 
-                                            ${activePreviewAdId === ad.id 
-                                              ? 'flex fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 lg:hidden' 
-                                              : 'hidden lg:group-hover/preview:flex fixed top-1/2 right-[5%] transform -translate-y-1/2 pointer-events-none'
-                                            }`}
-                                            onClick={(e) => e.stopPropagation()}
-                                          >
-                                            
-                                            {/* ប៊ូតុងបិទ សម្រាប់ Mobile */}
-                                            {activePreviewAdId === ad.id && (
-                                              <button onClick={() => setActivePreviewAdId(null)} className="absolute top-2 right-2 w-8 h-8 bg-black/50 hover:bg-red-500 text-white rounded-full flex items-center justify-center font-bold z-[100] lg:hidden transition-colors shadow">
-                                                ✕
-                                              </button>
-                                            )}
-                                            
-                                            <div className="p-3.5 flex justify-between items-start bg-white dark:bg-[#0D1117]">
-                                              <div className="flex items-center gap-2.5">
-                                                {selectedPageData?.picture?.data?.url ? (
-                                                  <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-9 h-9 rounded-full object-cover border border-slate-100 dark:border-slate-600" />
-                                                ) : (
-                                                  <div className="w-9 h-9 bg-gray-400 rounded-full flex items-center justify-center text-white font-bold">W</div>
-                                                )}
-                                                <div>
-                                                  <div className="font-bold text-[13px] leading-tight text-[#050505] dark:text-white">{selectedPageData?.name || "Page Name"}</div>
-                                                  <div className="text-[11px] flex items-center gap-1 text-[#65676B] dark:text-slate-400">Sponsored <span className="text-[5px]">●</span> 🌎</div>
+                                          {/* 🚀 ផ្ទាំង Popover សម្រាប់ Desktop (Hover) និង Mobile (Click Portal) */}
+                                          {(() => {
+                                            const adPreviewContent = (
+                                              <>
+                                                <div className="p-3.5 flex justify-between items-start bg-white dark:bg-[#0D1117]">
+                                                  <div className="flex items-center gap-2.5">
+                                                    {selectedPageData?.picture?.data?.url ? (
+                                                      <img loading="lazy" decoding="async" src={selectedPageData.picture.data.url} className="w-9 h-9 rounded-full object-cover border border-slate-100 dark:border-slate-600" />
+                                                    ) : (
+                                                      <div className="w-9 h-9 bg-gray-400 rounded-full flex items-center justify-center text-white font-bold">W</div>
+                                                    )}
+                                                    <div>
+                                                      <div className="font-bold text-[13px] leading-tight text-[#050505] dark:text-white">{selectedPageData?.name || "Page Name"}</div>
+                                                      <div className="text-[11px] flex items-center gap-1 text-[#65676B] dark:text-slate-400">Sponsored <span className="text-[5px]">●</span> 🌎</div>
+                                                    </div>
+                                                  </div>
+                                                  <span className="tracking-widest text-[16px] -mt-2 text-[#65676B] dark:text-slate-400">...</span>
                                                 </div>
-                                              </div>
-                                              <span className="tracking-widest text-[16px] -mt-2 text-[#65676B] dark:text-slate-400">...</span>
-                                            </div>
 
-                                            <div className="px-3.5 pb-2 text-[13px] break-words whitespace-normal line-clamp-4 text-[#050505] dark:text-slate-300 bg-white dark:bg-[#0D1117]">
-                                              {(() => {
-                                                const storyId = ad.creative?.effective_object_story_id || ad.creative?.object_story_id;
-                                                const matchedPost = (storyId && typeof posts !== 'undefined') ? posts.find((p: any) => p.id === storyId || (p.id && p.id.endsWith(storyId.split('_').pop() || ''))) : null;
-                                                return ad.enriched_post?.message || matchedPost?.message || ad.creative?.body || ad.creative?.object_story_spec?.text || ad.creative?.name || "គ្មានអត្ថបទបង្ហាញ";
-                                              })()}
-                                            </div>
-
-                                            {/* 3. 🌟 បូមយករូបភាព និងតម្រៀប Auto Grid */}
-                                            <div className="w-full bg-slate-100 dark:bg-slate-800 relative overflow-hidden flex flex-col justify-center border-t border-b dark:border-slate-700">
-                                              {(() => {
-                                                let adImages: string[] = [];
-                                                
-                                                const childAtts = ad.creative?.object_story_spec?.link_data?.child_attachments || ad.creative?.object_story_spec?.template_data?.link?.child_attachments;
-                                                if (childAtts && childAtts.length > 0) {
-                                                    adImages = childAtts.map((att: any) => att.image_url || att.picture || att.image_crops?.['100x100']?.[0]?.[0]);
-                                                } 
-                                                else if (ad.creative?.asset_feed_spec?.images) {
-                                                    adImages = ad.creative.asset_feed_spec.images.map((img: any) => img.url);
-                                                }
-
-                                                adImages = adImages.filter(Boolean);
-
-                                                if (adImages.length <= 1) {
+                                                <div className="px-3.5 pb-2 text-[13px] break-words whitespace-normal line-clamp-4 text-[#050505] dark:text-slate-300 bg-white dark:bg-[#0D1117]">
+                                                  {(() => {
                                                     const storyId = ad.creative?.effective_object_story_id || ad.creative?.object_story_id;
-                                                    let matchedPost = null;
-                                                    if (storyId && typeof posts !== 'undefined' && posts.length > 0) {
-                                                        matchedPost = posts.find((p: any) => p.id === storyId || (p.id && p.id.endsWith(storyId.split('_').pop() || '')));
-                                                    }
-                                                    const sourcePost = ad.enriched_post || matchedPost;
+                                                    const matchedPost = (storyId && typeof posts !== 'undefined') ? posts.find((p: any) => p.id === storyId || (p.id && p.id.endsWith(storyId.split('_').pop() || ''))) : null;
+                                                    return ad.enriched_post?.message || matchedPost?.message || ad.creative?.body || ad.creative?.object_story_spec?.text || ad.creative?.name || "គ្មានអត្ថបទបង្ហាញ";
+                                                  })()}
+                                                </div>
 
-                                                    let postImages: string[] = [];
-                                                    if (sourcePost?.attachments?.data) {
-                                                        for (const att of sourcePost.attachments.data) {
-                                                            if (att.subattachments?.data) {
-                                                                postImages.push(...att.subattachments.data.map((sub: any) => sub.media?.image?.src));
-                                                            } else if (att.media?.image?.src) {
-                                                                postImages.push(att.media.image.src);
+                                                {/* 3. 🌟 បូមយករូបភាព និងតម្រៀប Auto Grid */}
+                                                <div className="w-full bg-slate-100 dark:bg-slate-800 relative overflow-hidden flex flex-col justify-center border-t border-b dark:border-slate-700">
+                                                  {(() => {
+                                                    let adImages: string[] = [];
+                                                    
+                                                    const childAtts = ad.creative?.object_story_spec?.link_data?.child_attachments || ad.creative?.object_story_spec?.template_data?.link?.child_attachments;
+                                                    if (childAtts && childAtts.length > 0) {
+                                                        adImages = childAtts.map((att: any) => att.image_url || att.picture || att.image_crops?.['100x100']?.[0]?.[0]);
+                                                    } 
+                                                    else if (ad.creative?.asset_feed_spec?.images) {
+                                                        adImages = ad.creative.asset_feed_spec.images.map((img: any) => img.url);
+                                                    }
+
+                                                    adImages = adImages.filter(Boolean);
+
+                                                    if (adImages.length <= 1) {
+                                                        const storyId = ad.creative?.effective_object_story_id || ad.creative?.object_story_id;
+                                                        let matchedPost = null;
+                                                        if (storyId && typeof posts !== 'undefined' && posts.length > 0) {
+                                                            matchedPost = posts.find((p: any) => p.id === storyId || (p.id && p.id.endsWith(storyId.split('_').pop() || '')));
+                                                        }
+                                                        const sourcePost = ad.enriched_post || matchedPost;
+
+                                                        let postImages: string[] = [];
+                                                        if (sourcePost?.attachments?.data) {
+                                                            for (const att of sourcePost.attachments.data) {
+                                                                if (att.subattachments?.data) {
+                                                                    postImages.push(...att.subattachments.data.map((sub: any) => sub.media?.image?.src));
+                                                                } else if (att.media?.image?.src) {
+                                                                    postImages.push(att.media.image.src);
+                                                                }
                                                             }
                                                         }
+                                                        postImages = postImages.filter(Boolean);
+                                                        
+                                                        if (postImages.length > adImages.length) {
+                                                            adImages = postImages;
+                                                        } else if (adImages.length === 0 && sourcePost?.full_picture) {
+                                                            adImages = [sourcePost.full_picture];
+                                                        }
                                                     }
-                                                    postImages = postImages.filter(Boolean);
+
+                                                    if (adImages.length === 0) {
+                                                        if (ad.creative?.image_url) adImages.push(ad.creative.image_url);
+                                                        else if (ad.creative?.object_story_spec?.photo_data?.url) adImages.push(ad.creative.object_story_spec.photo_data.url);
+                                                        else if (ad.creative?.object_story_spec?.link_data?.picture) adImages.push(ad.creative.object_story_spec.link_data.picture);
+                                                        else if (ad.creative?.thumbnail_url) adImages.push(ad.creative.thumbnail_url);
+                                                    }
+
+                                                    if (adImages.length === 0) {
+                                                        return <div className="w-full h-[200px] flex items-center justify-center text-xs text-slate-400">គ្មានរូបភាពបង្ហាញ</div>;
+                                                    }
+
+                                                    if (adImages.length === 1) return <img loading="lazy" decoding="async" src={adImages[0]} className="w-full object-cover max-h-[300px]" alt="Ad Preview" />;
                                                     
-                                                    if (postImages.length > adImages.length) {
-                                                        adImages = postImages;
-                                                    } else if (adImages.length === 0 && sourcePost?.full_picture) {
-                                                        adImages = [sourcePost.full_picture];
-                                                    }
-                                                }
+                                                    if (adImages.length === 2) return (
+                                                        <div className="grid grid-cols-2 gap-0.5 w-full h-[300px]">
+                                                          <img loading="lazy" decoding="async" src={adImages[0]} className="w-full h-full object-cover" alt="Img 1"/>
+                                                          <img loading="lazy" decoding="async" src={adImages[1]} className="w-full h-full object-cover" alt="Img 2"/>
+                                                        </div>
+                                                    );
 
-                                                if (adImages.length === 0) {
-                                                    if (ad.creative?.image_url) adImages.push(ad.creative.image_url);
-                                                    else if (ad.creative?.object_story_spec?.photo_data?.url) adImages.push(ad.creative.object_story_spec.photo_data.url);
-                                                    else if (ad.creative?.object_story_spec?.link_data?.picture) adImages.push(ad.creative.object_story_spec.link_data.picture);
-                                                    else if (ad.creative?.thumbnail_url) adImages.push(ad.creative.thumbnail_url);
-                                                }
-
-                                                if (adImages.length === 0) {
-                                                    return <div className="w-full h-[200px] flex items-center justify-center text-xs text-slate-400">គ្មានរូបភាពបង្ហាញ</div>;
-                                                }
-
-                                                if (adImages.length === 1) return <img loading="lazy" decoding="async" src={adImages[0]} className="w-full object-cover max-h-[300px]" alt="Ad Preview" />;
-                                                
-                                                if (adImages.length === 2) return (
-                                                    <div className="grid grid-cols-2 gap-0.5 w-full h-[300px]">
-                                                      <img loading="lazy" decoding="async" src={adImages[0]} className="w-full h-full object-cover" alt="Img 1"/>
-                                                      <img loading="lazy" decoding="async" src={adImages[1]} className="w-full h-full object-cover" alt="Img 2"/>
-                                                    </div>
-                                                );
-
-                                                if (adImages.length === 3) return (
-                                                    <div className="flex flex-col gap-0.5 w-full h-[300px]">
-                                                      <img loading="lazy" decoding="async" src={adImages[0]} className="w-full h-[150px] object-cover" alt="Img 1" />
-                                                      <div className="grid grid-cols-2 gap-0.5 h-[148px]">
-                                                        <img loading="lazy" decoding="async" src={adImages[1]} className="w-full h-full object-cover" alt="Img 2" />
-                                                        <img loading="lazy" decoding="async" src={adImages[2]} className="w-full h-full object-cover" alt="Img 3" />
-                                                      </div>
-                                                    </div>
-                                                );
-
-                                                if (adImages.length >= 4) return (
-                                                    <div className="grid grid-cols-2 gap-0.5 w-full h-[300px]">
-                                                      <img loading="lazy" decoding="async" src={adImages[0]} className="w-full h-[149px] object-cover" alt="Img 1" />
-                                                      <img loading="lazy" decoding="async" src={adImages[1]} className="w-full h-[149px] object-cover" alt="Img 2" />
-                                                      <img loading="lazy" decoding="async" src={adImages[2]} className="w-full h-[149px] object-cover" alt="Img 3" />
-                                                      <div className="relative w-full h-[149px]">
-                                                        <img loading="lazy" decoding="async" src={adImages[3]} className={`w-full h-full object-cover ${adImages.length > 4 ? 'brightness-[0.55]' : ''}`} alt="Img 4" />
-                                                        {adImages.length > 4 && (
-                                                          <div className="absolute inset-0 flex items-center justify-center text-white font-bold text-3xl drop-shadow-lg">
-                                                            +{adImages.length - 3}
+                                                    if (adImages.length === 3) return (
+                                                        <div className="flex flex-col gap-0.5 w-full h-[300px]">
+                                                          <img loading="lazy" decoding="async" src={adImages[0]} className="w-full h-[150px] object-cover" alt="Img 1" />
+                                                          <div className="grid grid-cols-2 gap-0.5 h-[148px]">
+                                                            <img loading="lazy" decoding="async" src={adImages[1]} className="w-full h-full object-cover" alt="Img 2" />
+                                                            <img loading="lazy" decoding="async" src={adImages[2]} className="w-full h-full object-cover" alt="Img 3" />
                                                           </div>
-                                                        )}
-                                                      </div>
+                                                        </div>
+                                                    );
+
+                                                    if (adImages.length >= 4) return (
+                                                        <div className="grid grid-cols-2 gap-0.5 w-full h-[300px]">
+                                                          <img loading="lazy" decoding="async" src={adImages[0]} className="w-full h-[149px] object-cover" alt="Img 1" />
+                                                          <img loading="lazy" decoding="async" src={adImages[1]} className="w-full h-[149px] object-cover" alt="Img 2" />
+                                                          <img loading="lazy" decoding="async" src={adImages[2]} className="w-full h-[149px] object-cover" alt="Img 3" />
+                                                          <div className="relative w-full h-[149px]">
+                                                            <img loading="lazy" decoding="async" src={adImages[3]} className={`w-full h-full object-cover ${adImages.length > 4 ? 'brightness-[0.55]' : ''}`} alt="Img 4" />
+                                                            {adImages.length > 4 && (
+                                                              <div className="absolute inset-0 flex items-center justify-center text-white font-bold text-3xl drop-shadow-lg">
+                                                                +{adImages.length - 3}
+                                                              </div>
+                                                            )}
+                                                          </div>
+                                                        </div>
+                                                    );
+                                                  })()}
+                                                </div>
+
+                                                <div className="px-3.5 py-2.5 flex justify-between items-center bg-[#F0F2F5] dark:bg-[#1C2128]">
+                                                  <div className="flex flex-col">
+                                                    <span className="text-[10px] uppercase font-bold text-[#65676B] dark:text-slate-400">CHAT IN MESSENGER</span>
+                                                    <span className="font-bold text-[14px] text-[#050505] dark:text-white">Send message</span>
+                                                  </div>
+                                                  <button type="button" className="px-4 py-1.5 rounded-xl text-[13px] font-bold bg-[#E4E6EB] text-[#050505] dark:bg-[#4E4F50] dark:text-white shadow-sm">Send</button>
+                                                </div>
+
+                                                <div className="px-3.5 py-2.5 flex justify-between text-[12px] border-t bg-white border-gray-200 text-[#65676B] dark:bg-[#0D1117] dark:border-slate-700 dark:text-slate-400">
+                                                  <div className="flex gap-4 font-semibold">
+                                                    <span>👍 Like</span>
+                                                    <span>💬 Comment</span>
+                                                    <span>⤴️ Share</span>
+                                                  </div>
+                                                </div>
+                                              </>
+                                            );
+
+                                            return (
+                                              <>
+                                                {/* Mobile Portal Modal (Escapes td stacking context & overflow-x-auto) */}
+                                                {activePreviewAdId === ad.id && typeof document !== 'undefined' && createPortal(
+                                                  <div
+                                                    className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[100000] lg:hidden flex items-center justify-center p-4"
+                                                    onClick={(e) => { e.stopPropagation(); setActivePreviewAdId(null); }}
+                                                  >
+                                                    <div
+                                                      className="relative flex flex-col w-[calc(100vw-2rem)] max-w-[340px] max-h-[85dvh] overflow-y-auto rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] border bg-white dark:bg-[#0D1117] border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white animate-in fade-in zoom-in-95 duration-200"
+                                                      onClick={(e) => e.stopPropagation()}
+                                                    >
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => setActivePreviewAdId(null)}
+                                                        className="absolute top-2 right-2 w-8 h-8 bg-black/50 hover:bg-red-500 text-white rounded-full flex items-center justify-center font-bold z-10 transition-colors shadow cursor-pointer"
+                                                        aria-label="Close preview"
+                                                      >
+                                                        ✕
+                                                      </button>
+                                                      {adPreviewContent}
                                                     </div>
-                                                );
-                                              })()}
-                                            </div>
+                                                  </div>,
+                                                  document.body
+                                                )}
 
-                                            <div className="px-3.5 py-2.5 flex justify-between items-center bg-[#F0F2F5] dark:bg-[#1C2128]">
-                                              <div className="flex flex-col">
-                                                <span className="text-[10px] uppercase font-bold text-[#65676B] dark:text-slate-400">CHAT IN MESSENGER</span>
-                                                <span className="font-bold text-[14px] text-[#050505] dark:text-white">Send message</span>
-                                              </div>
-                                              <button type="button" className="px-4 py-1.5 rounded-xl text-[13px] font-bold bg-[#E4E6EB] text-[#050505] dark:bg-[#4E4F50] dark:text-white shadow-sm">Send</button>
-                                            </div>
-
-                                            <div className="px-3.5 py-2.5 flex justify-between text-[12px] border-t bg-white border-gray-200 text-[#65676B] dark:bg-[#0D1117] dark:border-slate-700 dark:text-slate-400">
-                                              <div className="flex gap-4 font-semibold">
-                                                <span>👍 Like</span>
-                                                <span>💬 Comment</span>
-                                                <span>⤴️ Share</span>
-                                              </div>
-                                            </div>
-
-                                          </div>
+                                                {/* Desktop Hover Popover */}
+                                                <div
+                                                  className="hidden lg:group-hover/preview:flex flex-col w-[340px] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] border overflow-hidden z-[999999] bg-white dark:bg-[#0D1117] border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white animate-in fade-in zoom-in-95 duration-200 fixed top-1/2 right-[5%] transform -translate-y-1/2 pointer-events-none"
+                                                  onClick={(e) => e.stopPropagation()}
+                                                >
+                                                  {adPreviewContent}
+                                                </div>
+                                              </>
+                                            );
+                                          })()}
                                         </div>
 
                                         <button 

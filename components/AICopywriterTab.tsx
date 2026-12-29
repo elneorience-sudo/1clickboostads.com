@@ -1,6 +1,40 @@
 "use client";
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+
+interface SpeechRecognitionResultLike {
+  readonly isFinal: boolean;
+  readonly [index: number]: { readonly transcript: string };
+}
+
+interface SpeechRecognitionEventLike {
+  readonly resultIndex: number;
+  readonly results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  readonly error: string;
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onstart: (() => void) | null;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+type WindowWithSpeechRecognition = Window & {
+  SpeechRecognition?: SpeechRecognitionConstructor;
+  webkitSpeechRecognition?: SpeechRecognitionConstructor;
+};
 
 export interface KhmerEcommerceTemplate {
   id: string;
@@ -122,6 +156,146 @@ export default function AICopywriterTab({
   lang = 'kh',
 }: AICopywriterTabProps) {
 
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const aiInputRef = useRef(aiInput);
+
+  useEffect(() => {
+    aiInputRef.current = aiInput;
+  }, [aiInput]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        // Ignore cleanup errors
+      }
+      recognitionRef.current = null;
+    };
+  }, []);
+
+  const handleToggleVoiceInput = () => {
+    if (typeof window === 'undefined') return;
+
+    if (isListening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        setIsListening(false);
+      }
+      return;
+    }
+
+    const speechWindow = window as WindowWithSpeechRecognition;
+    const SpeechRecognitionAPI =
+      speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+
+    if (!SpeechRecognitionAPI) {
+      showToast(
+        lang === 'kh'
+          ? '⚠️ Browser នេះមិនទាន់គាំទ្រការនិយាយបម្លែងជាអក្សរទេ (សូមប្រើ Chrome ឬ Safari)!'
+          : '⚠️ Voice input is not supported in this browser (try Chrome or Safari).',
+        'error'
+      );
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognitionAPI();
+      recognition.lang = lang === 'kh' ? 'km-KH' : 'en-US';
+      recognition.interimResults = false;
+      recognition.continuous = false;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        showToast(
+          lang === 'kh'
+            ? '🎤 កំពុងស្ដាប់... សូមនិយាយឥឡូវនេះ!'
+            : '🎤 Listening... please speak now!',
+          'info'
+        );
+      };
+
+      recognition.onresult = (event: SpeechRecognitionEventLike) => {
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const result = event.results[i];
+          if (result?.isFinal && result[0]?.transcript) {
+            finalTranscript += result[0].transcript;
+          }
+        }
+        const cleaned = finalTranscript.trim();
+        if (cleaned) {
+          const current = aiInputRef.current.trim();
+          setAiInput(current ? `${current} ${cleaned}` : cleaned);
+        }
+      };
+
+      recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
+        setIsListening(false);
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          showToast(
+            lang === 'kh'
+              ? '⚠️ សូមអនុញ្ញាតសិទ្ធិ Microphone ក្នុង Browser ជាមុនសិន!'
+              : '⚠️ Please allow Microphone permission in your browser.',
+            'error'
+          );
+        } else if (event.error === 'no-speech') {
+          showToast(
+            lang === 'kh'
+              ? 'ℹ️ មិនឮសំឡេងទេ សូមសាកល្បងម្ដងទៀត!'
+              : 'ℹ️ No speech detected. Please try again.',
+            'info'
+          );
+        } else if (event.error !== 'aborted') {
+          showToast(
+            lang === 'kh'
+              ? `⚠️ មិនអាចទទួលសំឡេងបានទេ (${event.error})`
+              : `⚠️ Voice input error (${event.error})`,
+            'error'
+          );
+        }
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      recognitionRef.current = null;
+      showToast(
+        lang === 'kh'
+          ? '⚠️ មិនអាចបើក Microphone បានទេ សូមសាកល្បងម្ដងទៀត!'
+          : '⚠️ Could not start microphone. Please try again.',
+        'error'
+      );
+    }
+  };
+
+  const renderMicButton = () => (
+    <button
+      type="button"
+      onClick={handleToggleVoiceInput}
+      aria-label={isListening ? (lang === 'kh' ? 'បញ្ឈប់ការស្ដាប់' : 'Stop listening') : (lang === 'kh' ? 'និយាយបម្លែងជាអក្សរ' : 'Voice input')}
+      aria-pressed={isListening}
+      title={isListening ? (lang === 'kh' ? 'ចុចដើម្បីបញ្ឈប់' : 'Tap to stop') : (lang === 'kh' ? 'និយាយដើម្បីបម្លែងជាអក្សរ' : 'Speak to type')}
+      className={`p-3 rounded-full transition-all cursor-pointer relative ${
+        isListening
+          ? 'bg-rose-600 text-white shadow-[0_0_16px_rgba(225,29,72,0.55)] animate-pulse'
+          : theme === 'dark'
+          ? 'hover:bg-white/10 text-slate-400 hover:text-white'
+          : 'hover:bg-black/5 text-slate-500 hover:text-slate-900'
+      }`}
+    >
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2a3 3 0 00-3 3v7a3 3 0 006 0V5a3 3 0 00-3-3z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+    </button>
+  );
+
   const handleSelectTemplate = (prompt: string, autoRun = false) => {
     setAiInput(prompt);
     if (autoRun) {
@@ -132,7 +306,7 @@ export default function AICopywriterTab({
   };
 
   return (
-    <div className={`flex flex-col w-full h-[calc(100vh-90px)] max-w-5xl mx-auto animate-in fade-in duration-300 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>
+    <div className={`flex flex-col w-full h-[calc(100dvh-235px-env(safe-area-inset-bottom))] md:h-[calc(100dvh-105px)] min-h-[420px] max-w-5xl mx-auto animate-in fade-in duration-300 ${theme === 'dark' ? 'text-slate-200' : 'text-slate-800'}`}>
       
       {aiResults.length === 0 && !aiLoading ? (
         /* 🌟 ១. ទំព័រចាប់ផ្តើម (Initial State with Bento Quick Templates) */
@@ -244,8 +418,9 @@ export default function AICopywriterTab({
             </div>
 
             <div className="p-2 mb-0.5">
-              {aiInput.trim() || aiMedia ? (
+              {(aiInput.trim() || aiMedia) && !isListening ? (
                 <button 
+                  type="button"
                   onClick={() => generateAiCopy()} 
                   className="btn-shimmer p-2.5 rounded-full bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 text-white shadow-md cursor-pointer hover:scale-105 active:scale-95 transition-all"
                   title="Generate"
@@ -253,9 +428,7 @@ export default function AICopywriterTab({
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="transform rotate-90"><path d="M22 2L11 13M22 2L15 22L11 13M11 13L2 9L22 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
                 </button>
               ) : (
-                <button className={`p-3 rounded-full transition-colors ${theme === 'dark' ? 'hover:bg-white/10 text-slate-400' : 'hover:bg-black/5 text-slate-500'}`}>
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2a3 3 0 00-3 3v7a3 3 0 006 0V5a3 3 0 00-3-3z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                </button>
+                renderMicButton()
               )}
             </div>
           </div>
@@ -395,17 +568,17 @@ export default function AICopywriterTab({
                 </div>
 
                 <div className="p-2 mb-0.5">
-                  {aiInput.trim() || aiMedia ? (
+                  {(aiInput.trim() || aiMedia) && !isListening ? (
                     <button 
+                      type="button"
                       onClick={() => generateAiCopy()} 
                       className="btn-shimmer p-2.5 rounded-full bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 text-white shadow-md cursor-pointer hover:scale-105 active:scale-95 transition-all"
+                      title="Generate"
                     >
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="transform rotate-90"><path d="M22 2L11 13M22 2L15 22L11 13M11 13L2 9L22 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
                     </button>
                   ) : (
-                    <button className={`p-3 rounded-full transition-colors ${theme === 'dark' ? 'hover:bg-white/10 text-slate-400' : 'hover:bg-black/5 text-slate-500'}`}>
-                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2a3 3 0 00-3 3v7a3 3 0 006 0V5a3 3 0 00-3-3z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                    </button>
+                    renderMicButton()
                   )}
                 </div>
               </div>

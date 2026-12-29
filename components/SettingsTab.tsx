@@ -340,7 +340,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 type="button"
                 onClick={() => {
                   if (setLang) setLang('kh');
-                  if (typeof window !== 'undefined') localStorage.setItem('lang', 'kh');
+                  if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'kh');
                   notify("🇰🇭 បានប្ដូរទៅជា ភាសាខ្មែរ", "success");
                 }}
                 className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer border ${
@@ -357,7 +357,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
                 type="button"
                 onClick={() => {
                   if (setLang) setLang('en');
-                  if (typeof window !== 'undefined') localStorage.setItem('lang', 'en');
+                  if (typeof window !== 'undefined') localStorage.setItem('app_lang', 'en');
                   notify("🇺🇸 Switched to English", "success");
                 }}
                 className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer border ${
