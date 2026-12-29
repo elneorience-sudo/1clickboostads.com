@@ -337,7 +337,7 @@ export async function POST(request: Request) {
 
 /**
  * PATCH /api/auth/session
- * Updates safe user_metadata fields (currently `telegram_chat_id`).
+ * Updates safe user_metadata fields (`telegram_chat_id` and `telegram_alert_prefs`).
  * Strictly enforces:
  * - Authenticated & trusted device (`requireAuthUser` — revoked devices CANNOT hijack Telegram ID!)
  * - Private personal numeric Telegram User ID only (NO negative group/channel IDs, NO Bot ID)
@@ -356,68 +356,100 @@ export async function PATCH(request: Request) {
 
   try {
     const body = await request.json();
-    const rawChatId = body?.telegram_chat_id;
+    const hasChatIdField = body && typeof body === 'object' && 'telegram_chat_id' in body;
+    const hasPrefsField = body && typeof body === 'object' && 'telegram_alert_prefs' in body;
     const nextMeta = { ...(authedUser.user_metadata || {}) };
 
-    if (rawChatId === null || rawChatId === '') {
-      delete nextMeta.telegram_chat_id;
-    } else {
-      const clean = String(rawChatId).trim();
-      if (clean.startsWith('-')) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'សូមដាក់ Telegram User ID ផ្ទាល់ខ្លួន (លេខវិជ្ជមានពី @userinfobot) — មិនអនុញ្ញាតឱ្យប្រើ Group/Channel ID ទេ ដើម្បីការពារសុវត្ថិភាព Device Lock!',
-          },
-          { status: 400 }
-        );
-      }
-      const botId = getTelegramBotNumericId();
-      if (botId && clean === botId) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'នេះជា ID របស់ Bot មិនមែនជា Telegram User ID ផ្ទាល់ខ្លួនរបស់អ្នកទេ! សូមយក ID ពី @userinfobot។',
-          },
-          { status: 400 }
-        );
-      }
-      if (!isValidPrivateTelegramUserId(clean)) {
-        return NextResponse.json(
-          { success: false, error: 'Invalid Telegram User ID (ត្រូវជាលេខសុទ្ធ 5–20 ខ្ទង់ពី @userinfobot)' },
-          { status: 400 }
-        );
-      }
+    if (!hasChatIdField && !hasPrefsField) {
+      return NextResponse.json({ success: false, error: 'No updatable fields provided' }, { status: 400 });
+    }
 
-      const userEmail = String(authedUser.email || '').trim().toLowerCase();
-      const isAdmin = userEmail === ADMIN_EMAIL;
-      const adminIds = getAdminTelegramIdsSet();
-      if (!isAdmin && adminIds.has(clean)) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'Telegram ID នេះត្រូវបានប្រើដោយគណនីផ្សេងរួចហើយ! សូមប្រើ Telegram ID ផ្ទាល់ខ្លួនរបស់អ្នកពី @userinfobot។',
-          },
-          { status: 409 }
-        );
-      }
+    if (hasChatIdField) {
+      const rawChatId = body.telegram_chat_id;
+      if (rawChatId === null || rawChatId === '') {
+        delete nextMeta.telegram_chat_id;
+      } else {
+        const clean = String(rawChatId).trim();
+        if (clean.startsWith('-')) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'សូមដាក់ Telegram User ID ផ្ទាល់ខ្លួន (លេខវិជ្ជមានពី @userinfobot) — មិនអនុញ្ញាតឱ្យប្រើ Group/Channel ID ទេ ដើម្បីការពារសុវត្ថិភាព Device Lock!',
+            },
+            { status: 400 }
+          );
+        }
+        const botId = getTelegramBotNumericId();
+        if (botId && clean === botId) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'នេះជា ID របស់ Bot មិនមែនជា Telegram User ID ផ្ទាល់ខ្លួនរបស់អ្នកទេ! សូមយក ID ពី @userinfobot។',
+            },
+            { status: 400 }
+          );
+        }
+        if (!isValidPrivateTelegramUserId(clean)) {
+          return NextResponse.json(
+            { success: false, error: 'Invalid Telegram User ID (ត្រូវជាលេខសុទ្ធ 5–20 ខ្ទង់ពី @userinfobot)' },
+            { status: 400 }
+          );
+        }
 
-      // Prevent two different accounts from binding the exact same Telegram User ID
-      const { data: listed } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-      const duplicateOwner = (listed?.users || []).find(
-        (u) => u.id !== authedUser.id && String(u.user_metadata?.telegram_chat_id || '').trim() === clean
-      );
-      if (duplicateOwner) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'Telegram ID នេះត្រូវបានភ្ជាប់ជាមួយគណនីផ្សេងរួចហើយ! សូមប្រើ Telegram ផ្ទាល់ខ្លួនរបស់អ្នកដើម្បីកុំឱ្យផ្ញើសារច្រឡំ។',
-          },
-          { status: 409 }
-        );
-      }
+        const userEmail = String(authedUser.email || '').trim().toLowerCase();
+        const isAdmin = userEmail === ADMIN_EMAIL;
+        const adminIds = getAdminTelegramIdsSet();
+        if (!isAdmin && adminIds.has(clean)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Telegram ID នេះត្រូវបានប្រើដោយគណនីផ្សេងរួចហើយ! សូមប្រើ Telegram ID ផ្ទាល់ខ្លួនរបស់អ្នកពី @userinfobot។',
+            },
+            { status: 409 }
+          );
+        }
 
-      nextMeta.telegram_chat_id = clean;
+        // Prevent two different accounts from binding the exact same Telegram User ID
+        const { data: listed } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        const duplicateOwner = (listed?.users || []).find(
+          (u) => u.id !== authedUser.id && String(u.user_metadata?.telegram_chat_id || '').trim() === clean
+        );
+        if (duplicateOwner) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Telegram ID នេះត្រូវបានភ្ជាប់ជាមួយគណនីផ្សេងរួចហើយ! សូមប្រើ Telegram ផ្ទាល់ខ្លួនរបស់អ្នកដើម្បីកុំឱ្យផ្ញើសារច្រឡំ។',
+            },
+            { status: 409 }
+          );
+        }
+
+        nextMeta.telegram_chat_id = clean;
+      }
+    }
+
+    if (hasPrefsField) {
+      const rawPrefs = body.telegram_alert_prefs;
+      if (!rawPrefs || typeof rawPrefs !== 'object' || Array.isArray(rawPrefs)) {
+        return NextResponse.json({ success: false, error: 'Invalid telegram_alert_prefs' }, { status: 400 });
+      }
+      const existing = (nextMeta.telegram_alert_prefs && typeof nextMeta.telegram_alert_prefs === 'object' && !Array.isArray(nextMeta.telegram_alert_prefs))
+        ? nextMeta.telegram_alert_prefs
+        : {};
+      const allowedKeys = ['boost', 'approved', 'disapproved', 'billing', 'expiry'] as const;
+      const mergedPrefs: Record<string, boolean> = {
+        boost: existing.boost !== false,
+        approved: existing.approved !== false,
+        disapproved: existing.disapproved !== false,
+        billing: existing.billing !== false,
+        expiry: existing.expiry !== false,
+      };
+      for (const key of allowedKeys) {
+        if (key in rawPrefs) {
+          mergedPrefs[key] = Boolean(rawPrefs[key]);
+        }
+      }
+      nextMeta.telegram_alert_prefs = mergedPrefs;
     }
 
     const { data: updated, error: updateErr } = await supabaseAdmin.auth.admin.updateUserById(

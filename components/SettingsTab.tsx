@@ -43,9 +43,27 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
 
   // ទាញយកព័ត៌មាន Telegram ពី Server (Supabase user_metadata) ជាប្រភពពិតតែមួយគត់ (ការពារច្រឡំ ID ពេលប្ដូរគណនីលើ Browser តែមួយ!)
   useEffect(() => {
+    let isMounted = true;
+
+    const applyLocalFallback = (skipKeys?: Set<string>) => {
+      if (!isMounted) return;
+      const readLocal = (key: string, setter: (v: boolean) => void) => {
+        if (skipKeys?.has(key)) return;
+        const val = localStorage.getItem(`client_alert_${key}`);
+        if (val !== null) setter(val === 'true');
+      };
+      readLocal('disapproved', setAlertDisapproved);
+      readLocal('billing', setAlertBilling);
+      readLocal('expiry', setAlertExpiry);
+      readLocal('boost', setAlertBoost);
+      readLocal('approved', setAlertApproved);
+    };
+
     const loadTelegramSettings = async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser();
+        if (!isMounted) return;
+
         const remoteId = String(user?.user_metadata?.telegram_chat_id || '').trim();
         if (remoteId) {
           setTelegramChatId(remoteId);
@@ -57,25 +75,72 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
           setTelegramChatId("");
           setSavedChatId(null);
         }
-      } catch {}
 
-      const prefDis = localStorage.getItem('client_alert_disapproved');
-      if (prefDis !== null) setAlertDisapproved(prefDis === 'true');
-
-      const prefBill = localStorage.getItem('client_alert_billing');
-      if (prefBill !== null) setAlertBilling(prefBill === 'true');
-
-      const prefExp = localStorage.getItem('client_alert_expiry');
-      if (prefExp !== null) setAlertExpiry(prefExp === 'true');
-
-      const prefBoost = localStorage.getItem('client_alert_boost');
-      if (prefBoost !== null) setAlertBoost(prefBoost === 'true');
-
-      const prefAppr = localStorage.getItem('client_alert_approved');
-      if (prefAppr !== null) setAlertApproved(prefAppr === 'true');
+        const remotePrefs = user?.user_metadata?.telegram_alert_prefs;
+        const syncedKeys = new Set<string>();
+        if (remotePrefs && typeof remotePrefs === 'object' && !Array.isArray(remotePrefs)) {
+          const applyRemote = (key: string, setter: (v: boolean) => void) => {
+            if (key in remotePrefs) {
+              const boolVal = Boolean(remotePrefs[key]);
+              setter(boolVal);
+              localStorage.setItem(`client_alert_${key}`, String(boolVal));
+              syncedKeys.add(key);
+            }
+          };
+          applyRemote('disapproved', setAlertDisapproved);
+          applyRemote('billing', setAlertBilling);
+          applyRemote('expiry', setAlertExpiry);
+          applyRemote('boost', setAlertBoost);
+          applyRemote('approved', setAlertApproved);
+        }
+        applyLocalFallback(syncedKeys);
+      } catch {
+        applyLocalFallback();
+      }
     };
     loadTelegramSettings();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
+
+  const handleToggleAlertPref = async (
+    key: 'boost' | 'approved' | 'disapproved' | 'billing' | 'expiry',
+    checked: boolean
+  ) => {
+    const prevValue =
+      key === 'boost' ? alertBoost :
+      key === 'approved' ? alertApproved :
+      key === 'disapproved' ? alertDisapproved :
+      key === 'billing' ? alertBilling :
+      alertExpiry;
+
+    const setState = (val: boolean) => {
+      if (key === 'boost') setAlertBoost(val);
+      else if (key === 'approved') setAlertApproved(val);
+      else if (key === 'disapproved') setAlertDisapproved(val);
+      else if (key === 'billing') setAlertBilling(val);
+      else setAlertExpiry(val);
+    };
+
+    const storageKey = `client_alert_${key}`;
+    setState(checked);
+    try { localStorage.setItem(storageKey, String(checked)); } catch {}
+
+    try {
+      const { error: prefErr } = await supabase.auth.updateUser({
+        data: { telegram_alert_prefs: { [key]: checked } }
+      });
+      if (prefErr) throw prefErr;
+    } catch (err: any) {
+      setState(prevValue);
+      try { localStorage.setItem(storageKey, String(prevValue)); } catch {}
+      const msg = (lang === 'kh' ? '❌ មិនអាចរក្សាទុកការកំណត់បាន: ' : '❌ Failed to save preference: ') + (err?.message || 'Error');
+      setTelegramStatusMsg({ text: msg, type: 'error' });
+      notify(msg, 'error');
+    }
+  };
 
   // 💾 រក្សាទុក Telegram Settings របស់អតិថិជន
   const handleSaveTelegram = async () => {
@@ -99,7 +164,18 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
 
     try {
       // 🔒 រក្សាទុកចូល Server ជាមុនសិន — អនុញ្ញាតឱ្យ Server ពិនិត្យកុំឱ្យជាន់ ID ជាមួយគណនីផ្សេង!
-      const { error: updateErr } = await supabase.auth.updateUser({ data: { telegram_chat_id: cleanId } });
+      const { error: updateErr } = await supabase.auth.updateUser({
+        data: {
+          telegram_chat_id: cleanId,
+          telegram_alert_prefs: {
+            boost: alertBoost,
+            approved: alertApproved,
+            disapproved: alertDisapproved,
+            billing: alertBilling,
+            expiry: alertExpiry,
+          }
+        }
+      });
       if (updateErr) {
         throw new Error(updateErr.message || (lang === 'kh' ? 'មិនអាចរក្សាទុក Telegram ID បានទេ!' : 'Failed to save Telegram ID!'));
       }
@@ -413,7 +489,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               <input
                 type="checkbox"
                 checked={alertBoost}
-                onChange={(e) => setAlertBoost(e.target.checked)}
+                onChange={(e) => handleToggleAlertPref('boost', e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
               <span className="font-medium">
@@ -427,7 +503,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               <input
                 type="checkbox"
                 checked={alertApproved}
-                onChange={(e) => setAlertApproved(e.target.checked)}
+                onChange={(e) => handleToggleAlertPref('approved', e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
               <span className="font-medium">
@@ -441,7 +517,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               <input
                 type="checkbox"
                 checked={alertDisapproved}
-                onChange={(e) => setAlertDisapproved(e.target.checked)}
+                onChange={(e) => handleToggleAlertPref('disapproved', e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
               <span className="font-medium">
@@ -455,7 +531,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               <input
                 type="checkbox"
                 checked={alertBilling}
-                onChange={(e) => setAlertBilling(e.target.checked)}
+                onChange={(e) => handleToggleAlertPref('billing', e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
               <span className="font-medium">
@@ -469,7 +545,7 @@ export default function SettingsTab({ theme, setTheme, lang = 'kh', setLang, sho
               <input
                 type="checkbox"
                 checked={alertExpiry}
-                onChange={(e) => setAlertExpiry(e.target.checked)}
+                onChange={(e) => handleToggleAlertPref('expiry', e.target.checked)}
                 className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
               />
               <span className="font-medium">

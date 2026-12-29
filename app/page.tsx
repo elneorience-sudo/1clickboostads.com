@@ -1051,6 +1051,83 @@ export default function Home() {
     return campEffective;
   };
 
+  // 🌟 Helper កត់ត្រា pending_review_ads និងផ្ញើ Telegram alert ពេល Boost / Duplicate Ad ជោគជ័យ
+  const trackPendingAdAndNotifyBoost = useCallback((params: {
+    adId?: string | number;
+    campaignId?: string | number;
+    campaignName?: string;
+    adName?: string;
+    pageId?: string | number;
+    pageName?: string;
+    budget?: string | number;
+    budgetType?: string;
+  }) => {
+    try {
+      const clientChatId = typeof window !== 'undefined' ? localStorage.getItem('client_telegram_chat_id') : null;
+      const allowBoostAlert = typeof window !== 'undefined' ? (localStorage.getItem('client_alert_boost') !== 'false') : true;
+      const activeBotToken = typeof window !== 'undefined' ? (localStorage.getItem('system_telegram_bot_token') || undefined) : undefined;
+      const adIdStr = params.adId ? String(params.adId).trim() : '';
+      const campName = params.campaignName || 'Auto Boost Campaign';
+      const finalAdName = params.adName || 'Ad - Final';
+      const resolvedPageName = params.pageName || 'Facebook Page';
+
+      if (adIdStr) {
+        let pendingAds: any[] = [];
+        try {
+          const storedPending = localStorage.getItem('pending_review_ads');
+          if (storedPending) pendingAds = JSON.parse(storedPending);
+        } catch (e) {}
+
+        pendingAds = pendingAds.filter((p: any) => String(p?.id) !== adIdStr);
+        pendingAds.push({
+          id: adIdStr,
+          campaignId: params.campaignId ? String(params.campaignId) : undefined,
+          campaignName: campName,
+          adName: finalAdName,
+          pageName: resolvedPageName,
+          budget: params.budget,
+          createdAt: new Date().toISOString()
+        });
+
+        localStorage.setItem('pending_review_ads', JSON.stringify(pendingAds.slice(-50)));
+        authFetch('/api/telegram/pending-ads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: adIdStr,
+            campaignId: params.campaignId ? String(params.campaignId) : undefined,
+            campaignName: campName,
+            adName: finalAdName,
+            pageName: resolvedPageName,
+            budget: params.budget,
+          })
+        }).catch(() => {});
+      }
+
+      if (clientChatId && allowBoostAlert) {
+        authFetch('/api/telegram', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'boost_success',
+            chatId: clientChatId,
+            botToken: activeBotToken,
+            payload: {
+              campaignName: campName,
+              adName: finalAdName,
+              adId: adIdStr || undefined,
+              pageName: resolvedPageName,
+              budget: params.budget,
+              budgetType: params.budgetType,
+            }
+          })
+        }).catch(() => {});
+      }
+    } catch (tgErr) {
+      console.error("Telegram Boost Notify Error:", tgErr);
+    }
+  }, []);
+
   // 🌟 Helper ផ្ទៀងផ្ទាត់ស្ថានភាព Ad Approved / Disapproved និងផ្ញើជូនដំណឹង Telegram
   const checkAdsReviewNotifications = useCallback((fetchedAds: any[]) => {
     if (!Array.isArray(fetchedAds) || fetchedAds.length === 0) return;
@@ -1059,6 +1136,11 @@ export default function Home() {
     const allowDisapproved = typeof window !== 'undefined' ? (localStorage.getItem('client_alert_disapproved') !== 'false') : true;
     const allowApproved = typeof window !== 'undefined' ? (localStorage.getItem('client_alert_approved') !== 'false') : true;
     const activeBotToken = typeof window !== 'undefined' ? (localStorage.getItem('system_telegram_bot_token') || undefined) : undefined;
+
+    const hasBlockingIssue = (issuesInfo: unknown) => {
+      if (!Array.isArray(issuesInfo) || issuesInfo.length === 0) return false;
+      return issuesInfo.some((issue: any) => String(issue?.level || 'ERROR').toUpperCase() !== 'WARNING');
+    };
 
     let pendingReviewAds: any[] = [];
     try {
@@ -1077,8 +1159,9 @@ export default function Home() {
     fetchedAds.forEach((ad: any) => {
       const eff = String(ad.effective_status || '').toUpperCase();
       const cfgStatus = String(ad.status || '').toUpperCase();
+      const hasBlocking = hasBlockingIssue(ad.issues_info);
 
-      const isDisapproved = eff === 'DISAPPROVED' || cfgStatus === 'DISAPPROVED' || (ad.issues_info && ad.issues_info.length > 0);
+      const isDisapproved = eff === 'DISAPPROVED' || cfgStatus === 'DISAPPROVED' || hasBlocking;
       if (isDisapproved && !alertedAdsRef.current.has(ad.id)) {
         addToBoundedSet(alertedAdsRef.current, ad.id);
         const alertPayload = {
@@ -1095,15 +1178,10 @@ export default function Home() {
             body: JSON.stringify({ action: 'ad_disapproved', chatId: clientChatId, botToken: activeBotToken, payload: alertPayload })
           }).catch(() => {});
         }
-        authFetch('/api/telegram', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'ad_disapproved', botToken: activeBotToken, payload: alertPayload })
-        }).catch(() => {});
       }
 
       // ត្រូវផ្ទៀងផ្ទាត់ថា effective_status === 'ACTIVE' ពិតប្រាកដ (មិនមែនត្រឹម ad.status === 'ACTIVE' ខណៈកំពុង Pending Review ទេ)
-      const isApproved = eff === 'ACTIVE' && cfgStatus === 'ACTIVE' && (!ad.issues_info || ad.issues_info.length === 0);
+      const isApproved = eff === 'ACTIVE' && cfgStatus === 'ACTIVE' && !hasBlocking;
       const pendingMatch = pendingReviewAds.find((p: any) => String(p.id) === String(ad.id));
 
       if (isApproved && pendingMatch && !alertedApprovedAdsRef.current.has(String(ad.id)) && !notifiedApprovedAds.includes(String(ad.id))) {
@@ -1128,11 +1206,6 @@ export default function Home() {
             body: JSON.stringify({ action: 'ad_approved', chatId: clientChatId, botToken: activeBotToken, payload: approvedPayload })
           }).catch(() => {});
         }
-        authFetch('/api/telegram', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'ad_approved', botToken: activeBotToken, payload: approvedPayload })
-        }).catch(() => {});
       }
     });
 
@@ -2397,55 +2470,17 @@ export default function Home() {
         setActiveManageTab('CAMPAIGNS');
         fetchCampaigns(); // Refresh តារាងភ្លាមៗ
 
-        // 🚀 ផ្ញើសារ Alert តាម Telegram ពេល Duplicate ជោគជ័យ
-        try {
-          const clientChatId = typeof window !== 'undefined' ? localStorage.getItem('client_telegram_chat_id') : null;
-          const allowBoostAlert = typeof window !== 'undefined' ? (localStorage.getItem('client_alert_boost') !== 'false') : true;
-          const activeBotToken = typeof window !== 'undefined' ? (localStorage.getItem('system_telegram_bot_token') || undefined) : undefined;
-          
-          if (data.adId) {
-            let pendingAds: any[] = [];
-            try {
-              const storedPending = localStorage.getItem('pending_review_ads');
-              if (storedPending) pendingAds = JSON.parse(storedPending);
-            } catch (e) {}
-
-            pendingAds.push({
-              id: String(data.adId),
-              campaignId: data.campaignId,
-              campaignName: duplicatePayload.campaignName,
-              adName: duplicatePayload.adName,
-              budget: duplicatePayload.budget,
-              createdAt: new Date().toISOString()
-            });
-
-            localStorage.setItem('pending_review_ads', JSON.stringify(pendingAds.slice(-50)));
-          }
-
-          const boostAlertPayload = {
-            campaignName: duplicatePayload.campaignName,
-            adName: duplicatePayload.adName,
-            adId: data.adId ? String(data.adId) : undefined,
-            budget: duplicatePayload.budget,
-            budgetType: 'ថ្ងៃ (Daily)'
-          };
-
-          if (clientChatId && allowBoostAlert) {
-            authFetch('/api/telegram', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'boost_success', chatId: clientChatId, botToken: activeBotToken, payload: boostAlertPayload })
-            }).catch(() => {});
-          }
-
-          authFetch('/api/telegram', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'boost_success', botToken: activeBotToken, payload: boostAlertPayload })
-          }).catch(() => {});
-        } catch (tgErr) {
-          console.error("Telegram Duplicate Notify Error:", tgErr);
-        }
+        // 🚀 ផ្ញើសារ Alert តាម Telegram ពេល Duplicate ជោគជ័យ (រួមទាំងឈ្មោះផេក pageName)
+        const dupPageObj = pages.find((p: any) => String(p.id) === String(duplicatePayload.pageId));
+        trackPendingAdAndNotifyBoost({
+          adId: data.adId,
+          campaignId: data.campaignId,
+          campaignName: duplicatePayload.campaignName,
+          adName: duplicatePayload.adName,
+          pageName: dupPageObj?.name || 'Facebook Page',
+          budget: duplicatePayload.budget,
+          budgetType: duplicatePayload.budgetType === 'DAILY' ? 'ថ្ងៃ (Daily)' : 'ពេញមួយយុទ្ធនាការ (Lifetime)',
+        });
       } else {
         throw new Error(data.error || "Unknown error from API");
       }
@@ -2567,12 +2602,18 @@ export default function Home() {
       const activeBotToken = typeof window !== 'undefined' ? (localStorage.getItem('system_telegram_bot_token') || undefined) : undefined;
 
       data.accounts.forEach((acc: any) => {
-        if ((acc.account_status === 2 || acc.account_status === 3) && !alertedAccountsRef.current.has(acc.account_id)) {
+        if ((acc.account_status === 2 || acc.account_status === 3 || acc.account_status === 9) && !alertedAccountsRef.current.has(acc.account_id)) {
           addToBoundedSet(alertedAccountsRef.current, acc.account_id);
+          const errorDetail =
+            acc.account_status === 3
+              ? 'Unsettled balance / គាំងកាត់លុយមិនបាន'
+              : acc.account_status === 9
+              ? 'In grace period / កាតកាត់លុយមិនបាន (Facebook អាចផ្អាក Ads ឆាប់ៗ)'
+              : 'Disabled / Account ត្រូវ Facebook ផ្អាក';
           const alertPayload = {
             accountName: acc.name,
             accountId: acc.account_id,
-            errorDetail: acc.account_status === 3 ? 'Unsettled balance / គាំងកាត់លុយមិនបាន' : 'Disabled / Account ត្រូវ Facebook ផ្អាក'
+            errorDetail
           };
           
           // ផ្ញើទៅ Telegram ផ្ទាល់ខ្លួនរបស់ Client បើបានភ្ជាប់
@@ -2583,13 +2624,6 @@ export default function Home() {
               body: JSON.stringify({ action: 'payment_failed', chatId: clientChatId, botToken: activeBotToken, payload: alertPayload })
             }).catch(() => {});
           }
-
-          // ផ្ញើជូន Admin
-          authFetch('/api/telegram', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'payment_failed', botToken: activeBotToken, payload: alertPayload })
-          }).catch(() => {});
         }
       });
 
@@ -2898,11 +2932,15 @@ export default function Home() {
         const clientChatId = localStorage.getItem('client_telegram_chat_id');
         const allowExpiry = localStorage.getItem('client_alert_expiry') !== 'false';
         const activeBotToken = localStorage.getItem('system_telegram_bot_token') || undefined;
-        const todayDateStr = new Date().toISOString().slice(0, 10);
+        const todayDateStr = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Phnom_Penh',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date());
         const lastAlertedDate = localStorage.getItem('last_expiry_telegram_alert');
 
         if (diffDays <= 3 && diffDays > 0 && clientChatId && allowExpiry && lastAlertedDate !== todayDateStr) {
-          localStorage.setItem('last_expiry_telegram_alert', todayDateStr);
           authFetch('/api/telegram', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -2913,10 +2951,17 @@ export default function Home() {
               payload: {
                 clientName: user.email?.split('@')[0] || 'អតិថិជន',
                 daysLeft: diffDays,
-                expiryDate: expiry.toLocaleDateString('km-KH'),
+                expiryDate: expiry.toLocaleDateString('km-KH', { timeZone: 'Asia/Phnom_Penh' }),
               }
             })
-          }).catch(() => {});
+          })
+            .then((r) => r.json())
+            .then((d) => {
+              if (d?.success) {
+                localStorage.setItem('last_expiry_telegram_alert', todayDateStr);
+              }
+            })
+            .catch(() => {});
         }
       }
     };
@@ -4187,17 +4232,14 @@ export default function Home() {
         const token = isFbConnected ? 'server' : '';
         if (!token) return;
 
-        const chatId = localStorage.getItem('client_telegram_chat_id') || undefined;
-
         const res = await authFetch('/api/smart-rules', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            access_token: token,
             ad_account_id: cleanAdAccountId,
             config: {
               ...config,
-              chatId
+              botToken: typeof window !== 'undefined' ? (localStorage.getItem('system_telegram_bot_token') || undefined) : undefined,
             }
           })
         });
@@ -4206,11 +4248,21 @@ export default function Home() {
 
         const data = await res.json();
         if (!cancelled && data.success && data.triggeredCount > 0) {
-          const existingLogs = JSON.parse(localStorage.getItem(logsKey) || '[]');
-          const updatedLogs = [...data.actions, ...existingLogs].slice(0, 25);
-          localStorage.setItem(logsKey, JSON.stringify(updatedLogs));
+          if (Array.isArray(data.logs)) {
+            localStorage.setItem(logsKey, JSON.stringify(data.logs));
+          } else {
+            const existingLogs = JSON.parse(localStorage.getItem(logsKey) || '[]');
+            const updatedLogs = [...data.actions, ...existingLogs].slice(0, 15);
+            localStorage.setItem(logsKey, JSON.stringify(updatedLogs));
+          }
 
-          showToast(`🎯 Smart Rules (act_${cleanAdAccountId}): បានផ្អាក ${data.triggeredCount} Ad(s) ដែលស៊ីលុយអត់សារ ឬ CPA ឡើងខ្ពស់!`, "info");
+          const summaryParts: string[] = [];
+          if (Number(data.pausedCount) > 0) summaryParts.push(`ផ្អាក ${data.pausedCount} Ad`);
+          if (Number(data.reducedBudgetCount) > 0) summaryParts.push(`បន្ថយ Budget ${data.reducedBudgetCount}`);
+          if (Number(data.alertOnlyCount) > 0) summaryParts.push(`Alert ${data.alertOnlyCount}`);
+          const detailText = summaryParts.length > 0 ? summaryParts.join(', ') : `អនុវត្តសកម្មភាព ${data.triggeredCount} Ad(s)`;
+
+          showToast(`🎯 Smart Rules (act_${cleanAdAccountId}): ${detailText}!`, "info");
           if (typeof fetchAds === 'function') fetchAds();
           if (typeof fetchCampaigns === 'function') fetchCampaigns();
         }
@@ -4892,61 +4944,16 @@ export default function Home() {
         }, 150);
 
         // 🚀 ផ្ញើសារ Alert តាម Telegram ពេល Boost ជោគជ័យ និងកត់ត្រា Ad ID ចូល pending_review_ads
-        try {
-          const clientChatId = typeof window !== 'undefined' ? localStorage.getItem('client_telegram_chat_id') : null;
-          const allowBoostAlert = typeof window !== 'undefined' ? (localStorage.getItem('client_alert_boost') !== 'false') : true;
-          const activeBotToken = typeof window !== 'undefined' ? (localStorage.getItem('system_telegram_bot_token') || undefined) : undefined;
-          const pageObj = pages.find((p: any) => String(p.id) === String(selectedPage));
-          const pageTitle = pageObj?.name || 'Facebook Page';
-
-          // កត់ត្រាទុកក្នុង Pending Review Ads ដើម្បីត្រួតពិនិត្យពេល Facebook Approved
-          if (data.adId) {
-            let pendingAds: any[] = [];
-            try {
-              const storedPending = localStorage.getItem('pending_review_ads');
-              if (storedPending) pendingAds = JSON.parse(storedPending);
-            } catch (e) {}
-
-            pendingAds.push({
-              id: String(data.adId),
-              campaignId: data.campaignId,
-              campaignName: campaignName || 'Auto Boost Campaign',
-              adName: adName || 'Ad - Final',
-              pageName: pageTitle,
-              budget: budget,
-              createdAt: new Date().toISOString()
-            });
-
-            localStorage.setItem('pending_review_ads', JSON.stringify(pendingAds.slice(-50)));
-          }
-
-          // ផ្ញើសារជូនដំណឹង Boost ជោគជ័យទៅ Telegram
-          const boostAlertPayload = {
-            campaignName: campaignName || 'Auto Boost Campaign',
-            adName: adName || 'Ad - Final',
-            adId: data.adId ? String(data.adId) : undefined,
-            pageName: pageTitle,
-            budget: budget,
-            budgetType: budgetType === 'DAILY' ? 'ថ្ងៃ (Daily)' : 'ពេញមួយយុទ្ធនាការ (Lifetime)'
-          };
-
-          if (clientChatId && allowBoostAlert) {
-            authFetch('/api/telegram', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'boost_success', chatId: clientChatId, botToken: activeBotToken, payload: boostAlertPayload })
-            }).catch(() => {});
-          }
-
-          // ផ្ញើជូន Admin
-          authFetch('/api/telegram', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'boost_success', botToken: activeBotToken, payload: boostAlertPayload })
-          }).catch(() => {});
-        } catch (tgErr) {
-          console.error("Telegram Boost Notify Error:", tgErr);
-        }
+        const boostPageObj = pages.find((p: any) => String(p.id) === String(selectedPage));
+        trackPendingAdAndNotifyBoost({
+          adId: data.adId,
+          campaignId: data.campaignId,
+          campaignName: campaignName || 'Auto Boost Campaign',
+          adName: adName || 'Ad - Final',
+          pageName: boostPageObj?.name || 'Facebook Page',
+          budget: budget,
+          budgetType: budgetType === 'DAILY' ? 'ថ្ងៃ (Daily)' : 'ពេញមួយយុទ្ធនាការ (Lifetime)',
+        });
       } else {
         setLoading(false);
         
@@ -5335,6 +5342,18 @@ const handleExecuteDuplicate = async () => {
       throw new Error(result.error || "Failed to duplicate ad");
     }
 
+    const dupPageObj = pages.find((p: any) => String(p.id) === String(selectedPage));
+    const dupCampObj = campaignsList.find((c: any) => String(c.id) === String(targetAdItem?.campaign_id || selectedCampaigns?.[0]));
+    if (result.adId) {
+      trackPendingAdAndNotifyBoost({
+        adId: result.adId,
+        campaignId: targetAdItem?.campaign_id || selectedCampaigns?.[0],
+        campaignName: dupCampObj?.name || 'Duplicated Ad',
+        adName: duplicateAdName || `${targetAdItem?.name || 'Ad'} - Copy`,
+        pageName: dupPageObj?.name || 'Facebook Page',
+      });
+    }
+
     alert("🎉 ជោគជ័យ! Ad ត្រូវបាន Duplicate រួចរាល់ហើយ។");
     setIsSingleAdDuplicateModalOpen(false);
     // Refresh តារាងទិន្នន័យឡើងវិញនៅទីនេះបើមាន
@@ -5425,6 +5444,18 @@ const executeAdDuplicateWithPost = async () => {
     setIsSingleAdDuplicateModalOpen(false);
 
     if (activeManageTab === 'ADS') {
+      if (data.adId) {
+        const dupPageObj = pages.find((p: any) => String(p.id) === String(selectedPage));
+        const dupCampId = selectedCampaigns?.[0];
+        const dupCampObj = campaignsList.find((c: any) => String(c.id) === String(dupCampId));
+        trackPendingAdAndNotifyBoost({
+          adId: data.adId,
+          campaignId: dupCampId,
+          campaignName: dupCampObj?.name || 'Duplicated Ad',
+          adName: payload.newName,
+          pageName: dupPageObj?.name || 'Facebook Page',
+        });
+      }
       showToast("🎉 បាន Duplicate Ad ថ្មីចូលក្នុងផ្ទាំង Ads ដោយជោគជ័យ (មិនប៉ះពាល់ Campaign/Ad Set)!", "success");
       if (typeof fetchAds === 'function') fetchAds();
     } else {
@@ -5463,6 +5494,19 @@ const proceedDuplicateAd = async (adsetIdToUse: string, targetAdItem: any) => {
 
     const data = await res.json();
     if (!data.success) throw new Error(data.error);
+
+    if (data.adId) {
+      const dupPageObj = pages.find((p: any) => String(p.id) === String(selectedPage));
+      const dupCampId = targetAdItem?.campaign_id || selectedCampaigns?.[0];
+      const dupCampObj = campaignsList.find((c: any) => String(c.id) === String(dupCampId));
+      trackPendingAdAndNotifyBoost({
+        adId: data.adId,
+        campaignId: dupCampId,
+        campaignName: dupCampObj?.name || 'Duplicated Ad',
+        adName: duplicateAdName || `${targetAdItem.name || 'Ad'} - Copy`,
+        pageName: dupPageObj?.name || 'Facebook Page',
+      });
+    }
 
     showToast("🎉 Duplicate Ad ថ្មីក្រោម Ad Set ដើមបានជោគជ័យ ១០០%!", "success");
     setIsSingleAdDuplicateModalOpen(false);
@@ -5857,6 +5901,17 @@ const handleOpenDuplicateModal = () => {
 
       const data = await res.json();
       if (data.success) {
+        if (data.newAdId) {
+          const dupPageObj = pages.find((p: any) => String(p.id) === String(selectedPage));
+          const dupCampObj = campaignsList.find((c: any) => String(c.id) === String(targetCampaignId));
+          trackPendingAdAndNotifyBoost({
+            adId: data.newAdId,
+            campaignId: targetCampaignId,
+            campaignName: dupCampObj?.name || 'Duplicated Ad',
+            adName: duplicateAdName || 'Ad - Copy',
+            pageName: dupPageObj?.name || 'Facebook Page',
+          });
+        }
         setIsDuplicateModalOpen(false);
         setIsSuccessModal(true);
         setActiveManageTab('ADS');

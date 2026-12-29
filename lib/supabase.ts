@@ -72,6 +72,50 @@ let activeUserPromise: Promise<{ data: { user: any }; error: any }> | null = nul
 let cachedUser: { user: any; timestamp: number } | null = null;
 let isRedirectingRevokedDevice = false;
 
+export type TelegramAlertPrefKey = 'boost' | 'approved' | 'disapproved' | 'billing' | 'expiry';
+
+const TELEGRAM_ALERT_LOCAL_KEYS: Record<TelegramAlertPrefKey, string> = {
+  boost: 'client_alert_boost',
+  approved: 'client_alert_approved',
+  disapproved: 'client_alert_disapproved',
+  billing: 'client_alert_billing',
+  expiry: 'client_alert_expiry',
+};
+
+export function clearTelegramMetaFromLocalStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem('client_telegram_chat_id');
+    localStorage.removeItem('client_alert_boost');
+    localStorage.removeItem('client_alert_approved');
+    localStorage.removeItem('client_alert_disapproved');
+    localStorage.removeItem('client_alert_billing');
+    localStorage.removeItem('client_alert_expiry');
+  } catch {}
+}
+
+export function syncTelegramMetaToLocalStorage(user: any): void {
+  if (typeof window === 'undefined' || !user) return;
+  try {
+    const meta = user?.user_metadata || {};
+    const remoteId = String(meta.telegram_chat_id || '').trim();
+    if (remoteId) {
+      localStorage.setItem('client_telegram_chat_id', remoteId);
+    } else {
+      localStorage.removeItem('client_telegram_chat_id');
+    }
+
+    const remotePrefs = meta.telegram_alert_prefs;
+    if (remotePrefs && typeof remotePrefs === 'object' && !Array.isArray(remotePrefs)) {
+      (Object.keys(TELEGRAM_ALERT_LOCAL_KEYS) as TelegramAlertPrefKey[]).forEach((key) => {
+        if (key in remotePrefs) {
+          localStorage.setItem(TELEGRAM_ALERT_LOCAL_KEYS[key], String(Boolean(remotePrefs[key])));
+        }
+      });
+    }
+  } catch {}
+}
+
 export function clearClientSessionCache(): void {
   cachedUser = null;
   activeUserPromise = null;
@@ -85,7 +129,7 @@ export function handleDeviceRevokedRedirect(): void {
   try {
     localStorage.removeItem('fb_user_token');
     localStorage.removeItem('system_telegram_bot_token');
-    localStorage.removeItem('client_telegram_chat_id');
+    clearTelegramMetaFromLocalStorage();
     localStorage.removeItem('cached_ad_accounts');
     localStorage.removeItem('cached_fb_pages');
     const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
@@ -131,6 +175,9 @@ async function fetchHttpOnlyUser(): Promise<{ data: { user: any }; error: any }>
       const json = await res.json();
       const user = json?.user || null;
       cachedUser = { user, timestamp: Date.now() };
+      if (user) {
+        syncTelegramMetaToLocalStorage(user);
+      }
       return { data: { user }, error: null };
     })
     .catch((err) => ({ data: { user: null }, error: err }))
@@ -160,6 +207,7 @@ if (typeof window !== 'undefined') {
 
   supabase.auth.signOut = async function () {
     clearClientSessionCache();
+    clearTelegramMetaFromLocalStorage();
     await fetch('/api/auth/session', {
       method: 'DELETE',
       credentials: 'same-origin',
@@ -172,6 +220,9 @@ if (typeof window !== 'undefined') {
     if (attrs?.data && 'telegram_chat_id' in attrs.data) {
       payload.telegram_chat_id = attrs.data.telegram_chat_id;
     }
+    if (attrs?.data && 'telegram_alert_prefs' in attrs.data) {
+      payload.telegram_alert_prefs = attrs.data.telegram_alert_prefs;
+    }
     const res = await fetch('/api/auth/session', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -181,6 +232,7 @@ if (typeof window !== 'undefined') {
     const json = await res.json().catch(() => ({}));
     if (json?.user) {
       cachedUser = { user: json.user, timestamp: Date.now() };
+      syncTelegramMetaToLocalStorage(json.user);
     }
     return {
       data: { user: json?.user || null },

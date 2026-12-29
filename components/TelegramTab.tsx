@@ -26,9 +26,27 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
   const [customBotToken, setCustomBotToken] = useState("");
 
   useEffect(() => {
+    let isMounted = true;
+
+    const applyLocalFallback = (skipKeys?: Set<string>) => {
+      if (!isMounted) return;
+      const readLocal = (key: string, setter: (v: boolean) => void) => {
+        if (skipKeys?.has(key)) return;
+        const val = localStorage.getItem(`client_alert_${key}`);
+        if (val !== null) setter(val === 'true');
+      };
+      readLocal('disapproved', setAlertDisapproved);
+      readLocal('billing', setAlertBilling);
+      readLocal('expiry', setAlertExpiry);
+      readLocal('boost', setAlertBoost);
+      readLocal('approved', setAlertApproved);
+    };
+
     const loadFromServer = async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser();
+        if (!isMounted) return;
+
         const remoteId = String(user?.user_metadata?.telegram_chat_id || '').trim();
         if (remoteId) {
           setTelegramChatId(remoteId);
@@ -39,7 +57,28 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
           setTelegramChatId("");
           setSavedChatId(null);
         }
-      } catch {}
+
+        const remotePrefs = user?.user_metadata?.telegram_alert_prefs;
+        const syncedKeys = new Set<string>();
+        if (remotePrefs && typeof remotePrefs === 'object' && !Array.isArray(remotePrefs)) {
+          const applyRemote = (key: string, setter: (v: boolean) => void) => {
+            if (key in remotePrefs) {
+              const boolVal = Boolean(remotePrefs[key]);
+              setter(boolVal);
+              localStorage.setItem(`client_alert_${key}`, String(boolVal));
+              syncedKeys.add(key);
+            }
+          };
+          applyRemote('disapproved', setAlertDisapproved);
+          applyRemote('billing', setAlertBilling);
+          applyRemote('expiry', setAlertExpiry);
+          applyRemote('boost', setAlertBoost);
+          applyRemote('approved', setAlertApproved);
+        }
+        applyLocalFallback(syncedKeys);
+      } catch {
+        applyLocalFallback();
+      }
     };
     loadFromServer();
 
@@ -48,21 +87,47 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
       setCustomBotToken(localToken);
     }
 
-    const prefDis = localStorage.getItem('client_alert_disapproved');
-    if (prefDis !== null) setAlertDisapproved(prefDis === 'true');
-
-    const prefBill = localStorage.getItem('client_alert_billing');
-    if (prefBill !== null) setAlertBilling(prefBill === 'true');
-
-    const prefExp = localStorage.getItem('client_alert_expiry');
-    if (prefExp !== null) setAlertExpiry(prefExp === 'true');
-
-    const prefBoost = localStorage.getItem('client_alert_boost');
-    if (prefBoost !== null) setAlertBoost(prefBoost === 'true');
-
-    const prefAppr = localStorage.getItem('client_alert_approved');
-    if (prefAppr !== null) setAlertApproved(prefAppr === 'true');
+    return () => {
+      isMounted = false;
+    };
   }, []);
+
+  const handleToggleAlertPref = async (
+    key: 'boost' | 'approved' | 'disapproved' | 'billing' | 'expiry',
+    checked: boolean
+  ) => {
+    const prevValue =
+      key === 'boost' ? alertBoost :
+      key === 'approved' ? alertApproved :
+      key === 'disapproved' ? alertDisapproved :
+      key === 'billing' ? alertBilling :
+      alertExpiry;
+
+    const setState = (val: boolean) => {
+      if (key === 'boost') setAlertBoost(val);
+      else if (key === 'approved') setAlertApproved(val);
+      else if (key === 'disapproved') setAlertDisapproved(val);
+      else if (key === 'billing') setAlertBilling(val);
+      else setAlertExpiry(val);
+    };
+
+    const storageKey = `client_alert_${key}`;
+    setState(checked);
+    try { localStorage.setItem(storageKey, String(checked)); } catch {}
+
+    try {
+      const { error: prefErr } = await supabase.auth.updateUser({
+        data: { telegram_alert_prefs: { [key]: checked } }
+      });
+      if (prefErr) throw prefErr;
+    } catch (err: any) {
+      setState(prevValue);
+      try { localStorage.setItem(storageKey, String(prevValue)); } catch {}
+      const msg = (lang === 'kh' ? '❌ មិនអាចរក្សាទុកការកំណត់បាន: ' : '❌ Failed to save preference: ') + (err?.message || 'Error');
+      setStatusMsg({ text: msg, type: 'error' });
+      if (showToast) showToast(msg, 'error');
+    }
+  };
 
   const validateChatId = (id: string) => {
     const clean = id.trim();
@@ -102,7 +167,18 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
     setStatusMsg(null);
 
     try {
-      const { error: updateErr } = await supabase.auth.updateUser({ data: { telegram_chat_id: cleanId } });
+      const { error: updateErr } = await supabase.auth.updateUser({
+        data: {
+          telegram_chat_id: cleanId,
+          telegram_alert_prefs: {
+            boost: alertBoost,
+            approved: alertApproved,
+            disapproved: alertDisapproved,
+            billing: alertBilling,
+            expiry: alertExpiry,
+          }
+        }
+      });
       if (updateErr) {
         throw new Error(updateErr.message || "Failed to save Telegram ID");
       }
@@ -324,7 +400,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
             <input
               type="checkbox"
               checked={alertBoost}
-              onChange={(e) => setAlertBoost(e.target.checked)}
+              onChange={(e) => handleToggleAlertPref('boost', e.target.checked)}
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
@@ -341,7 +417,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
             <input
               type="checkbox"
               checked={alertApproved}
-              onChange={(e) => setAlertApproved(e.target.checked)}
+              onChange={(e) => handleToggleAlertPref('approved', e.target.checked)}
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
@@ -358,7 +434,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
             <input
               type="checkbox"
               checked={alertDisapproved}
-              onChange={(e) => setAlertDisapproved(e.target.checked)}
+              onChange={(e) => handleToggleAlertPref('disapproved', e.target.checked)}
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
@@ -375,7 +451,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
             <input
               type="checkbox"
               checked={alertBilling}
-              onChange={(e) => setAlertBilling(e.target.checked)}
+              onChange={(e) => handleToggleAlertPref('billing', e.target.checked)}
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
@@ -392,7 +468,7 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
             <input
               type="checkbox"
               checked={alertExpiry}
-              onChange={(e) => setAlertExpiry(e.target.checked)}
+              onChange={(e) => handleToggleAlertPref('expiry', e.target.checked)}
               className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
             />
             <div className="text-xs">
@@ -454,7 +530,9 @@ export default function TelegramTab({ theme, showToast, lang = 'kh' }: TelegramT
               className={`w-full px-3 py-2 border rounded-lg text-xs outline-none font-mono ${theme === 'dark' ? 'bg-[#0B0F17] border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-800'}`}
             />
             <p className="text-[10px] text-slate-400">
-              * ប្រព័ន្ធបានភ្ជាប់ Bot ផ្លូវការ @oneclickboostads_bot មកស្រាប់ហើយ មិនចាំបាច់កែប្រែក៏បាន។
+              {lang === 'kh'
+                ? '* ប្រព័ន្ធបានភ្ជាប់ Bot ផ្លូវការ @oneclickboostads_bot មកស្រាប់ហើយ មិនចាំបាច់កែប្រែក៏បាន។ ចំណាំ៖ Custom Bot Token ត្រូវបានរក្សាទុកតែលើ Browser នេះប៉ុណ្ណោះ (ប្រើសម្រាប់ Test និង Alert ពេលបើកវេប) ចំណែក Cron 24/7 លើ Server ប្រើ Bot ផ្លូវការ។'
+                : '* Official bot @oneclickboostads_bot is pre-configured. Note: Custom Bot Token is stored in this browser only (used for Test and in-browser alerts); 24/7 server crons always use the official bot.'}
             </p>
           </div>
         )}

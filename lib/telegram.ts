@@ -74,6 +74,7 @@ export async function notifyAdDisapproved(params: {
   reason?: string;
   recommendation?: string;
   chatId?: string;
+  botToken?: string;
 }) {
   const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
   const text = `
@@ -88,7 +89,7 @@ export async function notifyAdDisapproved(params: {
 ━━━━━━━━━━━━━━━━━━━━━
 👉 <i>ចូលពិនិត្យ និងកែសម្រួលភ្លាមៗនៅ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
+  return sendTelegramMessage(text.trim(), { botToken: params.botToken, chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -101,6 +102,7 @@ export async function notifyPaymentFailed(params: {
   clientName?: string;
   errorDetail?: string;
   chatId?: string;
+  botToken?: string;
 }) {
   const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
   const text = `
@@ -115,7 +117,7 @@ export async function notifyPaymentFailed(params: {
 💡 <i>សូមបញ្ចូលលុយក្នុងកាតធនាគាររបស់អ្នកជាបន្ទាន់ ដើម្បីកុំឱ្យ Ad ផ្អាកដំណើរការ!</i>
 👉 <i>ចូលពិនិត្យ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
+  return sendTelegramMessage(text.trim(), { botToken: params.botToken, chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -126,6 +128,7 @@ export async function notifyExpiryWarning(params: {
   daysLeft: number;
   expiryDate: string;
   chatId?: string;
+  botToken?: string;
 }) {
   const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
   const text = `
@@ -139,7 +142,7 @@ export async function notifyExpiryWarning(params: {
 ⚡ <i>សូមចូលទៅកាន់ 1Click Boost Ads រួចស្កេន KHQR (Bakong) ដើម្បីបន្តសុពលភាព +៣០ ថ្ងៃស្វ័យប្រវត្តិ កុំឱ្យដាច់ការផ្សាយពាណិជ្ជកម្ម!</i>
 👉 <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
+  return sendTelegramMessage(text.trim(), { botToken: params.botToken, chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -249,6 +252,7 @@ export async function notifySmartRuleZeroMsgPaused(params: {
   spend: number | string;
   threshold: number | string;
   chatId?: string;
+  botToken?: string;
 }) {
   const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
   const text = `
@@ -266,7 +270,7 @@ export async function notifySmartRuleZeroMsgPaused(params: {
 💡 <i>ការផ្អាកនេះជួយសន្សំប្រាក់អ្នកកុំឱ្យខាតបង់ពេលគេងយប់!</i>
 👉 <i>ចូលពិនិត្យ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
+  return sendTelegramMessage(text.trim(), { botToken: params.botToken, chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -284,6 +288,7 @@ export async function notifySmartRuleHighCpaTriggered(params: {
   actionTaken: 'PAUSED' | 'REDUCED_BUDGET' | 'ALERT_ONLY';
   newBudget?: number | string;
   chatId?: string;
+  botToken?: string;
 }) {
   const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
   const actionLabel = 
@@ -308,7 +313,7 @@ export async function notifySmartRuleHighCpaTriggered(params: {
 ━━━━━━━━━━━━━━━━━━━━━
 👉 <i>ចូលពិនិត្យ និងកែសម្រួលនៅ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
+  return sendTelegramMessage(text.trim(), { botToken: params.botToken, chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -322,6 +327,7 @@ export async function notifyBoostSuccess(params: {
   budget?: string | number;
   budgetType?: string;
   chatId?: string;
+  botToken?: string;
 }) {
   const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
   const text = `
@@ -334,7 +340,7 @@ ${params.adName ? `📝 <b>ឈ្មោះ Ad:</b> <code>${escapeHtml(params.adN
 💡 <i>Facebook កំពុងពិនិត្យ Ad របស់អ្នក (ជាទូទៅចន្លោះពី ៥ ទៅ ៦០ នាទី)។ ប្រព័ន្ធនឹងផ្ញើសារប្រាប់អ្នកតាម Telegram នេះភ្លាមៗនៅពេល Facebook បាន Approved យល់ព្រម!</i>
 👉 <i>ចូលពិនិត្យ:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
+  return sendTelegramMessage(text.trim(), { botToken: params.botToken, chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
@@ -348,6 +354,7 @@ export async function notifyAdApproved(params: {
   accountName?: string;
   budget?: string | number;
   chatId?: string;
+  botToken?: string;
 }) {
   const time = new Date().toLocaleString('km-KH', { timeZone: 'Asia/Phnom_Penh' });
   const text = `
@@ -361,7 +368,7 @@ ${params.campaignName ? `🎯 <b>Campaign:</b> <code>${escapeHtml(params.campaig
 🚀 <i>ការផ្សាយពាណិជ្ជកម្មរបស់អ្នកបានចាប់ផ្ដើមដំណើរការ និងទៅដល់អតិថិជនពិតៗហើយ! សូមរង់ចាំទទួលសារឆាតចូល។</i>
 👉 <i>ចូលតាមដាន Results &amp; Messages:</i> <a href="https://www.1clickboostads.com">1clickboostads.com</a>
 `;
-  return sendTelegramMessage(text.trim(), { chatId: params.chatId, skipAdminFallback: true });
+  return sendTelegramMessage(text.trim(), { botToken: params.botToken, chatId: params.chatId, skipAdminFallback: true });
 }
 
 /**
