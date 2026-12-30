@@ -129,20 +129,49 @@ export default function CreateBoostTab({ ctx }: CreateBoostTabProps) {
   } = ctx;
 
   const [isCaptionExpanded, setIsCaptionExpanded] = React.useState(false);
-  const [isCaptionOverflowing, setIsCaptionOverflowing] = React.useState(false);
-  const captionRef = React.useRef<HTMLDivElement | null>(null);
-  const postMessage = selectedPostData?.message || "";
+  const postMessage = (selectedPostData?.message || "").trim();
   const selectedPostKey = selectedPostData?.id || selectedPost || "";
 
   React.useEffect(() => {
     setIsCaptionExpanded(false);
   }, [selectedPostKey, previewMode]);
 
-  React.useEffect(() => {
-    if (isCaptionExpanded || !captionRef.current) return;
-    const el = captionRef.current;
-    setIsCaptionOverflowing(el.scrollHeight > el.clientHeight + 1);
-  }, [postMessage, previewMode, isCaptionExpanded, selectedPostKey]);
+  const { previewCaption, isCaptionTruncated } = React.useMemo(() => {
+    const MAX_CHARS = 120;
+    const MAX_LINES = 3;
+    if (!postMessage) return { previewCaption: "", isCaptionTruncated: false };
+
+    const lines = postMessage.split(/\r?\n/);
+    const segmentText = (text: string): string[] => {
+      if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
+        const segmenter = new (Intl as any).Segmenter("km", { granularity: "grapheme" });
+        return Array.from(segmenter.segment(text), (s: any) => s.segment);
+      }
+      return Array.from(text);
+    };
+
+    const graphemes = segmentText(postMessage);
+    const hasTooManyLines = lines.length > MAX_LINES;
+    const hasTooManyChars = graphemes.length > MAX_CHARS;
+
+    if (!hasTooManyLines && !hasTooManyChars) {
+      return { previewCaption: postMessage, isCaptionTruncated: false };
+    }
+
+    let truncated = hasTooManyLines
+      ? lines.slice(0, MAX_LINES).join("\n")
+      : postMessage;
+    const truncatedGraphemes = segmentText(truncated);
+    if (truncatedGraphemes.length > MAX_CHARS) {
+      truncated = truncatedGraphemes.slice(0, MAX_CHARS).join("");
+      const lastSpace = truncated.lastIndexOf(" ");
+      if (lastSpace > MAX_CHARS * 0.65) {
+        truncated = truncated.slice(0, lastSpace);
+      }
+    }
+    truncated = truncated.replace(/[\s,.;:!?]+$/, "").trimEnd();
+    return { previewCaption: truncated, isCaptionTruncated: true };
+  }, [postMessage]);
 
   return (
               <form onSubmit={handleAutoBoost} className="grid grid-cols-1 xl:grid-cols-12 gap-6 animate-in fade-in duration-200 w-full items-start">
@@ -1575,23 +1604,35 @@ export default function CreateBoostTab({ ctx }: CreateBoostTabProps) {
                                 <span className={`tracking-widest text-[16px] -mt-2 ${theme === 'dark' ? 'text-slate-400' : 'text-[#65676B]'}`}>...</span>
                               </div>
                               {postMessage && (
-                                <div className={`px-3.5 pb-2.5 text-[13px] leading-[1.45] ${theme === 'dark' ? 'text-slate-300' : 'text-[#050505]'}`}>
-                                  <div
-                                    ref={captionRef}
-                                    className={`break-words whitespace-pre-line ${isCaptionExpanded ? '' : 'line-clamp-3'}`}
-                                  >
-                                    {postMessage}
-                                  </div>
-                                  {(isCaptionOverflowing || isCaptionExpanded) && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setIsCaptionExpanded((prev) => !prev)}
-                                      className={`mt-0.5 text-[12.5px] font-semibold hover:underline cursor-pointer ${theme === 'dark' ? 'text-slate-400 hover:text-slate-200' : 'text-[#65676B] hover:text-[#050505]'}`}
-                                    >
-                                      {isCaptionExpanded
-                                        ? (lang === 'kh' ? 'បង្រួម' : 'See less')
-                                        : (lang === 'kh' ? 'មើលបន្ថែម' : 'See more')}
-                                    </button>
+                                <div className={`px-3.5 pb-2.5 text-[13px] leading-[1.5] break-words whitespace-pre-line ${theme === 'dark' ? 'text-slate-300' : 'text-[#050505]'}`}>
+                                  {isCaptionExpanded || !isCaptionTruncated ? (
+                                    <>
+                                      {postMessage}
+                                      {isCaptionTruncated && (
+                                        <>
+                                          {" "}
+                                          <button
+                                            type="button"
+                                            onClick={() => setIsCaptionExpanded(false)}
+                                            className={`font-semibold hover:underline cursor-pointer ${theme === 'dark' ? 'text-slate-400 hover:text-slate-200' : 'text-[#65676B] hover:text-[#050505]'}`}
+                                          >
+                                            {lang === 'kh' ? 'បង្រួម' : 'See less'}
+                                          </button>
+                                        </>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <>
+                                      {previewCaption}
+                                      <span>... </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setIsCaptionExpanded(true)}
+                                        className={`font-semibold hover:underline cursor-pointer ${theme === 'dark' ? 'text-slate-400 hover:text-slate-200' : 'text-[#65676B] hover:text-[#050505]'}`}
+                                      >
+                                        {lang === 'kh' ? 'មើលបន្ថែម' : 'See more'}
+                                      </button>
+                                    </>
                                   )}
                                 </div>
                               )}
