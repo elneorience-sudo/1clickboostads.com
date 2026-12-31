@@ -3,16 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { sendTelegramMessage } from '@/lib/telegram';
 import { escapeHtml } from '@/lib/auth-guard';
 
-const SAFE_SENDER_LAST3_RE = /^\d{3}$/;
-const SAFE_SLIP_TIME_RE = /^\d{1,2}:\d{2}\s?(?:AM|PM)$/i;
 const CROSS_BANK_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours recency window to prevent stale collisions
-
-function sanitizeCrossBankMatch(last3Raw: unknown, slipTimeRaw: unknown): { last3: string; slipTime: string } | null {
-  const last3 = String(last3Raw || '').trim();
-  const slipTime = String(slipTimeRaw || '').trim().toUpperCase().replace(/\s+/g, ' ');
-  if (!SAFE_SENDER_LAST3_RE.test(last3) || !SAFE_SLIP_TIME_RE.test(slipTime)) return null;
-  return { last3, slipTime };
-}
 
 /** គណនា SHA-256 hash នៃរូបភាព Slip ដើម្បីចាប់ Slip ចាស់/ដដែលបាន 100% ទោះ AI Busy */
 export function computeSlipSha256(buffer: Buffer): string {
@@ -35,14 +26,287 @@ export interface SlipExtractionResult {
   currency: 'USD' | 'KHR' | null;
   trx_id: string | null;
   apv: string | null;
+  /** ឈ្មោះអ្នកវេរប្រាក់លើ Slip (សម្រាប់ផ្ទៀងពេលធនាគារលាក់ (*last3)) */
+  sender_name: string | null;
   /** ៣ ខ្ទង់ចុងក្រោយនៃលេខគណនីអ្នកវេរ (សម្រាប់ផ្ទៀង Wing / ACLEDA -> ABA KHQR) */
   sender_last3: string | null;
+  /** កាលបរិច្ឆេទលើ Slip ទម្រង់ "YYYY-MM-DD" ឬ "MM-DD" */
+  slip_date: string | null;
   /** ម៉ោងលើ Slip ទម្រង់ "HH:MM AM/PM" (ឧ. "03:59 PM") */
   slip_time: string | null;
   /** លេខសម្គាល់ទាំងអស់លើ Slip (Transaction code, Purchase #, Reference #, Hash ...) */
   candidate_ids: string[];
   receiver_name: string | null;
   date_time: string | null;
+}
+
+const KHMER_DIGITS = '០១២៣៤៥៦៧៨៩';
+
+const KHMER_MONTHS: Record<string, string> = {
+  'មករា': '01',
+  'កុម្ភៈ': '02',
+  'កុម្ភះ': '02',
+  'មីនា': '03',
+  'មិនា': '03',
+  'មេសា': '04',
+  'ឧសភា': '05',
+  'មិថុនា': '06',
+  'កក្កដា': '07',
+  'សីហា': '08',
+  'កញ្ញា': '09',
+  'តុលា': '10',
+  'វិច្ឆិកា': '11',
+  'ធ្នូ': '12',
+};
+
+const EN_MONTHS: Record<string, string> = {
+  jan: '01', january: '01',
+  feb: '02', february: '02',
+  mar: '03', march: '03',
+  apr: '04', april: '04',
+  may: '05',
+  jun: '06', june: '06',
+  jul: '07', july: '07',
+  aug: '08', august: '08',
+  sep: '09', sept: '09', september: '09',
+  oct: '10', october: '10',
+  nov: '11', november: '11',
+  dec: '12', december: '12',
+};
+
+function toAsciiDigits(str: string): string {
+  return str.replace(/[០-៩]/g, (d) => String(KHMER_DIGITS.indexOf(d)));
+}
+
+/**
+ * បំលែងម៉ោងពីគ្រប់ទម្រង់ (លេខខ្មែរ, ព្រឹក/រសៀល/ល្ងាច/យប់, 24h, 4:12PM)
+ * ទៅជាទម្រង់ស្តង់ដារ PayWay "HH:MM AM/PM" (ឧ. "04:12 PM", "12:42 PM")
+ */
+export function normalizeSlipTime(rawTime: string | null | undefined): string | null {
+  if (!rawTime) return null;
+  const text = toAsciiDigits(String(rawTime)).trim();
+  if (!text) return null;
+
+  const m = text.match(/(\d{1,2})\s*[:.]\s*(\d{2})(?:\s*[:.]\s*\d{2})?\s*(AM|PM|am|pm|ព្រឹក|ថ្ងៃត្រង់|រសៀល|ល្ងាច|យប់)?/);
+  if (!m) return null;
+
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  const periodRaw = (m[3] || '').toUpperCase();
+
+  if (!Number.isFinite(hour) || !Number.isFinite(minute) || minute < 0 || minute > 59 || hour < 0 || hour > 23) {
+    return null;
+  }
+
+  let meridiem: 'AM' | 'PM' | null = null;
+  if (periodRaw === 'AM' || periodRaw === 'ព្រឹក') {
+    meridiem = 'AM';
+  } else if (periodRaw === 'PM' || periodRaw === 'ថ្ងៃត្រង់' || periodRaw === 'រសៀល' || periodRaw === 'ល្ងាច') {
+    meridiem = 'PM';
+  } else if (periodRaw === 'យប់') {
+    // ១២ យប់ = 12 AM (midnight), ៦–១១ យប់ = PM, ១–៥ យប់ = AM
+    meridiem = hour === 12 || (hour >= 1 && hour <= 5) ? 'AM' : 'PM';
+  }
+
+  let hour24 = hour;
+  if (meridiem === 'AM') {
+    if (hour === 12) hour24 = 0;
+  } else if (meridiem === 'PM') {
+    if (hour < 12) hour24 = hour + 12;
+  }
+
+  const outMeridiem: 'AM' | 'PM' = hour24 >= 12 ? 'PM' : 'AM';
+  let hour12 = hour24 % 12;
+  if (hour12 === 0) hour12 = 12;
+
+  return `${String(hour12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${outMeridiem}`;
+}
+
+export function parseTimeToMinutes(rawTime: string | null | undefined): number | null {
+  const norm = normalizeSlipTime(rawTime);
+  if (!norm) return null;
+  const m = norm.match(/^(\d{2}):(\d{2})\s+(AM|PM)$/);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (m[3] === 'AM' && hour === 12) hour = 0;
+  if (m[3] === 'PM' && hour < 12) hour += 12;
+  return hour * 60 + minute;
+}
+
+/**
+ * បំលែងកាលបរិច្ឆេទពីគ្រប់ទម្រង់ (ឧ. "៣១ ធ្នូ ២០២៦", "31/12/2026", "Dec 31, 2026")
+ * ទៅជា "YYYY-MM-DD" (ឬ "MM-DD" បើគ្មានឆ្នាំ)
+ */
+export function normalizeSlipDate(rawDate: string | null | undefined): string | null {
+  if (!rawDate) return null;
+  const text = toAsciiDigits(String(rawDate)).trim();
+  if (!text) return null;
+
+  // YYYY-MM-DD
+  let m = text.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
+  if (m) {
+    const [, y, mo, d] = m;
+    if (Number(mo) >= 1 && Number(mo) <= 12 && Number(d) >= 1 && Number(d) <= 31) {
+      return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    }
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY
+  m = text.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/);
+  if (m) {
+    const [, d, mo, y] = m;
+    if (Number(mo) >= 1 && Number(mo) <= 12 && Number(d) >= 1 && Number(d) <= 31) {
+      return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    }
+  }
+
+  // Khmer month format: "31 ធ្នូ 2026"
+  for (const [khMonth, mm] of Object.entries(KHMER_MONTHS)) {
+    const re = new RegExp(`(\\d{1,2})\\s*${khMonth}\\s*(20\\d{2})?`);
+    const km = text.match(re);
+    if (km) {
+      const dd = km[1].padStart(2, '0');
+      return km[2] ? `${km[2]}-${mm}-${dd}` : `${mm}-${dd}`;
+    }
+  }
+
+  // English month format: "Dec 31, 2026" or "31 Dec 2026" or "Dec 31"
+  const enMatch1 = text.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:,?\s*(20\d{2}))?\b/i);
+  if (enMatch1) {
+    const mm = EN_MONTHS[enMatch1[1].toLowerCase()];
+    const dd = enMatch1[2].padStart(2, '0');
+    if (mm) return enMatch1[3] ? `${enMatch1[3]}-${mm}-${dd}` : `${mm}-${dd}`;
+  }
+  const enMatch2 = text.match(/\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:,?\s*(20\d{2}))?\b/i);
+  if (enMatch2) {
+    const mm = EN_MONTHS[enMatch2[2].toLowerCase()];
+    const dd = enMatch2[1].padStart(2, '0');
+    if (mm) return enMatch2[3] ? `${enMatch2[3]}-${mm}-${dd}` : `${mm}-${dd}`;
+  }
+
+  return null;
+}
+
+function extractMonthDay(rawDate: string | null | undefined): string | null {
+  const norm = normalizeSlipDate(rawDate);
+  if (!norm) return null;
+  const parts = norm.split('-');
+  if (parts.length === 3) return `${parts[1]}-${parts[2]}`;
+  if (parts.length === 2) return `${parts[0]}-${parts[1]}`;
+  return null;
+}
+
+function toPhnomPenhMonthDayAndMinutes(iso: string | null | undefined): { monthDay: string | null; minutes: number | null } {
+  if (!iso) return { monthDay: null, minutes: null };
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return { monthDay: null, minutes: null };
+  const dateStr = dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Phnom_Penh' }); // YYYY-MM-DD
+  const timeStr = dt.toLocaleTimeString('en-US', {
+    timeZone: 'Asia/Phnom_Penh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return {
+    monthDay: extractMonthDay(dateStr),
+    minutes: parseTimeToMinutes(timeStr),
+  };
+}
+
+export interface PayWayMessageMeta {
+  sender_name: string | null;
+  sender_last3: string | null;
+  month_day: string | null;
+  time_minutes: number | null;
+  apv: string | null;
+}
+
+/** ទាញយកទិន្នន័យសំខាន់ៗពីសារ PayWay by ABA (គាំទ្រគ្រប់ធនាគារវេរចូល Group តែមួយ) */
+export function parsePayWayMessageMeta(rawMessage: string | null | undefined): PayWayMessageMeta {
+  const text = String(rawMessage || '').trim();
+  const senderMatch = text.match(/(?:paid by|from)\s+([A-Za-z0-9\s.'-]+?)(?:\s*\(\*?\d{2,4}\)|\s+on\s|\s+via\s|$)/i);
+  const last3Match = text.match(/\(\*(\d{3,4})\)/);
+  const dateTimeMatch = text.match(/\bon\s+([A-Za-z]{3,9}\s+\d{1,2}),?\s+(\d{1,2}:\d{2}\s*(?:AM|PM))/i);
+  const apvMatch = text.match(/APV\s*[:#]?\s*(\d{4,10})/i);
+
+  return {
+    sender_name: senderMatch ? senderMatch[1].trim() : null,
+    sender_last3: last3Match ? last3Match[1].slice(-3) : null,
+    month_day: dateTimeMatch ? extractMonthDay(dateTimeMatch[1]) : null,
+    time_minutes: dateTimeMatch ? parseTimeToMinutes(dateTimeMatch[2]) : null,
+    apv: apvMatch ? apvMatch[1] : null,
+  };
+}
+
+/** ផ្ទៀងផ្ទាត់ឈ្មោះអ្នកវេរប្រាក់ (មិនប្រកាន់អក្សរតូច/ធំ និងអាចបញ្ច្រាសលំដាប់នាម/គោត្តនាមបាន) */
+export function isSameSenderName(
+  slipName: string | null | undefined,
+  bankName: string | null | undefined
+): boolean {
+  const clean = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const a = clean(String(slipName || ''));
+  const b = clean(String(bankName || ''));
+  if (!a || !b) return false;
+  if (a === b) return true;
+
+  const tokensA = Array.from(new Set(a.split(' ').filter((t) => t.length >= 2)));
+  const tokensB = Array.from(new Set(b.split(' ').filter((t) => t.length >= 2)));
+  if (tokensA.length === 0 || tokensB.length === 0) return false;
+
+  const shorter = tokensA.length <= tokensB.length ? tokensA : tokensB;
+  const longerSet = new Set(tokensA.length <= tokensB.length ? tokensB : tokensA);
+
+  // សុវត្ថិភាព៖ ត្រូវមានយ៉ាងតិច ២ ពាក្យដូចគ្នា (ឬ ១ ពាក្យវែង >= 6 តួអក្សរដែលដូចគ្នាបេះបិទ)
+  if (shorter.length === 1) {
+    return shorter[0].length >= 6 && tokensA.length === 1 && tokensB.length === 1 && longerSet.has(shorter[0]);
+  }
+  return shorter.every((tok) => longerSet.has(tok));
+}
+
+/**
+ * ផ្ទៀងផ្ទាត់ថ្ងៃ + ម៉ោងលើ Slip ទល់នឹងសារ PayWay ក្នុងរង្វង់ ±maxDiffMinutes នាទី (default: 2 នាទី)
+ * ការពារករណី Bakong KHQR យឺត 10–90 វិនាទី និងករណី Slip សរសេរជាភាសាខ្មែរ/24h
+ */
+export function isBankTxTimeMatch(
+  bankTx: { raw_message?: string | null; received_at?: string | null },
+  slipDate: string | null | undefined,
+  slipTime: string | null | undefined,
+  maxDiffMinutes = 2
+): boolean {
+  const slipMinutes = parseTimeToMinutes(slipTime);
+  if (slipMinutes === null) return false;
+
+  const meta = parsePayWayMessageMeta(bankTx.raw_message);
+  let bankMinutes = meta.time_minutes;
+  let bankMonthDay = meta.month_day;
+
+  if (bankMinutes === null || bankMonthDay === null) {
+    const fallback = toPhnomPenhMonthDayAndMinutes(bankTx.received_at);
+    if (bankMinutes === null) bankMinutes = fallback.minutes;
+    if (bankMonthDay === null) bankMonthDay = fallback.monthDay;
+  }
+
+  if (bankMinutes === null) return false;
+
+  const rawDiff = Math.abs(slipMinutes - bankMinutes);
+  const diff = Math.min(rawDiff, 1440 - rawDiff);
+  if (diff > maxDiffMinutes) return false;
+
+  const slipMonthDay = extractMonthDay(slipDate);
+  if (slipMonthDay && bankMonthDay && slipMonthDay !== bankMonthDay) {
+    // អនុញ្ញាតករណីឆ្លងកណ្តាលអធ្រាត្រ 23:59 ↔ 00:01 តែប៉ុណ្ណោះ
+    const isMidnightWrap = rawDiff > 1400;
+    if (!isMidnightWrap) return false;
+  }
+
+  return true;
 }
 
 export interface BankAlertParsed {
@@ -192,17 +456,19 @@ export async function extractSlipWithGemini(
   mimeType: string
 ): Promise<SlipExtractionResult | null> {
   const prompt = `
-You are a Cambodian bank transfer slip OCR extractor (ABA, ACLEDA, Wing, Bakong KHQR, Canadia, Prince, Sathapana, etc.).
+You are a Cambodian bank transfer slip OCR extractor (ABA, ACLEDA, Wing, Bakong KHQR, Canadia, Prince, Sathapana, Chip Mong, Hattha, Phillip, Vattanac, AMK, etc.).
 Analyze this image and return ONLY valid JSON with these exact fields:
 {
   "is_bank_slip": true/false,
   "bank_name": "ABA" | "ACLEDA" | "Bakong" | "Wing" | string | null,
-  "amount": number or null (numeric value only, e.g. 10.50 or 40000),
+  "amount": number or null (numeric value only, e.g. 5.00 or 20000),
   "currency": "USD" | "KHR" | null,
   "trx_id": string or null (main Transaction ID / លេខកូដប្រតិបត្តិការ),
   "apv": string or null (APV / approval code if shown),
-  "sender_last3": string or null (last 3 digits ONLY of the sender "From Account" number, e.g. "776"),
-  "slip_time": string or null (exact time shown in 12-hour "HH:MM AM/PM" format, e.g. "03:59 PM"),
+  "sender_name": string or null (name of the sender / "From Account" holder, e.g. "Seng Soveasna" or "TUON LALIN" — NOT the receiver "SOVEASNA SENG"),
+  "sender_last3": string or null (last 3 digits ONLY of the sender "From Account" number, e.g. "080" or "776"),
+  "slip_date": string or null (date in "YYYY-MM-DD" format; convert Khmer digits ០-៩ and Khmer months មករា..ធ្នូ to Arabic numbers, e.g. "៣១ ធ្នូ ២០២៦" -> "2026-12-31"),
+  "slip_time": string or null (exact time shown in 12-hour zero-padded "HH:MM AM/PM" format; convert Khmer digits ០-៩ and ព្រឹក=AM, ថ្ងៃត្រង់/រសៀល/ល្ងាច=PM, e.g. "១២:៤២ ល្ងាច" -> "12:42 PM", "16:12" -> "04:12 PM"),
   "candidate_ids": [array of EVERY identifier number printed on the slip exactly as shown: Transaction ID, លេខកូដប្រតិបត្តិការ, Trx. ID, Purchase #, Reference #, Ref No., Hash, Bill No. — do NOT include phone or account numbers],
   "receiver_name": string or null,
   "date_time": string or null
@@ -230,6 +496,8 @@ Return ONLY JSON, no markdown or extra text.
     const candidateIds = Array.isArray(parsed.candidate_ids)
       ? parsed.candidate_ids.map((v: unknown) => String(v).trim()).filter(Boolean).slice(0, 10)
       : [];
+    const normalizedTime = normalizeSlipTime(parsed.slip_time || parsed.date_time);
+    const normalizedDate = normalizeSlipDate(parsed.slip_date || parsed.date_time);
     return {
       is_bank_slip: Boolean(parsed.is_bank_slip),
       bank_name: parsed.bank_name ? String(parsed.bank_name) : null,
@@ -237,10 +505,12 @@ Return ONLY JSON, no markdown or extra text.
       currency: parsed.currency === 'KHR' ? 'KHR' : parsed.currency === 'USD' ? 'USD' : null,
       trx_id: parsed.trx_id ? String(parsed.trx_id).trim() : null,
       apv: parsed.apv ? String(parsed.apv).replace(/\D/g, '') || null : null,
+      sender_name: parsed.sender_name ? String(parsed.sender_name).trim() : null,
       sender_last3: parsed.sender_last3
-        ? String(parsed.sender_last3).replace(/\D/g, '').slice(-3) || null
+        ? toAsciiDigits(String(parsed.sender_last3)).replace(/\D/g, '').slice(-3) || null
         : null,
-      slip_time: parsed.slip_time ? String(parsed.slip_time).trim().toUpperCase() : null,
+      slip_date: normalizedDate,
+      slip_time: normalizedTime,
       candidate_ids: candidateIds,
       receiver_name: parsed.receiver_name ? String(parsed.receiver_name) : null,
       date_time: parsed.date_time ? String(parsed.date_time) : null,
@@ -515,25 +785,38 @@ export async function findUsedDuplicateSlip(
     }
   }
 
-  // Layer 3: Cross-bank fallback (sender_last3 + slip_time within last 24h)
-  const crossBankDup = sanitizeCrossBankMatch(slipData.sender_last3, slipData.slip_time);
-  if (crossBankDup) {
+  // Layer 3: Cross-bank fallback (sender_last3 or sender_name + normalized date/time ±2 min within last 24h)
+  const normSlipTime = normalizeSlipTime(slipData.slip_time);
+  const normSlipDate = normalizeSlipDate(slipData.slip_date || slipData.date_time);
+  if (normSlipTime && (slipData.sender_last3 || slipData.sender_name)) {
     const cutoffIso = new Date(Date.now() - CROSS_BANK_WINDOW_MS).toISOString();
-    const { data } = await supabaseAdmin
+    const { data: recentTxs } = await supabaseAdmin
       .from('bank_transactions')
-      .select('trx_id, matched_email, status')
+      .select('trx_id, matched_email, status, raw_message, received_at')
       .gte('received_at', cutoffIso)
-      .ilike('raw_message', `%(*${crossBankDup.last3})%`)
-      .ilike('raw_message', `%${crossBankDup.slipTime}%`)
-      .limit(5);
-    if (data && data.length > 0 && data.every((tx: any) => tx.status === 'matched')) {
-      const trxId = data[0].trx_id;
+      .order('received_at', { ascending: false })
+      .limit(100);
+
+    const timeMatches = (recentTxs || []).filter((tx: any) => {
+      if (!isBankTxTimeMatch(tx, normSlipDate, normSlipTime, 2)) return false;
+      const meta = parsePayWayMessageMeta(tx.raw_message);
+      if (slipData.sender_last3 && meta.sender_last3) {
+        return meta.sender_last3 === slipData.sender_last3;
+      }
+      if (slipData.sender_name && meta.sender_name) {
+        return isSameSenderName(slipData.sender_name, meta.sender_name);
+      }
+      return false;
+    });
+
+    if (timeMatches.length > 0 && timeMatches.every((tx: any) => tx.status === 'matched')) {
+      const trxId = timeMatches[0].trx_id;
       return {
         trxId,
-        matchedEmail: data[0].matched_email || null,
+        matchedEmail: timeMatches[0].matched_email || null,
         source: 'sender_time',
         previousStatus: 'approved',
-        reason: `Slip នេះជា Slip ចាស់ដែលត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${trxId} • ម៉ោង ${crossBankDup.slipTime})។ សូមបង់ប្រាក់ថ្មី និង Upload រូបភាព Slip ប្រតិបត្តិការថ្មី!`,
+        reason: `Slip នេះជា Slip ចាស់ដែលត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${trxId} • ម៉ោង ${normSlipTime})។ សូមបង់ប្រាក់ថ្មី និង Upload រូបភាព Slip ប្រតិបត្តិការថ្មី!`,
       };
     }
   }
@@ -542,9 +825,11 @@ export async function findUsedDuplicateSlip(
 }
 
 /**
- * ផ្ទៀងផ្ទាត់ Slip ដែលភ្ញៀវទើប Upload ជាមួយទិន្នន័យលុយចូលកុងក្នុង bank_transactions
- * - ផ្ទៀងតាមលេខសម្គាល់ទាំងអស់លើ Slip (Transaction code, Purchase #, Reference #) ទល់នឹង Trx ID ក្នុងសារធនាគារ
- * - បើរកមិនឃើញ ផ្ទៀងតាម APV + ចំនួនទឹកប្រាក់
+ * ផ្ទៀងផ្ទាត់ Slip ដែលភ្ញៀវទើប Upload ជាមួយទិន្នន័យលុយចូលកុងក្នុង bank_transactions (4-Tier Multi-Bank)
+ * - Tier 1: ផ្ទៀងលេខសម្គាល់ទាំងអស់លើ Slip (Trx ID / Purchase # / Reference #)
+ * - Tier 2: ផ្ទៀង APV + ចំនួនទឹកប្រាក់គម្រោង
+ * - Tier 3: Cross-bank (*last3) + ថ្ងៃ + ម៉ោង (±2 នាទី) + ចំនួនទឹកប្រាក់គម្រោង (unique match only)
+ * - Tier 4: Cross-bank (ឈ្មោះអ្នកវេរ sender_name) + ថ្ងៃ + ម៉ោង (±2 នាទី) + ចំនួនទឹកប្រាក់គម្រោង (unique match only)
  */
 export async function tryMatchSlipWithBankTransactions(
   email: string,
@@ -568,6 +853,7 @@ export async function tryMatchSlipWithBankTransactions(
   const candidateIds = getSlipCandidateIds(slipData);
   let bankTx: any = null;
 
+  // Tier 1: Exact Transaction ID / Purchase # / Reference #
   if (candidateIds.length > 0) {
     const { data } = await supabaseAdmin
       .from('bank_transactions')
@@ -577,7 +863,6 @@ export async function tryMatchSlipWithBankTransactions(
       .limit(1);
     bankTx = data?.[0] || null;
 
-    // ពិនិត្យមើលថាតើ Slip នេះធ្លាប់ប្រើរួចហើយឬនៅ
     if (!bankTx) {
       const { data: usedRows } = await supabaseAdmin
         .from('bank_transactions')
@@ -596,6 +881,7 @@ export async function tryMatchSlipWithBankTransactions(
     }
   }
 
+  // Tier 2: APV code
   if (!bankTx && slipData.apv) {
     const { data } = await supabaseAdmin
       .from('bank_transactions')
@@ -606,30 +892,39 @@ export async function tryMatchSlipWithBankTransactions(
     bankTx = data?.[0] || null;
   }
 
-  // ៣. សម្រាប់ការវេរឆ្លងធនាគារ (ឧ. Wing / ACLEDA / Bakong -> ABA KHQR) ដែល Trx ID ខុសគ្នា៖
-  // ផ្ទៀងផ្ទាត់ ៣ ខ្ទង់ចុងក្រោយគណនី (*776) + ម៉ោង (03:59 PM) ក្នុងរង្វង់ 24 ម៉ោង + ចំនួនទឹកប្រាក់ត្រូវគម្រោង
-  const crossBankMatch = sanitizeCrossBankMatch(slipData.sender_last3, slipData.slip_time);
-  if (!bankTx && crossBankMatch) {
+  // Tier 3 & Tier 4: Universal Cross-Bank Matching (ACLEDA / Wing / Bakong / Canadia / etc. -> ABA KHQR)
+  const normSlipTime = normalizeSlipTime(slipData.slip_time);
+  const normSlipDate = normalizeSlipDate(slipData.slip_date || slipData.date_time);
+
+  if (!bankTx && normSlipTime && (slipData.sender_last3 || slipData.sender_name)) {
     const cutoffIso = new Date(Date.now() - CROSS_BANK_WINDOW_MS).toISOString();
-    const { data } = await supabaseAdmin
+    const { data: recentTxs } = await supabaseAdmin
       .from('bank_transactions')
       .select('*')
       .gte('received_at', cutoffIso)
-      .ilike('raw_message', `%(*${crossBankMatch.last3})%`)
-      .ilike('raw_message', `%${crossBankMatch.slipTime}%`)
-      .limit(5);
-    if (data && data.length > 0) {
-      const unmatched = data.filter((tx: any) => tx.status === 'unmatched');
+      .order('received_at', { ascending: false })
+      .limit(100);
+
+    const resolveCrossBankCandidate = (
+      candidates: any[],
+      matchLabel: string
+    ): { tx: any | null; error?: { matched: boolean; duplicate?: boolean; trxId?: string; reason: string } } => {
+      if (candidates.length === 0) return { tx: null };
+      const unmatched = candidates.filter((tx: any) => tx.status === 'unmatched');
       if (unmatched.length === 0) {
-        const used = data[0];
+        const used = candidates[0];
         return {
-          matched: false,
-          duplicate: true,
-          trxId: used.trx_id,
-          reason: `♻️ Slip នេះត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${used.trx_id}, Email: ${used.matched_email || 'N/A'})`,
+          tx: null,
+          error: {
+            matched: false,
+            duplicate: true,
+            trxId: used.trx_id,
+            reason: `♻️ Slip នេះត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${used.trx_id}, Email: ${used.matched_email || 'N/A'})`,
+          },
         };
       }
-      const exactMatch = unmatched.find((tx: any) =>
+
+      const exactMatches = unmatched.filter((tx: any) =>
         Boolean(
           resolveExactPlanDays(
             Number(tx.amount),
@@ -638,14 +933,62 @@ export async function tryMatchSlipWithBankTransactions(
           )
         )
       );
-      if (!exactMatch) {
-        const found = unmatched[0];
+
+      if (exactMatches.length === 1) {
+        return { tx: exactMatches[0] };
+      }
+
+      if (exactMatches.length > 1) {
         return {
-          matched: false,
-          reason: `💸 ទឹកប្រាក់ចូលកុងពិត (${found.amount} ${found.currency}) មិនត្រូវគ្នានឹងគម្រោងដែលភ្ញៀវរើស ($${expectedUsdAmount})!`,
+          tx: null,
+          error: {
+            matched: false,
+            reason: `⚠️ រកឃើញប្រតិបត្តិការដូចគ្នា ${exactMatches.length} ដង (${matchLabel}) — សូម Admin ពិនិត្យផ្ទាល់ដើម្បីសុវត្ថិភាព!`,
+          },
         };
       }
-      bankTx = exactMatch;
+
+      const found = unmatched[0];
+      return {
+        tx: null,
+        error: {
+          matched: false,
+          reason: `💸 ទឹកប្រាក់ចូលកុងពិត (${found.amount} ${found.currency}) មិនត្រូវគ្នានឹងគម្រោងដែលភ្ញៀវរើស ($${expectedUsdAmount})!`,
+        },
+      };
+    };
+
+    const inTimeWindow = (recentTxs || []).filter((tx: any) =>
+      isBankTxTimeMatch(tx, normSlipDate, normSlipTime, 2)
+    );
+
+    // Tier 3: sender_last3 + normalized date + time (±2 min)
+    if (slipData.sender_last3) {
+      const last3Candidates = inTimeWindow.filter((tx: any) => {
+        const meta = parsePayWayMessageMeta(tx.raw_message);
+        return meta.sender_last3 === slipData.sender_last3;
+      });
+      const res3 = resolveCrossBankCandidate(last3Candidates, `*${slipData.sender_last3} • ${normSlipTime}`);
+      if (res3.tx) {
+        bankTx = res3.tx;
+      } else if (res3.error) {
+        return res3.error;
+      }
+    }
+
+    // Tier 4: sender_name + normalized date + time (±2 min) — when bank slip hides (*last3)
+    if (!bankTx && slipData.sender_name) {
+      const nameCandidates = inTimeWindow.filter((tx: any) => {
+        const meta = parsePayWayMessageMeta(tx.raw_message);
+        const bankSender = meta.sender_name || tx.sender_name;
+        return isSameSenderName(slipData.sender_name, bankSender);
+      });
+      const res4 = resolveCrossBankCandidate(nameCandidates, `${slipData.sender_name} • ${normSlipTime}`);
+      if (res4.tx) {
+        bankTx = res4.tx;
+      } else if (res4.error) {
+        return res4.error;
+      }
     }
   }
 
@@ -704,7 +1047,7 @@ export async function tryMatchSlipWithBankTransactions(
 
 /**
  * ករណីភ្ញៀវ Upload Slip មុនពេលសារធនាគារចូល Telegram៖
- * ពេលសារធនាគារមកដល់ Webhook ត្រូវឆែករក Slip កំពុង Pending ដែលមានលេខសម្គាល់ ឬ APV ត្រូវគ្នា
+ * ពេលសារធនាគារមកដល់ Webhook ត្រូវឆែករក Slip កំពុង Pending ដែលមានលេខសម្គាល់, APV, ឬ Cross-bank (*last3 / ឈ្មោះ + ថ្ងៃ/ម៉ោង ±2 នាទី) ត្រូវគ្នា
  */
 export async function matchPendingSlipsForBankTx(bankTx: {
   id: string;
@@ -713,6 +1056,7 @@ export async function matchPendingSlipsForBankTx(bankTx: {
   amount: number;
   currency: 'USD' | 'KHR';
   raw_message?: string | null;
+  received_at?: string | null;
 }): Promise<string | null> {
   const { data: pendingSubs } = await supabaseAdmin
     .from('customer_subscriptions')
@@ -722,7 +1066,8 @@ export async function matchPendingSlipsForBankTx(bankTx: {
 
   if (!pendingSubs || pendingSubs.length === 0) return null;
 
-  const bankApv = extractApvFromMessage(bankTx.raw_message);
+  const meta = parsePayWayMessageMeta(bankTx.raw_message);
+  const bankApv = meta.apv || extractApvFromMessage(bankTx.raw_message);
 
   for (const sub of pendingSubs) {
     const history = Array.isArray(sub.payment_history) ? sub.payment_history : [];
@@ -735,14 +1080,19 @@ export async function matchPendingSlipsForBankTx(bankTx: {
     });
     const idMatch = slipIds.includes(bankTx.trx_id_normalized);
     const apvMatch = !!bankApv && !!latestPending.ocr_apv && String(latestPending.ocr_apv) === bankApv;
-    const rawMsgUpper = String(bankTx.raw_message || '').toUpperCase();
-    const crossBankFields = sanitizeCrossBankMatch(latestPending.ocr_sender_last3, latestPending.ocr_slip_time);
-    const crossBankMatch =
-      !!crossBankFields &&
-      rawMsgUpper.includes(`(*${crossBankFields.last3})`) &&
-      rawMsgUpper.includes(crossBankFields.slipTime);
 
-    if (!idMatch && !apvMatch && !crossBankMatch) continue;
+    const slipDate = latestPending.ocr_slip_date || null;
+    const slipTime = latestPending.ocr_slip_time || null;
+    const inTimeWindow = slipTime ? isBankTxTimeMatch(bankTx, slipDate, slipTime, 2) : false;
+
+    const last3 = String(latestPending.ocr_sender_last3 || '').trim();
+    const crossBankLast3Match = inTimeWindow && !!last3 && !!meta.sender_last3 && meta.sender_last3 === last3;
+
+    const slipSenderName = latestPending.ocr_sender_name || null;
+    const crossBankNameMatch =
+      inTimeWindow && !!slipSenderName && !!meta.sender_name && isSameSenderName(slipSenderName, meta.sender_name);
+
+    if (!idMatch && !apvMatch && !crossBankLast3Match && !crossBankNameMatch) continue;
 
     const expectedAmount = Number(latestPending?.amount ?? sub.amount ?? 5);
     const daysToAdd = resolveExactPlanDays(Number(bankTx.amount), bankTx.currency, expectedAmount);
