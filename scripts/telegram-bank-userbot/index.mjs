@@ -72,8 +72,19 @@ async function start() {
 
   // សារដែលបញ្ជូនមិនចេញ (Website ដាច់ / Error) — រក្សាទុកដើម្បីព្យាយាមម្តងទៀត
   const retryQueue = new Map();
+  // កត់ត្រា Message ID ដែលបានបញ្ជូនរួចហើយ (កុំឱ្យ Polling ផ្ញើសារចាស់ៗជាន់គ្នា)
+  const seenMsgKeys = new Set();
+
+  function markSeen(key) {
+    seenMsgKeys.add(key);
+    if (seenMsgKeys.size > 1000) {
+      const first = seenMsgKeys.values().next().value;
+      if (first !== undefined) seenMsgKeys.delete(first);
+    }
+  }
 
   async function forwardToWebsite(text, msgId, chatId) {
+    const key = `${chatId}:${msgId}`;
     try {
       const res = await fetch(webhookUrl, {
         method: 'POST',
@@ -82,15 +93,17 @@ async function start() {
           'x-webhook-secret': webhookSecret,
         },
         body: JSON.stringify({ message: text, telegram_msg_id: msgId }),
+        signal: AbortSignal.timeout(15_000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const result = await res.json();
       console.log(`➡️ [${chatId}#${msgId}] លទ្ធផលពី Website:`, result);
-      retryQueue.delete(`${chatId}:${msgId}`);
+      retryQueue.delete(key);
+      markSeen(key);
       return true;
     } catch (err) {
       console.error(`❌ [${chatId}#${msgId}] បញ្ជូនទៅ Website បរាជ័យ (${err.message}) — នឹងព្យាយាមម្តងទៀត`);
-      retryQueue.set(`${chatId}:${msgId}`, { text, msgId, chatId });
+      retryQueue.set(key, { text, msgId, chatId });
       return false;
     }
   }
@@ -102,20 +115,65 @@ async function start() {
     }
   }, 60_000);
 
-  // ពេលបើក Userbot: ទាញយកសារចុងក្រោយក្នុង Group ធនាគារ ដើម្បីកុំឱ្យខកសារពេល Userbot បិទ
-  // (សារដែលកត់ត្រារួចហើយ Website នឹងរំលងដោយស្វ័យប្រវត្តិ)
-  if (targetGroupIds.length > 0) {
-    for (const groupId of targetGroupIds) {
-      try {
-        const recent = await client.getMessages(groupId, { limit: 30 });
-        console.log(`🔄 កំពុងផ្ទៀងសារចាស់ ${recent.length} សារពី Group ${groupId}...`);
-        for (const msg of recent.reverse()) {
-          if (msg?.message) await forwardToWebsite(msg.message, msg.id, groupId);
+  // Sync / Catch-up Polling ការពារករណី GramJS NewMessage ស្ងាត់ដោយគ្មាន Error (Silent Freeze)
+  let isSyncing = false;
+  let consecutiveSyncErrors = 0;
+
+  async function syncRecentMessages(limit = 15, label = 'poll') {
+    if (targetGroupIds.length === 0 || isSyncing) return;
+    isSyncing = true;
+    let hadError = false;
+    try {
+      if (!client.connected) {
+        console.warn('⚠️ Telegram client disconnected — កំពុងភ្ជាប់ឡើងវិញ...');
+        await client.connect();
+      }
+
+      for (const groupId of targetGroupIds) {
+        try {
+          const recent = await client.getMessages(groupId, { limit });
+          if (label === 'startup') {
+            console.log(`🔄 កំពុងផ្ទៀងសារចាស់ ${recent.length} សារពី Group ${groupId}...`);
+          }
+          for (const msg of recent.reverse()) {
+            if (!msg?.message || !msg.id) continue;
+            const key = `${groupId}:${msg.id}`;
+            if (seenMsgKeys.has(key) || retryQueue.has(key)) continue;
+            if (label === 'poll') {
+              console.log(`🔎 [Catch-up] រកឃើញសារថ្មីដែលខកពី NewMessage (${groupId}#${msg.id})`);
+            }
+            await forwardToWebsite(msg.message, msg.id, groupId);
+          }
+        } catch (err) {
+          hadError = true;
+          console.error(`⚠️ មិនអាចទាញសារពី Group ${groupId}:`, err.message);
         }
-      } catch (err) {
-        console.error(`⚠️ មិនអាចទាញសារចាស់ពី Group ${groupId}:`, err.message);
+      }
+      consecutiveSyncErrors = hadError ? consecutiveSyncErrors + 1 : 0;
+    } catch (err) {
+      consecutiveSyncErrors += 1;
+      console.error('⚠️ Telegram reconnect/sync failed:', err?.message || err);
+    } finally {
+      isSyncing = false;
+      // បើដាច់ជាប់គ្នាច្រើនដង ឱ្យ Railway auto-restart យក Connection ថ្មីស្អាត
+      if (consecutiveSyncErrors >= 10) {
+        console.error('❌ Telegram sync បរាជ័យ 10 ដងជាប់គ្នា — Exit ដើម្បីឱ្យ Railway Restart...');
+        process.exit(1);
       }
     }
+  }
+
+  // ពេលបើក Userbot: ទាញយកសារចុងក្រោយ 30 សារ ដើម្បីកុំឱ្យខកសារពេល Userbot បិទ/Restart
+  await syncRecentMessages(30, 'startup');
+
+  // បន្ត Poll រៀងរាល់ 20 វិនាទី ជា Backup ឱ្យ NewMessage + Keep-Alive 24/7
+  if (targetGroupIds.length > 0) {
+    setInterval(() => {
+      syncRecentMessages(15, 'poll').catch((err) => {
+        console.error('⚠️ Poll sync error:', err?.message || err);
+      });
+    }, 20_000);
+    console.log('⏱️ បានបើក Catch-up Polling រៀងរាល់ 20 វិនាទី (ការពារ GramJS ស្ងាត់/គាំង)');
   }
 
   client.addEventHandler(async (event) => {
@@ -129,6 +187,9 @@ async function start() {
     }
 
     if (!targetGroupIds.includes(chatId)) return;
+
+    const key = `${chatId}:${message.id}`;
+    if (seenMsgKeys.has(key)) return;
 
     console.log(`💰 ទទួលបានសារធនាគារថ្មី (Msg ID: ${message.id})`);
     await forwardToWebsite(message.message, message.id, chatId);
