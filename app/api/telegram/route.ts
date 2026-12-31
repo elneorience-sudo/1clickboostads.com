@@ -94,12 +94,12 @@ export async function POST(req: Request) {
     }
 
     // ការពារកុំឱ្យ User ទូទៅផ្ញើ Notification ទៅកាន់ Telegram Chat ID របស់អ្នកដទៃ ឬផ្ញើសារក្លែងចូល Group Admin
-    // (លើកលែងតែ action === 'test' ដែលផ្ញើសារ Welcome ថេររបស់ Server)
     if (
-      action !== 'test' &&
-      targetChatId &&
       !isAdmin &&
-      (targetChatId === adminChatId || !userSavedChatId || targetChatId !== userSavedChatId)
+      (
+        (action === 'test' && (!targetChatId || (adminChatId && targetChatId === adminChatId))) ||
+        (action !== 'test' && targetChatId && (targetChatId === adminChatId || !userSavedChatId || targetChatId !== userSavedChatId))
+      )
     ) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: អ្នកអាចផ្ញើ Notification ទៅកាន់ Telegram របស់អ្នកផ្ទាល់តែប៉ុណ្ណោះ' },

@@ -108,8 +108,20 @@ export async function POST(req: Request) {
     const file = formData.get('slipFile') as File | null;
     // បង្ខំឱ្យប្រើ Email ពី JWT Session ពិតប្រាកដ (ហាមក្លែងបន្លំ Email អ្នកដទៃ)
     const email = String(user.email).trim().toLowerCase();
+    const ALLOWED_PLAN_AMOUNTS = new Map<number, number>([
+      [5, 30],
+      [10, 90],
+      [35, 365],
+    ]);
     const rawAmount = Number(formData.get('amount'));
-    const amount = Number.isFinite(rawAmount) && rawAmount > 0 ? Math.min(rawAmount, 10000) : 5.00;
+    if (!Number.isFinite(rawAmount) || !ALLOWED_PLAN_AMOUNTS.has(rawAmount)) {
+      return NextResponse.json(
+        { success: false, error: 'តម្លៃគម្រោងមិនត្រឹមត្រូវទេ! សូមជ្រើសរើសគម្រោង $5, $10, ឬ $35។' },
+        { status: 400 }
+      );
+    }
+    const amount = rawAmount;
+    const planDays = ALLOWED_PLAN_AMOUNTS.get(amount) || 30;
     const planName = String(formData.get('planName') || 'កញ្ចប់ស្តង់ដារ (Starter)').slice(0, 100);
     const phone = String(formData.get('phone') || '').slice(0, 30);
 
@@ -303,7 +315,7 @@ export async function POST(req: Request) {
           .join(' • ')
       : undefined;
 
-    const planDays = amount >= 35 ? 365 : amount >= 10 ? 90 : 30;
+    // planDays already resolved strictly from ALLOWED_PLAN_AMOUNTS above
 
     // ៦. បើមិនទាន់ Auto-Approve ទេ ផ្ញើសារជូនដំណឹងទៅ Group Admin ជាមួយមូលហេតុច្បាស់លាស់ + ប៊ូតុង Approve/Reject
     await notifyNewSlipUploaded({

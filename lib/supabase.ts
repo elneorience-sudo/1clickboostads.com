@@ -167,7 +167,7 @@ async function fetchHttpOnlyUser(): Promise<{ data: { user: any }; error: any }>
       if (!res.ok) {
         const errJson = await res.clone().json().catch(() => null);
         cachedUser = { user: null, timestamp: Date.now() };
-        if (res.status === 401 && errJson?.deviceRevoked) {
+        if (res.status === 401 && (errJson?.deviceRevoked || errJson?.accountDeleted)) {
           handleDeviceRevokedRedirect();
         }
         return { data: { user: null }, error: null };
@@ -255,7 +255,7 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
       .clone()
       .json()
       .then((json) => {
-        if (json?.deviceRevoked) {
+        if (json?.deviceRevoked || json?.accountDeleted) {
           handleDeviceRevokedRedirect();
         }
       })

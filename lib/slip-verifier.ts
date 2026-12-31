@@ -1,6 +1,18 @@
 import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { sendTelegramMessage } from '@/lib/telegram';
+import { escapeHtml } from '@/lib/auth-guard';
+
+const SAFE_SENDER_LAST3_RE = /^\d{3}$/;
+const SAFE_SLIP_TIME_RE = /^\d{1,2}:\d{2}\s?(?:AM|PM)$/i;
+const CROSS_BANK_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours recency window to prevent stale collisions
+
+function sanitizeCrossBankMatch(last3Raw: unknown, slipTimeRaw: unknown): { last3: string; slipTime: string } | null {
+  const last3 = String(last3Raw || '').trim();
+  const slipTime = String(slipTimeRaw || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!SAFE_SENDER_LAST3_RE.test(last3) || !SAFE_SLIP_TIME_RE.test(slipTime)) return null;
+  return { last3, slipTime };
+}
 
 /** គណនា SHA-256 hash នៃរូបភាព Slip ដើម្បីចាប់ Slip ចាស់/ដដែលបាន 100% ទោះ AI Busy */
 export function computeSlipSha256(buffer: Buffer): string {
@@ -382,7 +394,7 @@ export async function approveSubscriptionForEmail(
 
   // ត្រូវ await ដើម្បីកុំឱ្យ Vercel Serverless បិទមុនពេលផ្ញើសារចូល Group រួច
   await sendTelegramMessage(
-    `🤖✅ <b>AUTO-APPROVED ដោយ AI + Telegram Userbot</b>\n━━━━━━━━━━━━━━━━━━━━━\n👤 <b>អតិថិជន:</b> ${current.client_name || email}\n📧 <b>Email:</b> ${email}\n📦 <b>កញ្ចប់:</b> ${current.package_name || 'Standard'} (+${daysToAdd} ថ្ងៃ)\n💵 <b>ទឹកប្រាក់ចូលកុង:</b> ${paidAmount} ${paidCurrency}\n🔖 <b>Trx ID:</b> <code>${trxId}</code>\n📅 <b>ផុតកំណត់ថ្មី:</b> ${baseDate.toLocaleDateString('km-KH')}`
+    `🤖✅ <b>AUTO-APPROVED ដោយ AI + Telegram Userbot</b>\n━━━━━━━━━━━━━━━━━━━━━\n👤 <b>អតិថិជន:</b> ${escapeHtml(current.client_name || email)}\n📧 <b>Email:</b> ${escapeHtml(email)}\n📦 <b>កញ្ចប់:</b> ${escapeHtml(current.package_name || 'Standard')} (+${daysToAdd} ថ្ងៃ)\n💵 <b>ទឹកប្រាក់ចូលកុង:</b> ${escapeHtml(paidAmount)} ${escapeHtml(paidCurrency)}\n🔖 <b>Trx ID:</b> <code>${escapeHtml(trxId)}</code>\n📅 <b>ផុតកំណត់ថ្មី:</b> ${escapeHtml(baseDate.toLocaleDateString('km-KH'))}`
   ).catch(() => {});
 
   return true;
@@ -503,13 +515,16 @@ export async function findUsedDuplicateSlip(
     }
   }
 
-  // Layer 3: Cross-bank fallback (sender_last3 + slip_time)
-  if (slipData.sender_last3 && slipData.slip_time) {
+  // Layer 3: Cross-bank fallback (sender_last3 + slip_time within last 24h)
+  const crossBankDup = sanitizeCrossBankMatch(slipData.sender_last3, slipData.slip_time);
+  if (crossBankDup) {
+    const cutoffIso = new Date(Date.now() - CROSS_BANK_WINDOW_MS).toISOString();
     const { data } = await supabaseAdmin
       .from('bank_transactions')
       .select('trx_id, matched_email, status')
-      .ilike('raw_message', `%(*${slipData.sender_last3})%`)
-      .ilike('raw_message', `%${slipData.slip_time}%`)
+      .gte('received_at', cutoffIso)
+      .ilike('raw_message', `%(*${crossBankDup.last3})%`)
+      .ilike('raw_message', `%${crossBankDup.slipTime}%`)
       .limit(5);
     if (data && data.length > 0 && data.every((tx: any) => tx.status === 'matched')) {
       const trxId = data[0].trx_id;
@@ -518,7 +533,7 @@ export async function findUsedDuplicateSlip(
         matchedEmail: data[0].matched_email || null,
         source: 'sender_time',
         previousStatus: 'approved',
-        reason: `Slip នេះជា Slip ចាស់ដែលត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${trxId} • ម៉ោង ${slipData.slip_time})។ សូមបង់ប្រាក់ថ្មី និង Upload រូបភាព Slip ប្រតិបត្តិការថ្មី!`,
+        reason: `Slip នេះជា Slip ចាស់ដែលត្រូវបានប្រើប្រាស់រួចហើយ (Trx: ${trxId} • ម៉ោង ${crossBankDup.slipTime})។ សូមបង់ប្រាក់ថ្មី និង Upload រូបភាព Slip ប្រតិបត្តិការថ្មី!`,
       };
     }
   }
@@ -592,13 +607,16 @@ export async function tryMatchSlipWithBankTransactions(
   }
 
   // ៣. សម្រាប់ការវេរឆ្លងធនាគារ (ឧ. Wing / ACLEDA / Bakong -> ABA KHQR) ដែល Trx ID ខុសគ្នា៖
-  // ផ្ទៀងផ្ទាត់ ៣ ខ្ទង់ចុងក្រោយគណនី (*776) + ម៉ោង (03:59 PM) + ចំនួនទឹកប្រាក់ត្រូវគម្រោង
-  if (!bankTx && slipData.sender_last3 && slipData.slip_time) {
+  // ផ្ទៀងផ្ទាត់ ៣ ខ្ទង់ចុងក្រោយគណនី (*776) + ម៉ោង (03:59 PM) ក្នុងរង្វង់ 24 ម៉ោង + ចំនួនទឹកប្រាក់ត្រូវគម្រោង
+  const crossBankMatch = sanitizeCrossBankMatch(slipData.sender_last3, slipData.slip_time);
+  if (!bankTx && crossBankMatch) {
+    const cutoffIso = new Date(Date.now() - CROSS_BANK_WINDOW_MS).toISOString();
     const { data } = await supabaseAdmin
       .from('bank_transactions')
       .select('*')
-      .ilike('raw_message', `%(*${slipData.sender_last3})%`)
-      .ilike('raw_message', `%${slipData.slip_time}%`)
+      .gte('received_at', cutoffIso)
+      .ilike('raw_message', `%(*${crossBankMatch.last3})%`)
+      .ilike('raw_message', `%${crossBankMatch.slipTime}%`)
       .limit(5);
     if (data && data.length > 0) {
       const unmatched = data.filter((tx: any) => tx.status === 'unmatched');
@@ -718,13 +736,11 @@ export async function matchPendingSlipsForBankTx(bankTx: {
     const idMatch = slipIds.includes(bankTx.trx_id_normalized);
     const apvMatch = !!bankApv && !!latestPending.ocr_apv && String(latestPending.ocr_apv) === bankApv;
     const rawMsgUpper = String(bankTx.raw_message || '').toUpperCase();
-    const last3 = String(latestPending.ocr_sender_last3 || '').trim();
-    const slipTime = String(latestPending.ocr_slip_time || '').trim().toUpperCase();
+    const crossBankFields = sanitizeCrossBankMatch(latestPending.ocr_sender_last3, latestPending.ocr_slip_time);
     const crossBankMatch =
-      !!last3 &&
-      !!slipTime &&
-      rawMsgUpper.includes(`(*${last3})`) &&
-      rawMsgUpper.includes(slipTime);
+      !!crossBankFields &&
+      rawMsgUpper.includes(`(*${crossBankFields.last3})`) &&
+      rawMsgUpper.includes(crossBankFields.slipTime);
 
     if (!idMatch && !apvMatch && !crossBankMatch) continue;
 

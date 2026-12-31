@@ -128,7 +128,7 @@ export async function GET(request: Request) {
         page_name: firstPage ? firstPage.name : null,
         ad_account_id: firstAdAccount ? String(firstAdAccount.id) : null
       })
-      .ilike('email', normalizedEmail)
+      .eq('email', normalizedEmail)
       .select('email');
 
     if (dbError) {

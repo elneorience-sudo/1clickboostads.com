@@ -31,7 +31,7 @@ const REJECT_REASONS: Record<string, string> = {
 
 function verifySecretToken(provided: string | null, expected: string | undefined): boolean {
   if (!expected) {
-    console.error('❌ BANK_WEBHOOK_SECRET is not configured');
+    console.error('❌ TELEGRAM_WEBHOOK_SECRET / BANK_WEBHOOK_SECRET is not configured');
     return false;
   }
   if (!provided) return false;
@@ -65,7 +65,12 @@ function escapeHtml(text: string): string {
 
 export async function POST(req: Request) {
   const secret = req.headers.get('x-telegram-bot-api-secret-token');
-  if (!verifySecretToken(secret, process.env.BANK_WEBHOOK_SECRET)) {
+  const dedicatedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  const expectedSecret = dedicatedSecret || process.env.BANK_WEBHOOK_SECRET;
+  if (!dedicatedSecret && process.env.BANK_WEBHOOK_SECRET) {
+    console.warn('⚠️ Set dedicated TELEGRAM_WEBHOOK_SECRET and re-run setWebhook to separate it from BANK_WEBHOOK_SECRET');
+  }
+  if (!verifySecretToken(secret, expectedSecret)) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
