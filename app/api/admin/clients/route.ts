@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { requireAdminUser } from '@/lib/auth-guard';
+import { requireAdminUser, isAdminEmail } from '@/lib/auth-guard';
 import { signClientSlipUrls, normalizePaymentHistorySlipRefs } from '@/lib/storage-security';
 import { markDeviceSlotsResetPending } from '@/lib/device-lock';
 
@@ -309,7 +309,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { errorResponse } = await requireAdminUser(request);
+  const { user: adminUser, errorResponse } = await requireAdminUser(request);
   if (errorResponse) return errorResponse;
 
   try {
@@ -319,13 +319,126 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Missing client ID' }, { status: 400 });
     }
 
+    const { data: targetClient, error: fetchErr } = await supabaseAdmin
+      .from('customer_subscriptions')
+      .select('id, email, user_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (fetchErr) throw fetchErr;
+    if (!targetClient) {
+      return NextResponse.json({ success: false, error: 'រកមិនឃើញគណនីអតិថិជននេះទេ!' }, { status: 404 });
+    }
+
+    const targetEmail = String(targetClient.email || '').trim().toLowerCase();
+    if (isAdminEmail(targetEmail)) {
+      return NextResponse.json(
+        { success: false, error: 'មិនអាចលុបគណនី Admin បានទេ!' },
+        { status: 400 }
+      );
+    }
+
+    // Resolve Supabase Auth user ID (handles legacy rows where customer_subscriptions.user_id is null)
+    let targetUserId = targetClient.user_id ? String(targetClient.user_id).trim() : '';
+    if (!targetUserId && targetEmail) {
+      const perPage = 1000;
+      for (let page = 1; page <= 10; page++) {
+        const { data: listed, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
+          page,
+          perPage,
+        });
+        if (listErr) break;
+        const users = listed?.users || [];
+        const matched = users.find(
+          (u) => String(u.email || '').trim().toLowerCase() === targetEmail
+        );
+        if (matched?.id) {
+          targetUserId = matched.id;
+          break;
+        }
+        if (users.length < perPage) break;
+      }
+    }
+
+    if (targetUserId && adminUser?.id && targetUserId === adminUser.id) {
+      return NextResponse.json(
+        { success: false, error: 'មិនអាចលុបគណនី Admin ដែលកំពុងប្រើប្រាស់បានទេ!' },
+        { status: 400 }
+      );
+    }
+
+    const isMissingTable = (err: any) => {
+      const code = String(err?.code || '');
+      const msg = String(err?.message || '').toLowerCase();
+      return (
+        code === '42P01' ||
+        code === 'PGRST205' ||
+        msg.includes('does not exist') ||
+        msg.includes('could not find the table')
+      );
+    };
+
+    // 1. Delete trusted devices (PC & Phone)
+    if (targetUserId) {
+      const { error: devByIdErr } = await supabaseAdmin
+        .from('user_devices')
+        .delete()
+        .eq('user_id', targetUserId);
+      if (devByIdErr && !isMissingTable(devByIdErr)) throw devByIdErr;
+    }
+    if (targetEmail) {
+      const { error: devByEmailErr } = await supabaseAdmin
+        .from('user_devices')
+        .delete()
+        .eq('email', targetEmail);
+      if (devByEmailErr && !isMissingTable(devByEmailErr)) throw devByEmailErr;
+    }
+
+    // 2. Delete device transfer requests
+    if (targetUserId) {
+      const { error: reqByIdErr } = await supabaseAdmin
+        .from('device_transfer_requests')
+        .delete()
+        .eq('user_id', targetUserId);
+      if (reqByIdErr && !isMissingTable(reqByIdErr)) throw reqByIdErr;
+    }
+    if (targetEmail) {
+      const { error: reqByEmailErr } = await supabaseAdmin
+        .from('device_transfer_requests')
+        .delete()
+        .eq('email', targetEmail);
+      if (reqByEmailErr && !isMissingTable(reqByEmailErr)) throw reqByEmailErr;
+    }
+
+    // 3. Delete Supabase Auth user (revokes login & sessions permanently)
+    let deletedAuthUser = false;
+    if (targetUserId) {
+      const { error: authDelErr } = await supabaseAdmin.auth.admin.deleteUser(targetUserId);
+      if (authDelErr) {
+        const msg = String(authDelErr.message || '').toLowerCase();
+        const isNotFound =
+          (authDelErr as any)?.status === 404 ||
+          (authDelErr as any)?.code === 'user_not_found' ||
+          msg.includes('not found');
+        if (!isNotFound) throw authDelErr;
+      } else {
+        deletedAuthUser = true;
+      }
+    }
+
+    // 4. Delete customer_subscriptions row
     const { error } = await supabaseAdmin
       .from('customer_subscriptions')
       .delete()
       .eq('id', id);
 
     if (error) throw error;
-    return NextResponse.json({ success: true });
+
+    return NextResponse.json({
+      success: true,
+      deletedAuthUser,
+      email: targetEmail,
+    });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

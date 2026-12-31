@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import {
   ADMIN_EMAIL,
+  checkCustomerSubscriptionExists,
   getClientIp,
   getCookieValue,
   requireAuthUser,
@@ -64,6 +65,21 @@ function sanitizeUser(user: any) {
  * Helper: enforces Zero-Trust Device Lock (1 PC + 1 Phone) on authenticated GET session check.
  */
 async function enforceDeviceOnGet(request: Request, user: any, sessionToRefresh?: any) {
+  // Block deleted accounts (missing customer_subscriptions row, except Admin)
+  const subCheck = await checkCustomerSubscriptionExists(user.email);
+  if (!subCheck.exists) {
+    const res = NextResponse.json(
+      {
+        authenticated: false,
+        user: null,
+        accountDeleted: true,
+        error: 'គណនីនេះត្រូវបានលុបចេញពីប្រព័ន្ធរួចហើយ! សូមទាក់ទង Admin។',
+      },
+      { status: 401 }
+    );
+    return clearAuthCookies(res, request);
+  }
+
   const existingDid = getCookieValue(request, DEVICE_COOKIE_NAME);
   const deviceToken = existingDid || generateDeviceToken();
   const deviceType = detectDeviceType(request.headers.get('user-agent'));
@@ -173,6 +189,23 @@ export async function POST(request: Request) {
           { success: false, error: error?.message || 'Email ឬ Password មិនត្រឹមត្រូវទេ!' },
           { status: 401 }
         );
+      }
+
+      // Block deleted accounts (missing customer_subscriptions row, except Admin)
+      const subCheck = await checkCustomerSubscriptionExists(data.user.email || email);
+      if (!subCheck.exists) {
+        await supabaseAdmin.auth.admin
+          .signOut(data.session.access_token, 'local')
+          .catch(() => {});
+        const deletedRes = NextResponse.json(
+          {
+            success: false,
+            accountDeleted: true,
+            error: 'គណនីនេះត្រូវបានលុបចេញពីប្រព័ន្ធរួចហើយ! មិនអាចចូលប្រើប្រាស់បានទេ។',
+          },
+          { status: 403 }
+        );
+        return clearAuthCookies(deletedRes, request);
       }
 
       // 🔐 Enforce Zero-Trust Device Lock (1 PC + 1 Phone) for ALL users — including Admin!
@@ -291,6 +324,20 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Invalid session token' }, { status: 401 });
       }
 
+      const subCheck = await checkCustomerSubscriptionExists(userData.user.email);
+      if (!subCheck.exists) {
+        await supabaseAdmin.auth.admin.signOut(accessToken, 'local').catch(() => {});
+        const deletedRes = NextResponse.json(
+          {
+            success: false,
+            accountDeleted: true,
+            error: 'គណនីនេះត្រូវបានលុបចេញពីប្រព័ន្ធរួចហើយ! មិនអាចចូលប្រើប្រាស់បានទេ។',
+          },
+          { status: 403 }
+        );
+        return clearAuthCookies(deletedRes, request);
+      }
+
       const res = NextResponse.json({ success: true, user: sanitizeUser(userData.user) });
       return setAuthCookies(
         res,
@@ -310,6 +357,19 @@ export async function POST(request: Request) {
       if (error || !data?.session || !data?.user) {
         return NextResponse.json({ success: false, error: 'Invalid or expired code' }, { status: 401 });
       }
+      const subCheck = await checkCustomerSubscriptionExists(data.user.email);
+      if (!subCheck.exists) {
+        await supabaseAdmin.auth.admin.signOut(data.session.access_token, 'local').catch(() => {});
+        const deletedRes = NextResponse.json(
+          {
+            success: false,
+            accountDeleted: true,
+            error: 'គណនីនេះត្រូវបានលុបចេញពីប្រព័ន្ធរួចហើយ! មិនអាចចូលប្រើប្រាស់បានទេ។',
+          },
+          { status: 403 }
+        );
+        return clearAuthCookies(deletedRes, request);
+      }
       const res = NextResponse.json({ success: true, user: sanitizeUser(data.user) });
       return setAuthCookies(res, data.session, request);
     }
@@ -321,6 +381,19 @@ export async function POST(request: Request) {
       });
       if (error || !data?.session || !data?.user) {
         return NextResponse.json({ success: false, error: 'Invalid or expired recovery link' }, { status: 401 });
+      }
+      const subCheck = await checkCustomerSubscriptionExists(data.user.email);
+      if (!subCheck.exists) {
+        await supabaseAdmin.auth.admin.signOut(data.session.access_token, 'local').catch(() => {});
+        const deletedRes = NextResponse.json(
+          {
+            success: false,
+            accountDeleted: true,
+            error: 'គណនីនេះត្រូវបានលុបចេញពីប្រព័ន្ធរួចហើយ! មិនអាចចូលប្រើប្រាស់បានទេ។',
+          },
+          { status: 403 }
+        );
+        return clearAuthCookies(deletedRes, request);
       }
       const res = NextResponse.json({ success: true, user: sanitizeUser(data.user) });
       return setAuthCookies(res, data.session, request);

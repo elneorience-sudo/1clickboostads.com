@@ -90,6 +90,36 @@ export type AuthResult =
   | { user: null; errorResponse: NextResponse };
 
 /**
+ * Ensures a non-admin authenticated user still has a record in `customer_subscriptions`.
+ * Fails closed (`exists: false`) when deleted; fails open only on transient DB errors.
+ */
+export async function checkCustomerSubscriptionExists(
+  email?: string | null
+): Promise<{ exists: boolean; transientError?: boolean }> {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return { exists: false };
+  if (isAdminEmail(cleanEmail)) return { exists: true };
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('customer_subscriptions')
+      .select('id')
+      .eq('email', cleanEmail)
+      .maybeSingle();
+
+    if (error) {
+      console.warn('checkCustomerSubscriptionExists warning:', error.message);
+      return { exists: true, transientError: true };
+    }
+
+    return { exists: Boolean(data?.id) };
+  } catch (err: any) {
+    console.warn('checkCustomerSubscriptionExists error:', err?.message || err);
+    return { exists: true, transientError: true };
+  }
+}
+
+/**
  * Verifies the caller's Supabase JWT Access Token cryptographically via Supabase Auth.
  */
 export async function requireAuthUser(request: Request): Promise<AuthResult> {
@@ -116,13 +146,31 @@ export async function requireAuthUser(request: Request): Promise<AuthResult> {
       };
     }
 
-    // 🔐 Enforce Zero-Trust Device Lock (1 PC + 1 Phone) on every API call — including Admin!
+    // 🔐 Enforce both active customer_subscriptions record (except Admin) and Device Lock in parallel
     const deviceType = detectDeviceType(request.headers.get('user-agent'));
-    const deviceCheck = await verifyTrustedDeviceForApi({
-      userId: data.user.id,
-      deviceToken: getCookieValue(request, DEVICE_COOKIE_NAME),
-      deviceType,
-    });
+    const [subCheck, deviceCheck] = await Promise.all([
+      checkCustomerSubscriptionExists(data.user.email),
+      verifyTrustedDeviceForApi({
+        userId: data.user.id,
+        deviceToken: getCookieValue(request, DEVICE_COOKIE_NAME),
+        deviceType,
+      }),
+    ]);
+
+    if (!subCheck.exists) {
+      return {
+        user: null,
+        errorResponse: NextResponse.json(
+          {
+            success: false,
+            accountDeleted: true,
+            error: 'គណនីនេះត្រូវបានលុបចេញពីប្រព័ន្ធរួចហើយ! សូមទាក់ទង Admin។',
+          },
+          { status: 401 }
+        ),
+      };
+    }
+
     const resetRevoked =
       deviceCheck.allowed &&
       !deviceCheck.hasRow &&

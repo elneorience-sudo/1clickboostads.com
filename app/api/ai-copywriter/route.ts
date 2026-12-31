@@ -14,7 +14,10 @@ export async function POST(req: Request) {
 
   const usageCheck = await checkAndIncrementAiUsage(user.email);
   if (!usageCheck.allowed) {
-    return NextResponse.json({ success: false, error: usageCheck.message }, { status: 429 });
+    return NextResponse.json(
+      { success: false, error: usageCheck.message },
+      { status: usageCheck.status ?? 429 }
+    );
   }
 
   try {
