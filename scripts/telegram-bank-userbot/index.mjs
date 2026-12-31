@@ -45,15 +45,31 @@ const client = new TelegramClient(new StringSession(sessionString), apiId, apiHa
 
 async function start() {
   console.log('🚀 កំពុងភ្ជាប់ Telegram Userbot...');
-  await client.start({
-    phoneNumber: async () => await input.text('📱 បញ្ចូលលេខទូរស័ព្ទ Telegram (ឧ. +85512345678): '),
-    password: async () => await input.text('🔐 បញ្ចូល 2FA Password (បើមាន, បើគ្មានចុច Enter): '),
-    phoneCode: async () => await input.text('💬 បញ្ចូលលេខកូដ OTP ដែល Telegram ផ្ញើមក: '),
-    onError: (err) => console.error('Login Error:', err),
-  });
-
-  console.log('✅ ភ្ជាប់ Telegram Userbot ជោគជ័យ!');
-  if (!sessionString) {
+  if (sessionString) {
+    // លើ Railway / Server ដែលមាន TELEGRAM_SESSION ស្រាប់៖ ភ្ជាប់ផ្ទាល់ និងកុំឱ្យ input.text() គាំងរង់ចាំ keyboard!
+    const connectTimeout = setTimeout(() => {
+      console.error('❌ Telegram connect/auth timeout (30s) — Exit ដើម្បីឱ្យ Railway Restart...');
+      process.exit(1);
+    }, 30_000);
+    try {
+      await client.connect();
+      const me = await client.getMe();
+      clearTimeout(connectTimeout);
+      console.log(`✅ ភ្ជាប់ Telegram Userbot ជោគជ័យ! (${me?.firstName || 'User'} • ID: ${me?.id?.toString()})`);
+    } catch (err) {
+      clearTimeout(connectTimeout);
+      console.error('❌ មិនអាចភ្ជាប់ TELEGRAM_SESSION បានទេ:', err?.errorMessage || err?.message || err);
+      console.error('💡 បើឃើញ AUTH_KEY_DUPLICATED / SESSION_REVOKED សូមបង្កើត TELEGRAM_SESSION ថ្មី ហើយ Update លើ Railway Variables!');
+      process.exit(1);
+    }
+  } else {
+    await client.start({
+      phoneNumber: async () => await input.text('📱 បញ្ចូលលេខទូរស័ព្ទ Telegram (ឧ. +85512345678): '),
+      password: async () => await input.text('🔐 បញ្ចូល 2FA Password (បើមាន, បើគ្មានចុច Enter): '),
+      phoneCode: async () => await input.text('💬 បញ្ចូលលេខកូដ OTP ដែល Telegram ផ្ញើមក: '),
+      onError: (err) => console.error('Login Error:', err),
+    });
+    console.log('✅ ភ្ជាប់ Telegram Userbot ជោគជ័យ!');
     console.log('\n🔑 សូម Copy កូដខាងក្រោមនេះដាក់ក្នុង .env ត្រង់ TELEGRAM_SESSION ដើម្បីកុំឱ្យ Login ម្តងទៀត:\n');
     console.log(`TELEGRAM_SESSION=${client.session.save()}\n`);
   }
