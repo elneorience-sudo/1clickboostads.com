@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, getCookieValue } from '@/lib/auth-guard';
 import { supabaseAdmin, supabaseUrl } from '@/lib/supabase-admin';
 import { supabaseKey } from '@/lib/supabase';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
@@ -162,9 +162,11 @@ export async function POST(request: Request) {
     }
 
     // 🔒 បិទ Session ចាស់ៗលើឧបករណ៍ផ្សេងទាំងអស់បន្ទាប់ពីប្ដូរលេខសម្ងាត់
-    const bearer = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
-    if (bearer) {
-      await supabaseAdmin.auth.admin.signOut(bearer, 'others').catch(() => {});
+    const sessionToken =
+      request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim() ||
+      getCookieValue(request, 'sb_at');
+    if (sessionToken) {
+      await supabaseAdmin.auth.admin.signOut(sessionToken, 'others').catch(() => {});
     }
 
     // ៥. បើអតិថិជនមានភ្ជាប់ Telegram ផ្ញើសារ Alert ប្រាប់ភ្លាមៗ

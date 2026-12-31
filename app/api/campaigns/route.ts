@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, getClientIp, isAdminEmail, sanitizeAdAccountId, sanitizeDatePreset, sanitizeFbId } from '@/lib/auth-guard';
+import { requireActiveSubscription, getClientIp, isAdminEmail, sanitizeAdAccountId, sanitizeDatePreset, sanitizeFbId } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { getServerFbTokenForUser } from '@/lib/fb-server';
 
@@ -9,7 +9,7 @@ async function getAccessToken(user: any) {
 }
 
 export async function GET(request: Request) {
-  const { user, errorResponse } = await requireAuthUser(request);
+  const { user, errorResponse } = await requireActiveSubscription(request);
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(request);
@@ -84,7 +84,7 @@ export async function GET(request: Request) {
 
 // 🌟 មុខងារ POST វៃឆ្លាត៖ គាំទ្រទាំង CBO និង ABO
 export async function POST(request: Request) {
-  const { user, errorResponse } = await requireAuthUser(request);
+  const { user, errorResponse } = await requireActiveSubscription(request);
   if (errorResponse || !user) return errorResponse;
 
   try {
@@ -209,7 +209,7 @@ export async function POST(request: Request) {
 
 // មុខងារសម្រាប់ Update Status (On/Off) Campaign
 export async function PUT(request: Request) {
-  const { user, errorResponse } = await requireAuthUser(request);
+  const { user, errorResponse } = await requireActiveSubscription(request);
   if (errorResponse || !user) return errorResponse;
 
   try {
@@ -237,7 +237,7 @@ export async function PUT(request: Request) {
 
 // មុខងារសម្រាប់លុប Campaign
 export async function DELETE(request: Request) {
-  const { user, errorResponse } = await requireAuthUser(request);
+  const { user, errorResponse } = await requireActiveSubscription(request);
   if (errorResponse || !user) return errorResponse;
 
   try {

@@ -15,16 +15,14 @@ function verifyBearerSecret(authHeader: string, secret: string): boolean {
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get('authorization') || '';
-  const explicitCronSecret = process.env.CRON_SECRET;
-  const fallbackSecret = process.env.BANK_WEBHOOK_SECRET;
-  const isVercelCron = req.headers.get('x-vercel-cron') === '1';
+  const cronSecret = process.env.CRON_SECRET;
 
-  // 🔒 បើកំណត់ CRON_SECRET រួចហើយ ត្រូវបង្ខំឱ្យផ្ទៀងផ្ទាត់ Bearer Token ជានិច្ច (ការពារ Spoof Header x-vercel-cron)
-  if (explicitCronSecret) {
-    if (!verifyBearerSecret(authHeader, explicitCronSecret)) {
-      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
-    }
-  } else if (!isVercelCron && fallbackSecret && !verifyBearerSecret(authHeader, fallbackSecret)) {
+  // 🔒 Fail-closed: require dedicated CRON_SECRET Bearer token (never trust spoofable x-vercel-cron header)
+  if (!cronSecret) {
+    console.error('CRON_SECRET is not configured');
+    return NextResponse.json({ ok: false, error: 'Server misconfigured: CRON_SECRET missing' }, { status: 500 });
+  }
+  if (!verifyBearerSecret(authHeader, cronSecret)) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 

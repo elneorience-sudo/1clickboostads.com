@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { requireActiveSubscription, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 
 const AUDIT_MODELS = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-2.5-flash'];
@@ -28,7 +28,7 @@ const DATE_PRESET_LABELS: Record<string, string> = {
 };
 
 export async function POST(request: Request) {
-  const { user, errorResponse } = await requireAuthUser(request);
+  const { user, errorResponse } = await requireActiveSubscription(request);
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(request);

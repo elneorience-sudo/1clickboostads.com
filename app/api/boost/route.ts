@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { translateFBError } from '@/lib/fb-errors';
-import { requireAuthUser, getClientIp, isAdminEmail, sanitizeAdAccountId } from '@/lib/auth-guard';
+import { requireActiveSubscription, getClientIp, isAdminEmail, sanitizeAdAccountId } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 
 export async function POST(request: Request) {
-  const { user, errorResponse } = await requireAuthUser(request);
+  const { user, errorResponse } = await requireActiveSubscription(request);
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(request);

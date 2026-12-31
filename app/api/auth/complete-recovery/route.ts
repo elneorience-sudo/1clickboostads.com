@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { requireAuthUser, getClientIp, getCookieValue } from '@/lib/auth-guard';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { validateNewPasswordPolicy } from '@/lib/password-policy';
@@ -70,9 +70,11 @@ export async function POST(request: Request) {
     }
 
     // 🔒 បិទ Session ចាស់ៗលើឧបករណ៍ផ្សេងទាំងអស់បន្ទាប់ពី Reset លេខសម្ងាត់
-    const bearer = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
-    if (bearer) {
-      await supabaseAdmin.auth.admin.signOut(bearer, 'others').catch(() => {});
+    const sessionToken =
+      request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim() ||
+      getCookieValue(request, 'sb_at');
+    if (sessionToken) {
+      await supabaseAdmin.auth.admin.signOut(sessionToken, 'others').catch(() => {});
     }
 
     // ផ្ញើសារ Alert តាម Telegram ភ្លាមៗប្រសិនបើអតិថិជនមានភ្ជាប់ Telegram

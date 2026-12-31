@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { requireActiveSubscription, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { checkAndIncrementAiUsage } from '@/lib/ai-usage';
 
 export async function POST(req: Request) {
-  const { user, errorResponse } = await requireAuthUser(req);
+  const { user, errorResponse } = await requireActiveSubscription(req);
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(req);

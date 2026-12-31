@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { checkRateLimitDistributed } from '../middleware/rateLimit';
-import { requireAuthUser, isAdminEmail, sanitizeFbId } from '@/lib/auth-guard';
+import { requireActiveSubscription, isAdminEmail, sanitizeFbId } from '@/lib/auth-guard';
 import { getServerFbTokenForUser } from '@/lib/fb-server';
 
 export async function POST(request: Request) {
-  const { user, errorResponse } = await requireAuthUser(request);
+  const { user, errorResponse } = await requireActiveSubscription(request);
   if (errorResponse || !user) return errorResponse;
 
   try {

@@ -120,6 +120,90 @@ export async function checkCustomerSubscriptionExists(
 }
 
 /**
+ * Strictly requires an authenticated user with an ACTIVE, non-expired subscription (Admin always allowed).
+ * Use on paid/AI/Facebook-action API routes to enforce a server-side paywall.
+ */
+export async function requireActiveSubscription(request: Request): Promise<AuthResult> {
+  const { user, errorResponse } = await requireAuthUser(request);
+  if (errorResponse || !user) {
+    return {
+      user: null,
+      errorResponse:
+        errorResponse ||
+        NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+
+  const email = String(user.email || '').trim().toLowerCase();
+  if (isAdminEmail(email)) {
+    return { user, errorResponse: null };
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('customer_subscriptions')
+      .select('status, expiry_date')
+      .eq('email', email)
+      .maybeSingle();
+
+    if (error) {
+      return {
+        user: null,
+        errorResponse: NextResponse.json(
+          { success: false, error: 'មិនអាចផ្ទៀងផ្ទាត់សុពលភាពគណនីបានទេ សូមព្យាយាមម្ដងទៀត!' },
+          { status: 500 }
+        ),
+      };
+    }
+
+    if (!data) {
+      return {
+        user: null,
+        errorResponse: NextResponse.json(
+          {
+            success: false,
+            accountDeleted: true,
+            error: 'គណនីនេះត្រូវបានលុបចេញពីប្រព័ន្ធរួចហើយ! សូមទាក់ទង Admin។',
+          },
+          { status: 401 }
+        ),
+      };
+    }
+
+    const status = String(data.status || '').trim().toLowerCase();
+    const expiryMs = data.expiry_date ? new Date(data.expiry_date).getTime() : 0;
+    const isExpired = !Number.isFinite(expiryMs) || expiryMs <= Date.now();
+
+    if (status !== 'active' || isExpired) {
+      return {
+        user: null,
+        errorResponse: NextResponse.json(
+          {
+            success: false,
+            subscriptionRequired: true,
+            error:
+              status !== 'active'
+                ? 'គណនីរបស់អ្នកមិនទាន់ត្រូវបានបើកសិទ្ធិ (Pending/Inactive) ទេ! សូមទូទាត់ប្រាក់ និងរង់ចាំ Admin អនុម័ត។'
+                : 'សុពលភាពគណនីរបស់អ្នកបានផុតកំណត់ហើយ! សូមបន្តគម្រោងដើម្បីបន្តប្រើប្រាស់។',
+          },
+          { status: 403 }
+        ),
+      };
+    }
+
+    return { user, errorResponse: null };
+  } catch {
+    return {
+      user: null,
+      errorResponse: NextResponse.json(
+        { success: false, error: 'Subscription check failed' },
+        { status: 500 }
+      ),
+    };
+  }
+}
+
+/**
  * Verifies the caller's Supabase JWT Access Token cryptographically via Supabase Auth.
  */
 export async function requireAuthUser(request: Request): Promise<AuthResult> {

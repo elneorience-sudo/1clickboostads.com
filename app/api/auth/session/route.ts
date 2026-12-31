@@ -338,8 +338,35 @@ export async function POST(request: Request) {
         return clearAuthCookies(deletedRes, request);
       }
 
+      // 🔐 Enforce Device Lock on token exchange too (prevents bypassing Device Lock with leaked tokens)
+      const existingDid = getCookieValue(request, DEVICE_COOKIE_NAME);
+      const deviceToken = existingDid || generateDeviceToken();
+      const deviceType = detectDeviceType(request.headers.get('user-agent'));
+      const deviceLabel = parseDeviceLabel(request.headers.get('user-agent'));
+      const resetPending = isDeviceSlotResetPending(userData.user, deviceType);
+      const devCheck = await checkOrRegisterTrustedDevice({
+        userId: userData.user.id,
+        email: String(userData.user.email || ''),
+        deviceToken,
+        deviceType,
+        deviceLabel,
+        ip,
+        autoRegisterIfEmpty: !resetPending,
+      });
+      if (!devCheck.allowed) {
+        await supabaseAdmin.auth.admin.signOut(accessToken, 'local').catch(() => {});
+        return NextResponse.json(
+          {
+            success: false,
+            deviceLocked: true,
+            error: '🔒 គណនីនេះត្រូវបានចាក់សោជាមួយឧបករណ៍ផ្សេងរួចហើយ! មិនអាចចូលតាម Token Exchange បានទេ។',
+          },
+          { status: 423 }
+        );
+      }
+
       const res = NextResponse.json({ success: true, user: sanitizeUser(userData.user) });
-      return setAuthCookies(
+      setAuthCookies(
         res,
         {
           access_token: accessToken,
@@ -350,6 +377,10 @@ export async function POST(request: Request) {
         } as any,
         request
       );
+      if (!existingDid && !devCheck.tableMissing) {
+        setDeviceCookie(res, deviceToken, request);
+      }
+      return res;
     }
 
     if (typeof body?.code === 'string' && body.code.trim()) {
@@ -370,8 +401,37 @@ export async function POST(request: Request) {
         );
         return clearAuthCookies(deletedRes, request);
       }
+      const existingDid = getCookieValue(request, DEVICE_COOKIE_NAME);
+      const deviceToken = existingDid || generateDeviceToken();
+      const deviceType = detectDeviceType(request.headers.get('user-agent'));
+      const deviceLabel = parseDeviceLabel(request.headers.get('user-agent'));
+      const resetPending = isDeviceSlotResetPending(data.user, deviceType);
+      const devCheck = await checkOrRegisterTrustedDevice({
+        userId: data.user.id,
+        email: String(data.user.email || ''),
+        deviceToken,
+        deviceType,
+        deviceLabel,
+        ip,
+        autoRegisterIfEmpty: !resetPending,
+      });
+      if (!devCheck.allowed) {
+        await supabaseAdmin.auth.admin.signOut(data.session.access_token, 'local').catch(() => {});
+        return NextResponse.json(
+          {
+            success: false,
+            deviceLocked: true,
+            error: '🔒 គណនីនេះត្រូវបានចាក់សោជាមួយឧបករណ៍ផ្សេងរួចហើយ! មិនអាចចូលតាម Code Exchange បានទេ។',
+          },
+          { status: 423 }
+        );
+      }
       const res = NextResponse.json({ success: true, user: sanitizeUser(data.user) });
-      return setAuthCookies(res, data.session, request);
+      setAuthCookies(res, data.session, request);
+      if (!existingDid && !devCheck.tableMissing) {
+        setDeviceCookie(res, deviceToken, request);
+      }
+      return res;
     }
 
     if (typeof body?.token_hash === 'string' && body.token_hash.trim() && body?.type === 'recovery') {
@@ -395,8 +455,37 @@ export async function POST(request: Request) {
         );
         return clearAuthCookies(deletedRes, request);
       }
+      const existingDid = getCookieValue(request, DEVICE_COOKIE_NAME);
+      const deviceToken = existingDid || generateDeviceToken();
+      const deviceType = detectDeviceType(request.headers.get('user-agent'));
+      const deviceLabel = parseDeviceLabel(request.headers.get('user-agent'));
+      const resetPending = isDeviceSlotResetPending(data.user, deviceType);
+      const devCheck = await checkOrRegisterTrustedDevice({
+        userId: data.user.id,
+        email: String(data.user.email || ''),
+        deviceToken,
+        deviceType,
+        deviceLabel,
+        ip,
+        autoRegisterIfEmpty: !resetPending,
+      });
+      if (!devCheck.allowed) {
+        await supabaseAdmin.auth.admin.signOut(data.session.access_token, 'local').catch(() => {});
+        return NextResponse.json(
+          {
+            success: false,
+            deviceLocked: true,
+            error: '🔒 គណនីនេះត្រូវបានចាក់សោជាមួយឧបករណ៍ផ្សេងរួចហើយ! សូមប្រើឧបករណ៍ដែលបានចាក់សោ ឬទាក់ទង Admin។',
+          },
+          { status: 423 }
+        );
+      }
       const res = NextResponse.json({ success: true, user: sanitizeUser(data.user) });
-      return setAuthCookies(res, data.session, request);
+      setAuthCookies(res, data.session, request);
+      if (!existingDid && !devCheck.tableMissing) {
+        setDeviceCookie(res, deviceToken, request);
+      }
+      return res;
     }
 
     return NextResponse.json({ success: false, error: 'Invalid request body' }, { status: 400 });

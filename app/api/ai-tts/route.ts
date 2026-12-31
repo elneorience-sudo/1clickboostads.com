@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, getClientIp } from '@/lib/auth-guard';
+import { requireActiveSubscription, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 
 export const maxDuration = 60;
@@ -101,7 +101,7 @@ async function fetchGoogleTranslateFallback(text: string): Promise<Buffer | null
 }
 
 export async function POST(request: Request) {
-  const { user, errorResponse } = await requireAuthUser(request);
+  const { user, errorResponse } = await requireActiveSubscription(request);
   if (errorResponse || !user) return errorResponse;
 
   const ip = getClientIp(request);

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAuthUser, sanitizeFbId, getClientIp } from '@/lib/auth-guard';
+import { requireActiveSubscription, sanitizeFbId, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import {
   getServerFbTokenForUser,
@@ -37,7 +37,7 @@ function getMaxUsagePct(fbRes: Response): number {
 }
 
 export async function POST(request: Request) {
-  const { user, errorResponse } = await requireAuthUser(request);
+  const { user, errorResponse } = await requireActiveSubscription(request);
   if (errorResponse || !user) return errorResponse;
 
   // 🛑 ទប់កុំឱ្យបាញ់ទៅ Meta ពេល user កំពុងជាប់ cooldown ពី rate-limit (code 4/17/613/80004)
