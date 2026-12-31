@@ -4542,9 +4542,22 @@ export default function Home() {
   };
 
   const handleDeleteClient = async (id: string) => {
-    if (!confirm('តើបងពិតជាចង់លុបទិន្នន័យអតិថិជននេះមែនទេ?')) return;
-    const res = await authFetch(`/api/admin/clients?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    if (res.ok) fetchClients();
+    if (!confirm('តើបងពិតជាចង់លុបគណនីអតិថិជននេះចោលទាំងស្រុងមែនទេ? (នឹងលុបទាំង Auth Login និងឧបករណ៍ដែលបានចាក់សោ)')) return;
+    try {
+      const res = await authFetch(`/api/admin/clients?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        alert('❌ បរាជ័យក្នុងការលុបគណនី: ' + (data?.error || `HTTP ${res.status}`));
+        return;
+      }
+      alert(
+        `✅ បានលុបគណនី ${data.email || ''} ចោលទាំងស្រុងរួចរាល់!` +
+          (data.deletedAuthUser ? ' (Auth User + Devices ត្រូវបានលុបអស់)' : ' (ទិន្នន័យត្រូវបានលុបអស់)')
+      );
+      fetchClients();
+    } catch (err: any) {
+      alert('❌ មានបញ្ហាតភ្ជាប់ទៅកាន់ Server ពេលលុបគណនី: ' + (err?.message || 'Unknown error'));
+    }
   };
 
   const toggleAccordion = (section: string) => {
