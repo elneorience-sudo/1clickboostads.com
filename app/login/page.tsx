@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { collectClientDeviceLabel } from "@/lib/device-info-client";
+import TurnstileWidget, { isTurnstileClientEnabled } from "@/components/TurnstileWidget";
 import Link from "next/link";
 
 export default function LoginPage() {
@@ -20,6 +21,8 @@ export default function LoginPage() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotMsg, setForgotMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [lang, setLang] = useState<'kh' | 'en'>('kh');
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   // 🔐 Device Lock (1 PC + 1 Phone) Telegram approval waiting state
   const [deviceLockState, setDeviceLockState] = useState<{
     requestId: string;
@@ -52,27 +55,35 @@ export default function LoginPage() {
       return;
     }
 
+    if (isTurnstileClientEnabled && !turnstileToken) {
+      setForgotMsg({ text: "សូមបញ្ជាក់ថាអ្នកមិនមែនជា Bot (CAPTCHA) ជាមុនសិន!", type: 'error' });
+      return;
+    }
+
     setForgotLoading(true);
     setForgotMsg(null);
     try {
       const res = await fetch('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail }),
+        body: JSON.stringify({ email: cleanEmail, turnstileToken }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        setTurnstileResetKey((k) => k + 1);
         setForgotMsg({
           text: data.error || "មិនអាចផ្ញើលិង្កបានទេ សូមព្យាយាមម្ដងទៀត!",
           type: 'error',
         });
         return;
       }
+      setTurnstileResetKey((k) => k + 1);
       setForgotMsg({
         text: data.message || "បានផ្ញើលិង្កកំណត់លេខសម្ងាត់ថ្មីទៅកាន់អ៊ីមែលរបស់អ្នករួចរាល់! សូមពិនិត្យ Inbox ឬ Spam (លិង្កមានសុពលភាព ១៥ នាទី)។",
         type: 'success',
       });
     } catch (err: any) {
+      setTurnstileResetKey((k) => k + 1);
       setForgotMsg({
         text: err?.message || "មានបញ្ហាតភ្ជាប់ទៅ Server!",
         type: 'error',
@@ -193,7 +204,13 @@ export default function LoginPage() {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'same-origin',
-              body: JSON.stringify({ email: email.trim(), password, deviceLabel }),
+              body: JSON.stringify({
+                email: email.trim(),
+                password,
+                deviceLabel,
+                transferRequestId: deviceLockState.requestId,
+                transferPollSecret: deviceLockState.pollSecret,
+              }),
             });
             const retryJson = await retryRes.json();
             if (retryRes.ok && retryJson?.success && retryJson?.user) {
@@ -225,6 +242,12 @@ export default function LoginPage() {
     setErrorMessage("");
     setDeviceLockState(null);
 
+    if (isTurnstileClientEnabled && !turnstileToken) {
+      setLoading(false);
+      setErrorMessage(lang === 'kh' ? "សូមបញ្ជាក់ថាអ្នកមិនមែនជា Bot (CAPTCHA) ជាមុនសិន!" : "Please complete the CAPTCHA verification first.");
+      return;
+    }
+
     // ស្រង់ទិន្នន័យពី Form Elements ឬ React State ដើម្បីគាំទ្រ Browser AutoFill 100%
     const form = e.currentTarget;
     const formEmail = (form.elements.namedItem("email") as HTMLInputElement)?.value || email;
@@ -240,7 +263,7 @@ export default function LoginPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ email: trimmedEmail, password: formPassword, deviceLabel }),
+        body: JSON.stringify({ email: trimmedEmail, password: formPassword, deviceLabel, turnstileToken }),
       });
       const loginJson = await loginRes.json();
 
@@ -267,6 +290,7 @@ export default function LoginPage() {
         completeLoginSuccess(trimmedEmail);
       }
     } catch (err: any) {
+      setTurnstileResetKey((k) => k + 1);
       setErrorMessage(err.message || "មានបញ្ហាពេលចូលគណនី។ សូមពិនិត្យ Email ឬ Password ឡើងវិញ!");
     } finally {
       setLoading(false);
@@ -376,9 +400,15 @@ export default function LoginPage() {
                 />
               </div>
 
+              <TurnstileWidget
+                onToken={setTurnstileToken}
+                resetKey={turnstileResetKey}
+                theme="light"
+              />
+
               <button
                 type="submit"
-                disabled={forgotLoading}
+                disabled={forgotLoading || (isTurnstileClientEnabled && !turnstileToken)}
                 className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition cursor-pointer disabled:opacity-50 shadow-md shadow-blue-500/20"
               >
                 {forgotLoading ? "កំពុងផ្ញើលិង្ក..." : "📩 ផ្ញើ Reset Link ទៅកាន់ Email"}
@@ -465,9 +495,15 @@ export default function LoginPage() {
             </button>
           </div>
 
+          <TurnstileWidget
+            onToken={setTurnstileToken}
+            resetKey={turnstileResetKey}
+            theme="light"
+          />
+
           <button 
             type="submit"
-            disabled={loading || autoLoggingIn}
+            disabled={loading || autoLoggingIn || (isTurnstileClientEnabled && !turnstileToken)}
             className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition cursor-pointer disabled:opacity-50 shadow-md shadow-blue-500/20"
           >
             {loading ? (lang === 'kh' ? "កំពុងចូល..." : "Signing in...") : (lang === 'kh' ? "ចូលប្រព័ន្ធ (Login)" : "Login")}

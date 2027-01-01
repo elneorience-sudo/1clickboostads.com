@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireActiveSubscription, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import { enforceAiBudgetGuard } from '@/lib/ai-budget-guard';
 
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireActiveSubscription(req);
@@ -10,6 +11,9 @@ export async function POST(req: Request) {
   if (!(await checkRateLimitDistributed(`ai-autofill:${user.email}:${ip}`, 15, 60000))) {
     return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
   }
+
+  const budgetErr = await enforceAiBudgetGuard({ feature: 'autofill', userEmail: user.email });
+  if (budgetErr) return budgetErr;
 
   try {
     const { product } = await req.json();

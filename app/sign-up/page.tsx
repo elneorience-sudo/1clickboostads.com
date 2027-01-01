@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { validateNewPasswordPolicy } from "@/lib/password-policy";
 import PasswordStrengthMeter from "@/components/PasswordStrengthMeter";
+import TurnstileWidget, { isTurnstileClientEnabled } from "@/components/TurnstileWidget";
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -20,6 +21,8 @@ export default function SignUpPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [isSuccessModal, setIsSuccessModal] = useState(false);
   const [lang, setLang] = useState<'kh' | 'en'>('kh');
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   useEffect(() => {
     const savedLang = typeof window !== 'undefined' ? localStorage.getItem('app_lang') : null;
@@ -41,6 +44,11 @@ export default function SignUpPage() {
       return;
     }
 
+    if (isTurnstileClientEnabled && !turnstileToken) {
+      setErrorMsg(lang === 'kh' ? "សូមបញ្ជាក់ថាអ្នកមិនមែនជា Bot (CAPTCHA) ជាមុនសិន!" : "Please complete the CAPTCHA verification first.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -53,6 +61,7 @@ export default function SignUpPage() {
           password,
           phone,
           packageName: '១ ខែ (Standard)',
+          turnstileToken,
         }),
       });
 
@@ -66,6 +75,7 @@ export default function SignUpPage() {
 
     } catch (err: any) {
       setLoading(false);
+      setTurnstileResetKey((k) => k + 1);
       setErrorMsg(err.message || "មានបញ្ហាក្នុងការចុះឈ្មោះ សូមព្យាយាមម្ដងទៀត។");
     }
   };
@@ -233,9 +243,15 @@ export default function SignUpPage() {
             )}
           </div>
 
+          <TurnstileWidget
+            onToken={setTurnstileToken}
+            resetKey={turnstileResetKey}
+            theme="light"
+          />
+
           <button 
             type="submit" 
-            disabled={loading}
+            disabled={loading || (isTurnstileClientEnabled && !turnstileToken)}
             className="w-full py-3 bg-[#1877F2] hover:bg-blue-600 text-white font-bold rounded-xl text-sm transition shadow-md cursor-pointer disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
           >
             {loading ? (

@@ -10,6 +10,7 @@ import {
   resolveSafeOrigin,
 } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import { verifyTurnstileToken } from '@/lib/turnstile';
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
@@ -181,6 +182,38 @@ export async function POST(request: Request) {
           { success: false, error: 'សូមបញ្ចូល Email និង Password ឱ្យបានត្រឹមត្រូវ!' },
           { status: 400 }
         );
+      }
+
+      // Skip second Turnstile check ONLY for auto-login retry right after Telegram Device Transfer approval
+      let skipCaptchaForApprovedTransfer = false;
+      const transferRequestId = typeof body?.transferRequestId === 'string' ? body.transferRequestId.trim() : '';
+      const transferPollSecret = typeof body?.transferPollSecret === 'string' ? body.transferPollSecret.trim() : '';
+      if (transferRequestId && transferPollSecret) {
+        const pollHash = hashDeviceToken(transferPollSecret);
+        const { data: approvedReq } = await supabaseAdmin
+          .from('device_transfer_requests')
+          .select('id, email, status, expires_at')
+          .eq('id', transferRequestId)
+          .eq('poll_secret_hash', pollHash)
+          .maybeSingle();
+        if (
+          approvedReq &&
+          approvedReq.status === 'approved' &&
+          String(approvedReq.email || '').trim().toLowerCase() === email &&
+          new Date(approvedReq.expires_at).getTime() > Date.now()
+        ) {
+          skipCaptchaForApprovedTransfer = true;
+        }
+      }
+
+      if (!skipCaptchaForApprovedTransfer) {
+        const captcha = await verifyTurnstileToken(body?.turnstileToken, ip);
+        if (!captcha.ok) {
+          return NextResponse.json(
+            { success: false, error: captcha.error || 'សូមបញ្ជាក់ CAPTCHA ជាមុនសិន!' },
+            { status: 400 }
+          );
+        }
       }
 
       const { data, error } = await client.auth.signInWithPassword({ email, password });

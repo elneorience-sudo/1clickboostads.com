@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireActiveSubscription, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import { enforceAiBudgetGuard } from '@/lib/ai-budget-guard';
 
 export const maxDuration = 60;
 
@@ -111,6 +112,9 @@ export async function POST(request: Request) {
       { status: 429 }
     );
   }
+
+  const budgetErr = await enforceAiBudgetGuard({ feature: 'tts', userEmail: user.email });
+  if (budgetErr) return budgetErr;
 
   try {
     const body = await request.json();

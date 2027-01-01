@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireActiveSubscription, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { checkAndIncrementAiUsage } from '@/lib/ai-usage';
+import { enforceAiBudgetGuard } from '@/lib/ai-budget-guard';
 
 export async function POST(req: Request) {
   const { user, errorResponse } = await requireActiveSubscription(req);
@@ -11,6 +12,9 @@ export async function POST(req: Request) {
   if (!(await checkRateLimitDistributed(`ai-copy:${user.email}:${ip}`, 15, 60000))) {
     return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
   }
+
+  const budgetErr = await enforceAiBudgetGuard({ feature: 'copywriter', userEmail: user.email });
+  if (budgetErr) return budgetErr;
 
   const usageCheck = await checkAndIncrementAiUsage(user.email);
   if (!usageCheck.allowed) {

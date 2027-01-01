@@ -4,6 +4,7 @@ import { getClientIp, resolveSafeOrigin } from '@/lib/auth-guard';
 import { supabaseAdmin, supabaseUrl } from '@/lib/supabase-admin';
 import { supabaseKey } from '@/lib/supabase';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import { verifyTurnstileToken } from '@/lib/turnstile';
 
 // លិង្កប្ដូរលេខសម្ងាត់មានសុពលភាពខ្លីត្រឹម ១៥ នាទី ដើម្បីសុវត្ថិភាពខ្ពស់
 const RESET_LINK_TTL_MS = 15 * 60 * 1000;
@@ -31,6 +32,14 @@ export async function POST(request: Request) {
           error: 'អ្នកបានស្នើសុំលិង្កច្រើនដងពេកហើយ! សូមរង់ចាំ ១៥ នាទីសិន មុននឹងស្នើសុំម្ដងទៀត។',
         },
         { status: 429 }
+      );
+    }
+
+    const captcha = await verifyTurnstileToken(body?.turnstileToken, ip);
+    if (!captcha.ok) {
+      return NextResponse.json(
+        { success: false, error: captcha.error || 'សូមបញ្ជាក់ CAPTCHA ជាមុនសិន!' },
+        { status: 400 }
       );
     }
 

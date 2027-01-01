@@ -65,12 +65,30 @@ export function escapeHtml(text: unknown): string {
     .replace(/"/g, '&quot;');
 }
 
+function isValidIpFormat(value: string): boolean {
+  if (!value || value.length > 45) return false;
+  // Basic IPv4 / IPv6 character check to prevent header injection into rate-limit keys or logs
+  return /^[0-9a-fA-F:.]+$/.test(value);
+}
+
 export function getClientIp(request: Request): string {
+  // Trust Cloudflare's CF-Connecting-IP ONLY when explicitly enabled after putting
+  // Cloudflare (Orange Cloud proxy) in front of the domain, preventing spoofing via direct *.vercel.app hits.
+  if (String(process.env.TRUST_CLOUDFLARE_PROXY || '').trim().toLowerCase() === 'true') {
+    const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+    if (cfIp && isValidIpFormat(cfIp)) {
+      return cfIp;
+    }
+  }
+
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
-    return forwarded.split(',')[0].trim();
+    const first = forwarded.split(',')[0].trim();
+    if (isValidIpFormat(first)) return first;
   }
-  return request.headers.get('x-real-ip') || 'unknown';
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp && isValidIpFormat(realIp)) return realIp;
+  return 'unknown';
 }
 
 function extractBearerToken(request: Request): string | null {

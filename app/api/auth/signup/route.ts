@@ -4,6 +4,7 @@ import { notifyNewUserRegistered } from '@/lib/telegram';
 import { getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
 import { evaluatePasswordStrength } from '@/lib/password-policy';
+import { verifyTurnstileToken } from '@/lib/turnstile';
 
 export async function POST(request: Request) {
   try {
@@ -16,7 +17,15 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { clientName, email, password, phone, packageName } = body;
+    const { clientName, email, password, phone, packageName, turnstileToken } = body;
+
+    const captcha = await verifyTurnstileToken(turnstileToken, ip);
+    if (!captcha.ok) {
+      return NextResponse.json(
+        { success: false, error: captcha.error || 'សូមបញ្ជាក់ CAPTCHA ជាមុនសិន!' },
+        { status: 400 }
+      );
+    }
 
     const cleanEmail = String(email || '').trim().toLowerCase();
     const pwEval = evaluatePasswordStrength(String(password || ''));

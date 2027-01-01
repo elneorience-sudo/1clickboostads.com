@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireActiveSubscription, getClientIp } from '@/lib/auth-guard';
 import { checkRateLimitDistributed } from '@/app/api/middleware/rateLimit';
+import { enforceAiBudgetGuard } from '@/lib/ai-budget-guard';
 
 const AUDIT_MODELS = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-2.5-flash'];
 export const maxDuration = 60;
@@ -35,6 +36,9 @@ export async function POST(request: Request) {
   if (!(await checkRateLimitDistributed(`ai-audit:${user.email}:${ip}`, 15, 60000))) {
     return NextResponse.json({ success: false, error: 'សំណើច្រើនពេក សូមរង់ចាំបន្តិច!' }, { status: 429 });
   }
+
+  const budgetErr = await enforceAiBudgetGuard({ feature: 'audit', userEmail: user.email });
+  if (budgetErr) return budgetErr;
 
   try {
     const body = await request.json();
