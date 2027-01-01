@@ -2,11 +2,11 @@ const isDev = process.env.NODE_ENV === 'development';
 
 const cspHeader = `
   default-src 'self';
-  script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com${isDev ? " 'unsafe-eval'" : ''};
+  script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com${isDev ? " 'unsafe-eval'" : ''};
   style-src 'self' 'unsafe-inline';
   img-src 'self' blob: data: https://*.fbcdn.net https://graph.facebook.com https://platform-lookaside.fbsbx.com https://*.supabase.co https://images.unsplash.com;
   font-src 'self' data:;
-  connect-src 'self' https://*.supabase.co wss://*.supabase.co https://graph.facebook.com https://challenges.cloudflare.com;
+  connect-src 'self' https://*.supabase.co wss://*.supabase.co https://graph.facebook.com https://challenges.cloudflare.com https://cloudflareinsights.com;
   frame-src 'self' https://challenges.cloudflare.com;
   object-src 'none';
   base-uri 'self';
